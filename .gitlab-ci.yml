@@ -20,7 +20,7 @@ build:
       - docker --version
       - docker buildx version
       # Fetch the official nzb-monkey-go release and verify its pinned SHA-256 (vendor/ is not versioned)
-      - apk add --no-cache curl unzip git
+      - apk add --no-cache curl unzip git jq
       - ./scripts/fetch-nzb-monkey.sh amd64 | tee fetch.log
       - export NZBMONKEY_VERSION="$(sed -n 's/^NZBMONKEY_VERSION=//p' fetch.log)"
       - export NZBMONKEY_SHA256="$(sed -n 's/^NZBMONKEY_SHA256=//p' fetch.log)"
@@ -51,6 +51,19 @@ build:
             GITHUB_AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
             git -c http.extraHeader="Authorization: Basic $GITHUB_AUTH" push --force "https://$GITHUB_REPO" \
               "$CI_COMMIT_SHA:refs/heads/main" "refs/tags/$CI_COMMIT_TAG:refs/tags/$CI_COMMIT_TAG"
+          fi
+      # Docker Hub overview = README.md, for a tag without '-rc' only (Docker Hub API: a JWT from
+      # the same credentials, then PATCH full_description; 25 000 characters at most).
+      - |-
+          if ! echo "$CI_COMMIT_TAG" | grep -q -- "-rc"; then
+            test "$(wc -c < README.md)" -le 25000
+            HUB_TOKEN="$(jq -n --arg u "$DOCKER_HUB_USER" --arg p "$DOCKER_HUB_PASSWORD" '{username: $u, password: $p}' \
+              | curl -fsS -H 'Content-Type: application/json' -d @- https://hub.docker.com/v2/users/login | jq -r .token)"
+            test -n "$HUB_TOKEN" && test "$HUB_TOKEN" != "null"
+            jq -n --rawfile readme README.md '{full_description: $readme}' \
+              | curl -fsS -o /dev/null -X PATCH -H "Authorization: Bearer $HUB_TOKEN" -H 'Content-Type: application/json' \
+                  -d @- "https://hub.docker.com/v2/repositories/$IMAGE_NAME/"
+            echo "Docker Hub overview updated from README.md"
           fi
     after_script:
       - docker buildx stop
