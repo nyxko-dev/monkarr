@@ -1,6 +1,8 @@
-<p align="center"><a href="https://github.com/nyxko-dev/monkarr"><img src="https://raw.githubusercontent.com/nyxko-dev/monkarr/main/docs/assets/logo.png" alt="Monkarr logo" width="128" height="128"></a></p>
+<p align="center"><a href="https://github.com/nyxko-dev/monkarr"><img src="https://raw.githubusercontent.com/nyxko-dev/monkarr/main/web/public/brand/icon-192.png" alt="Monkarr logo" width="192" height="192"></a></p>
 
 # Monkarr
+
+<p align="center"><a href="https://github.com/nyxko-dev/monkarr">GitHub</a> · <a href="https://hub.docker.com/r/nyxkodev/monkarr">Docker Hub</a></p>
 
 Monkarr (*nzb-monkey* + *arr*) is a small self-hosted web app that turns forum information into a Usenet download. Paste a screenshot (local OCR), paste the forum text, or type the few fields yourself: Monkarr prefills the post details, you check them and add the request to the queue. [nzb-monkey-go](https://github.com/Tensai75/nzb-monkey-go) then searches the post live, directly in the Usenet groups of your provider (**direct search**), and Monkarr sends the NZB to **NZBGet** in your Sonarr or Radarr category, with each step and its log visible in the queue.
 
@@ -12,7 +14,7 @@ Monkarr (*nzb-monkey* + *arr*) is a small self-hosted web app that turns forum i
 
 ## Run with Docker Compose
 
-The image is published on Docker Hub as `nyxkodev/monkarr`. It contains everything Monkarr needs, nzb-monkey-go included (official release, checksum-verified). You also need a Usenet provider account (NNTP over SSL; Monkarr's connections share its quota with NZBGet) and an NZBGet that the container can reach.
+The image is published on [Docker Hub](https://hub.docker.com/r/nyxkodev/monkarr) as `nyxkodev/monkarr`; the source code is on [GitHub](https://github.com/nyxko-dev/monkarr). It contains everything Monkarr needs, nzb-monkey-go included (official release, checksum-verified). You also need a Usenet provider account (NNTP over SSL; Monkarr's connections share its quota with NZBGet) and an NZBGet that the container can reach.
 
 Create a folder with this `docker-compose.yml`:
 
