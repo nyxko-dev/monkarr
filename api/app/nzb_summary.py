@@ -2,13 +2,16 @@
 
 The document comes from the Usenet and is untrusted: size is capped, any
 DOCTYPE or entity declaration is refused before and during parsing (no entity
-expansion, no external resource) except the one fixed, entity-free header that
-nzb-monkey-go itself writes (verified in the v0.3.3 binary), which is cut off
-before parsing; and only counters and short sanitized strings
+expansion, no external resource) except the standard NZB header: a public
+`-//newzBin//DTD NZB 1.0//EN` or `1.1` identifier with one http(s) URL, without
+internal subset (the one nzb-monkey-go writes, and the ones of the indexers),
+which is cut off before parsing and never fetched; and only counters and short
+sanitized strings
 leave this module. The `<meta type="password">` value is never returned, only
 its presence.
 """
 
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -17,6 +20,8 @@ from xml.parsers import expat
 from app.nzb_file import MAX_NZB_BYTES
 
 NZB_NAMESPACE = "http://www.newzbin.com/DTD/2003/nzb"
+NZB_NAMESPACES = (NZB_NAMESPACE, "https://www.newzbin.com/DTD/2003/nzb")
+"""The NZB namespace, also written with `https` by some indexers (binsearch, nzbindex)."""
 MAX_POSTERS = 5
 MAX_TEXT_LENGTH = 300
 _FORBIDDEN_MARKERS = (b"<!doctype", b"<!entity")
@@ -25,6 +30,12 @@ CANONICAL_DOCTYPE = (
     b'"http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">'
 )
 """The header every NZB written by nzb-monkey-go starts with: no internal subset, no entity."""
+STANDARD_DOCTYPE = re.compile(
+    rb'<!DOCTYPE[ \t\r\n]+nzb[ \t\r\n]+PUBLIC[ \t\r\n]+"-//newzBin//DTD NZB 1\.[01]//EN"'
+    rb'[ \t\r\n]+"https?://[^"<>\[\]\s]{1,200}"[ \t\r\n]*>'
+)
+"""The tolerated header (R6.13): public NZB 1.0 or 1.1 identifier and one http(s) URL only.
+Nothing else fits (no internal subset `[...]`, no SYSTEM form); the URL is never fetched."""
 
 
 class NzbParseError(Exception):
@@ -62,9 +73,10 @@ def _parse_root(content: bytes) -> ET.Element:
         raise NzbParseError("nzb_too_large", "The NZB is too large")
     if b"\x00" in content[:4096]:  # UTF-16/32 would hide the markers from the byte check
         raise NzbParseError("nzb_invalid", "The NZB is not a valid document")
-    head, found, tail = content.partition(CANONICAL_DOCTYPE)
-    if found and b"<nzb" not in head.lower():
-        content = head + tail  # the exact standard header only; nothing else is ever tolerated
+    found = STANDARD_DOCTYPE.search(content)
+    if found and b"<nzb" not in content[: found.start()].lower():
+        # The standard header only, before the root, once; any other DOCTYPE stays refused below.
+        content = content[: found.start()] + content[found.end() :]
     lowered = content.lower()
     if any(marker in lowered for marker in _FORBIDDEN_MARKERS):
         _forbidden()
@@ -111,7 +123,7 @@ def _local(tag: str) -> str:
 
 
 def _namespace_ok(tag: str) -> bool:
-    return not tag.startswith("{") or tag.startswith(f"{{{NZB_NAMESPACE}}}")
+    return not tag.startswith("{") or any(tag.startswith(f"{{{ns}}}") for ns in NZB_NAMESPACES)
 
 
 def _clean(text: str | None) -> str:
