@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GrabPage } from "@/tests/support/harness";
@@ -29,8 +30,10 @@ describe("new download page wording", () => {
     expect(screen.getByRole("region", { name: "Post details" })).toBeInTheDocument();
   });
 
-  it("offers the Add to queue action", () => {
+  it("offers the Add to queue action", async () => {
+    const user = userEvent.setup();
     render(<GrabPage />);
+    await user.click(screen.getByRole("button", { name: "Type the fields by hand" }));
     expect(screen.getByRole("button", { name: "Add to queue" })).toBeInTheDocument();
   });
 

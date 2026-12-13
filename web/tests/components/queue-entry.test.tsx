@@ -84,6 +84,12 @@ describe("source and priority badges", () => {
     expect(within(row).queryByText("Manual")).toBeNull();
   });
 
+  it("shows an NZB file entry as NZB file", async () => {
+    renderPage([item(1, "queued", { source: "nzb", post_date: null })]);
+    const row = (await screen.findByText("Release.1")).closest("tr")!;
+    expect(within(row).getByText("NZB file")).toHaveAttribute("data-source", "nzb");
+  });
+
   it("shows the priority badge only on a priority entry", async () => {
     renderPage([item(1, "queued", { priority: true }), item(2, "queued")]);
     const first = (await screen.findByText("Release.1")).closest("tr")!;

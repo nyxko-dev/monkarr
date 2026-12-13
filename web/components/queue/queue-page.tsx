@@ -90,8 +90,12 @@ function QueueRow({ item, busy, expanded, onToggle, onRetry, onCancel, onRemove 
         </td>
         <td className="px-3 py-3 text-sm">
           <div className="flex flex-wrap items-center gap-1">
-            <Badge variant={item.source === "manual" ? "outline" : "secondary"} data-source={item.source}>
-              {item.source === "manual" ? t("queue.source.manual") : (item.feed_name ?? t("queue.feedDeleted"))}
+            <Badge variant={item.source === "rss" ? "secondary" : "outline"} data-source={item.source}>
+              {item.source === "manual"
+                ? t("queue.source.manual")
+                : item.source === "nzb"
+                  ? t("queue.source.nzb")
+                  : (item.feed_name ?? t("queue.feedDeleted"))}
             </Badge>
             {item.priority ? <Badge variant="default" data-priority="">{t("queue.priority")}</Badge> : null}
           </div>

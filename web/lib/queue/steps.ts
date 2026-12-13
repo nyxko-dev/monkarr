@@ -31,10 +31,29 @@ function stoppedAt(item: Pick<QueueItem, "started_at" | "error_code">): number {
 }
 
 /**
- * The five steps of an entry. `phase` is the NZBGet phase of a sent entry (null while unknown or
- * not sent): it tells downloading from done, or a failed download.
+ * The steps of an entry. `phase` is the NZBGet phase of a sent entry (null while unknown or
+ * not sent): it tells downloading from done, or a failed download. An NZB file entry (ADR 0018)
+ * is never searched: it has no "searching" step, and its short `searching` status (or a stop
+ * there) shows on "sending".
  */
 export function deriveSteps(
+  item: Pick<QueueItem, "status" | "started_at" | "error_code"> & { source?: QueueItem["source"] },
+  phase: DownloadPhase | null,
+): EntryStep[] {
+  const steps = searchSteps(item, phase);
+  if (item.source !== "nzb") return steps;
+  const searching = steps.find((step) => step.id === "searching");
+  return steps
+    .filter((step) => step.id !== "searching")
+    .map((step) =>
+      step.id === "sending" && step.state === "upcoming" && searching && searching.state !== "done" && searching.state !== "upcoming"
+        ? { id: step.id, state: searching.state }
+        : step,
+    );
+}
+
+/** The five steps of an entry that goes through a search. */
+function searchSteps(
   item: Pick<QueueItem, "status" | "started_at" | "error_code">,
   phase: DownloadPhase | null,
 ): EntryStep[] {

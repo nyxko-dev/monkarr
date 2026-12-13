@@ -67,3 +67,35 @@ describe("entry steps", () => {
     expect(states(entry({ status: "searching" }), "completed")).toEqual(["done", "current", "upcoming", "upcoming", "upcoming"]);
   });
 });
+
+describe("steps of an NZB file entry (ADR 0018)", () => {
+  const nzb = (patch: Partial<Input>) => ({ ...entry(patch), source: "nzb" as const });
+  const nzbStates = (patch: Partial<Input>, phase: DownloadPhase | null = null) =>
+    deriveSteps(nzb(patch), phase).map((s) => `${s.id}:${s.state}`);
+
+  it("has no searching step", () => {
+    expect(deriveSteps(nzb({}), null).map((s) => s.id)).toEqual(["queued", "sending", "downloading", "done"]);
+  });
+
+  it("shows its short searching status on the sending step", () => {
+    expect(nzbStates({ status: "searching" })).toEqual(["queued:done", "sending:current", "downloading:upcoming", "done:upcoming"]);
+  });
+
+  it("stops on the sending step when NZBGet refused it", () => {
+    expect(nzbStates({ status: "error", error_code: "nzbget_failed" })).toEqual([
+      "queued:done", "sending:error", "downloading:upcoming", "done:upcoming",
+    ]);
+  });
+
+  it("stops on the sending step for any other failure once started", () => {
+    expect(nzbStates({ status: "error", error_code: "internal_error", started_at: "2026-12-10T08:01:00Z" })).toEqual([
+      "queued:done", "sending:error", "downloading:upcoming", "done:upcoming",
+    ]);
+  });
+
+  it("is done once NZBGet finished", () => {
+    expect(nzbStates({ status: "sent_to_nzbget" }, "completed")).toEqual([
+      "queued:done", "sending:done", "downloading:done", "done:done",
+    ]);
+  });
+});

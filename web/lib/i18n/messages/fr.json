@@ -49,9 +49,9 @@
   },
   "grab": {
     "title": "Nouveau téléchargement",
-    "intro": "Donnez à Monkarr les informations d’un post du forum. La demande rejoint la file d’attente : Monkarr cherche le post en direct, dans les groupes Usenet de votre fournisseur, puis envoie le NZB à NZBGet dans la catégorie choisie, sans autre validation.",
+    "intro": "Donnez à Monkarr un post du forum ou un fichier NZB. La demande rejoint la file d’attente : Monkarr cherche le post en direct, dans les groupes Usenet de votre fournisseur (un fichier NZB n’a pas besoin de recherche), puis envoie le NZB à NZBGet dans la catégorie choisie, sans autre validation.",
     "searchHeading": "Détails du post",
-    "searchIntro": "Vérifiez et complétez les champs ; vous pouvez aussi les remplir directement, sans source.",
+    "searchIntro": "Vérifiez les champs : ceux à corriger ou à vérifier viennent en premier, ceux lus dans la source sont marqués « Détecté ».",
     "form": {
       "aria": "Détails du post",
       "warningsAria": "Avertissements de lecture",
@@ -110,7 +110,16 @@
         "label": "Passer devant la file",
         "hint": "La demande est traitée juste après celle en cours, avant les autres entrées en attente. Désactivé : traitée dans l’ordre d’arrivée."
       },
-      "openSettings": "Ouvrir les paramètres"
+      "openSettings": "Ouvrir les paramètres",
+      "groups": {
+        "first": "À corriger ou vérifier",
+        "rest": "Autres champs"
+      },
+      "mark": {
+        "fix": "À corriger",
+        "check": "À vérifier",
+        "detected": "Détecté"
+      }
     },
     "groups": {
       "label": "Groupe(s)",
@@ -133,15 +142,24 @@
       "zero": "0 zéro",
       "upperO": "O o majuscule",
       "lowerO": "o o minuscule"
+    },
+    "nzbHeading": "Détails du fichier NZB",
+    "nzbIntro": "Aucune recherche n’est nécessaire : le fichier est envoyé tel quel à NZBGet. Vérifiez le nom de la release, la destination et le mot de passe lus dans le fichier.",
+    "summary": {
+      "image": "Capture d’écran · champs détectés : {count, number}",
+      "text": "Texte du forum · champs détectés : {count, number}",
+      "nzb": "Fichier NZB · {name}",
+      "noName": "sans nom",
+      "manual": "Champs saisis à la main",
+      "waiting": "Fournissez une source à l’étape 1, ou saisissez les champs à la main."
     }
   },
   "source": {
     "title": "Source",
-    "intro": "Facultatif : une capture d’écran, le texte du forum ou un lien NZBLNK remplit les détails du post ci-dessous.",
+    "intro": "Une capture d’écran, le texte du forum, un lien NZBLNK ou un fichier NZB remplit l’étape suivante.",
     "pasteZoneAria": "Zone de collage",
     "pasteTitle": "Collez ici une capture d’écran, le texte du forum ou un lien NZBLNK",
-    "pasteHelp": "Cliquez dans cette zone puis faites <kbd>Ctrl</kbd>+<kbd>V</kbd>. Le texte est analysé directement ; une image passe par la reconnaissance de texte (OCR) locale.",
-    "chooseImage": "Choisir une image",
+    "pasteHelp": "Cliquez dans cette zone puis faites <kbd>Ctrl</kbd>+<kbd>V</kbd>, ou déposez-y une image ou un fichier NZB. Le texte est analysé directement ; une image passe par la reconnaissance de texte (OCR) locale ; un fichier NZB est lu tel quel.",
     "textLabel": "Ou collez / saisissez le texte du forum ou un lien NZBLNK",
     "textPlaceholder": "Collez ici le texte du forum, par exemple {example}, ou un lien nzblnk:?t=…&h=…&g=…",
     "textTooLong": "Texte trop long : {max} caractères maximum.",
@@ -149,16 +167,37 @@
     "parseText": "Analyser le texte",
     "parsingImage": "Reconnaissance du texte de l’image en cours (OCR)…",
     "parsingText": "Analyse du texte en cours…",
-    "doneImage": "Image lue. Vérifiez les champs ci-dessous avec le texte reconnu.",
-    "doneText": "Texte analysé. Vérifiez les champs ci-dessous.",
-    "notImage": "Ce fichier n’est pas une image (PNG, JPEG, WebP, BMP ou GIF)."
+    "doneImage": "Image lue. Vérifiez les champs de l’étape suivante d’après le texte reconnu.",
+    "doneText": "Texte analysé. Vérifiez les champs de l’étape suivante.",
+    "chooseFile": "Choisir une image ou un fichier NZB",
+    "notSupported": "Ce fichier n’est ni une image (PNG, JPEG, WebP, BMP ou GIF) ni un fichier NZB.",
+    "nzbTooLarge": "Ce fichier NZB est trop volumineux : {max} Mio maximum.",
+    "nzbEmpty": "Ce fichier NZB est vide.",
+    "parsingNzb": "Lecture du fichier NZB…",
+    "doneNzb": "Fichier NZB lu. Vérifiez ses détails à l’étape suivante.",
+    "manual": "Saisir les champs à la main",
+    "manualHint": "Sans aucune source : ouvre l’étape suivante avec des champs de recherche vides."
   },
   "sourcePanel": {
     "titleImage": "Texte reconnu (OCR)",
     "titleText": "Texte source",
     "previewAlt": "Capture collée",
     "rawAria": "Texte brut de la source",
-    "empty": "Le texte reconnu ou collé apparaîtra ici pour être comparé aux champs. Il n’est jamais enregistré."
+    "empty": "Le texte reconnu ou collé apparaîtra ici pour être comparé aux champs. Il n’est jamais enregistré.",
+    "titleNzb": "Fichier NZB",
+    "nzb": {
+      "files": "Fichiers",
+      "size": "Taille",
+      "segments": "Nombre de segments",
+      "posted": "Posté le",
+      "unknown": "Inconnu",
+      "par2": "Fichiers de réparation (PAR2)",
+      "yes": "Oui",
+      "no": "Non",
+      "groups": "Groupes",
+      "posters": "Posteurs",
+      "note": "Lu dans le fichier par Monkarr ; le fichier n’est gardé que dans cette page jusqu’à son ajout à la file."
+    }
   },
   "download": {
     "sentTitle": "Téléchargement dans NZBGet",
@@ -843,7 +882,8 @@
       "post_date_in_future": "La date de publication de l’élément du flux est dans le futur."
     },
     "source": {
-      "manual": "Manuel"
+      "manual": "Manuel",
+      "nzb": "Fichier NZB"
     },
     "priority": "Prioritaire",
     "steps": {
@@ -1022,5 +1062,29 @@
       "password": "Mot de passe de référencement"
     },
     "saved": "Paramètres d’analyse enregistrés."
+  },
+  "nzbForm": {
+    "aria": "Détails du fichier NZB",
+    "release": {
+      "label": "Nom de la release",
+      "hint": "Envoyé à NZBGet comme nom du téléchargement ; lu dans le NZB, sinon dans le nom du fichier."
+    },
+    "category": {
+      "hintMeta": "Catégorie du NZB : {label}.",
+      "hintGuess": "Déduite du nom de la release (épisode ou saison → Sonarr, année → Radarr) : vérifiez-la.",
+      "hintNone": "Le NZB n’indique aucune catégorie et le nom de la release ne donne pas d’indice : choisissez la destination."
+    },
+    "help": {
+      "ready": "Prêt : le fichier est envoyé à NZBGet juste après l’entrée en cours, ou à son tour.",
+      "missing": "Renseignez le nom de la release."
+    }
+  },
+  "nzbWarning": {
+    "nzb_password_from_meta": "Le mot de passe a été lu dans le fichier NZB : vérifiez-le.",
+    "nzb_password_from_filename": "Le mot de passe a été lu dans le nom du fichier (entre doubles accolades) : vérifiez-le.",
+    "nzb_password_invalid": "Le mot de passe fourni par le fichier NZB est inutilisable (trop long ou avec des caractères de contrôle) : saisissez-le vous-même s’il y en a un.",
+    "nzb_category_guessed": "La destination a été déduite du nom de la release : vérifiez-la.",
+    "nzb_duplicate": "Ce fichier NZB a déjà été ajouté à la file d’attente.",
+    "openDuplicate": "Voir cette entrée"
   }
 }

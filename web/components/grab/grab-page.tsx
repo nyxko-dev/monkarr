@@ -5,28 +5,32 @@ import { useRouter } from "next/navigation";
 
 import { GrabForm } from "@/components/grab/grab-form";
 import { useGrabState } from "@/components/grab/grab-state-provider";
+import { GrabStep } from "@/components/grab/grab-step";
+import { NzbForm } from "@/components/grab/nzb-form";
 import { SourceInput } from "@/components/grab/source-input";
 import { SourcePanel } from "@/components/grab/source-panel";
-import { StepHeading } from "@/components/grab/step-heading";
 import { useSearchWindow } from "@/components/grab/use-search-window";
-import { createQueueItem } from "@/lib/api/endpoints";
+import { createNzbQueueItem, createQueueItem } from "@/lib/api/endpoints";
+import type { QueueItem } from "@/lib/api/types";
 import { useT } from "@/lib/i18n/provider";
 import { buildRunRequest } from "@/lib/grab/form";
+import { buildNzbRequest } from "@/lib/grab/nzb";
 import type { PasteContent } from "@/lib/grab/paste";
 
 /**
- * "New search" (ADR 0013): the source, the form and the raw source panel. "Launch" creates a
- * queue entry (searched, then sent to NZBGet automatically, without review) and opens the Queue
- * page on it; step 1 is then cleared.
- * Nothing typed here (source text, OCR text, password) is stored anywhere but in React state.
- * Step 1 lives in a provider above this page, so that leaving the page and coming back finds it
- * as it was.
+ * "New download" (ADRs 0013, 0018): ① Source and ② Details in an accordion, one open at a time.
+ * Reading a source (screenshot, forum text, NZBLNK, NZB file) or choosing to type the fields
+ * closes ① into a one-line summary and opens ②, whose fields depend on the source: the search
+ * fields, those to fix or check first, or only what an NZB file needs. "Add to queue" creates the
+ * queue entry and opens the Queue page on it; everything is then cleared.
+ * Nothing typed here (source text, OCR text, password, NZB) is stored anywhere but in React
+ * state, kept above this page so that leaving it and coming back finds it as it was.
  */
 export function GrabPage() {
   const t = useT();
   const router = useRouter();
   const grab = useGrabState();
-  const { values, setValues, warnings, parsedSubject, status, rawText, rawKind, previewUrl, parse } = grab;
+  const { mode, values, setValues, warnings, parsedSubject, status, rawText, rawKind, previewUrl, parse } = grab;
   const searchWindow = useSearchWindow();
   const [launching, setLaunching] = React.useState(false);
   const [problem, setProblem] = React.useState<{ error: unknown } | null>(null);
@@ -38,13 +42,26 @@ export function GrabPage() {
     },
     [parse],
   );
+  const { loadNzb, startManual } = grab;
+  const onNzbFile = React.useCallback(
+    (file: File) => {
+      setProblem(null);
+      void loadNzb(file);
+    },
+    [loadNzb],
+  );
 
   async function onSubmit() {
     setLaunching(true);
     setProblem(null);
     try {
-      const created = await createQueueItem({ ...buildRunRequest(values), priority: grab.priority });
-      // Accepted: the entry holds everything it needs, step 1 starts again from nothing.
+      let created: QueueItem;
+      if (mode === "nzb" && grab.nzb && grab.nzbValues) {
+        created = await createNzbQueueItem(buildNzbRequest(grab.nzbValues, grab.nzb, grab.priority));
+      } else {
+        created = await createQueueItem({ ...buildRunRequest(values), priority: grab.priority });
+      }
+      // Accepted: the entry holds everything it needs, the page starts again from nothing.
       grab.reset();
       router.push(`/queue?item=${created.id}`);
     } catch (error) {
@@ -54,6 +71,21 @@ export function GrabPage() {
     }
   }
 
+  const sourceSummary =
+    mode === "nzb"
+      ? t("grab.summary.nzb", { name: grab.nzb?.filename ?? t("grab.summary.noName") })
+      : mode === "manual"
+        ? t("grab.summary.manual")
+        : mode === "search"
+          ? rawKind === "image"
+            ? t("grab.summary.image", { count: grab.detected.length })
+            : t("grab.summary.text", { count: grab.detected.length })
+          : null;
+  const detailsName = mode === "nzb" ? (grab.nzbValues?.title ?? "") : values.subject;
+  const detailsSummary =
+    mode === "none" ? t("grab.summary.waiting") : detailsName !== "" ? detailsName : null;
+  const panelNzb = mode === "nzb" && grab.nzb ? { filename: grab.nzb.filename, summary: grab.nzb.inspection.summary } : null;
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -62,44 +94,74 @@ export function GrabPage() {
       </div>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(20rem,2fr)]">
         <div className="flex min-w-0 flex-col gap-6">
-          <SourceInput
-            status={status}
-            text={grab.draftText}
-            onTextChange={grab.setDraftText}
-            onContent={onContent}
-            onRejected={() =>
-              grab.setStatus({ phase: "error", kind: "image", failure: { type: "not_image" } })
-            }
-          />
-          <section
-            aria-labelledby="form-title"
-            data-part="details"
-            className="flex flex-col gap-4 rounded-xl border border-primary/50 bg-card p-4 shadow-sm sm:p-5"
+          <GrabStep
+            id="source"
+            step={1}
+            title={t("source.title")}
+            intro={t("source.intro")}
+            summary={sourceSummary}
+            open={grab.openStep === 1}
+            onOpen={() => grab.setOpenStep(1)}
+            tone="muted"
           >
-            <StepHeading
-              id="form-title"
-              step={2}
-              title={t("grab.searchHeading")}
-              intro={t("grab.searchIntro")}
-              emphasis
+            <SourceInput
+              status={status}
+              text={grab.draftText}
+              onTextChange={grab.setDraftText}
+              onContent={onContent}
+              onNzbFile={onNzbFile}
+              onRejected={() =>
+                grab.setStatus({ phase: "error", kind: "image", failure: { type: "not_supported" } })
+              }
+              onManual={() => {
+                setProblem(null);
+                startManual();
+              }}
             />
-            <GrabForm
-              values={values}
-              onChange={setValues}
-              warnings={warnings}
-              fromScreenshot={rawKind === "image"}
-              parsedSubject={parsedSubject}
-              launching={launching}
-              blocked={status.phase === "parsing"}
-              priority={grab.priority}
-              onPriorityChange={grab.setPriority}
-              problem={problem}
-              searchWindow={searchWindow}
-              onSubmit={() => void onSubmit()}
-            />
-          </section>
+          </GrabStep>
+          <GrabStep
+            id="details"
+            step={2}
+            title={mode === "nzb" ? t("grab.nzbHeading") : t("grab.searchHeading")}
+            intro={mode === "nzb" ? t("grab.nzbIntro") : t("grab.searchIntro")}
+            summary={detailsSummary}
+            open={grab.openStep === 2 && mode !== "none"}
+            onOpen={mode === "none" ? null : () => grab.setOpenStep(2)}
+            emphasis
+            tone="card"
+          >
+            {mode === "nzb" && grab.nzb && grab.nzbValues ? (
+              <NzbForm
+                inspection={grab.nzb.inspection}
+                values={grab.nzbValues}
+                onChange={grab.setNzbValues}
+                launching={launching}
+                priority={grab.priority}
+                onPriorityChange={grab.setPriority}
+                problem={problem}
+                onSubmit={() => void onSubmit()}
+              />
+            ) : mode === "search" || mode === "manual" ? (
+              <GrabForm
+                values={values}
+                onChange={setValues}
+                warnings={warnings}
+                fromScreenshot={rawKind === "image"}
+                parsedSubject={parsedSubject}
+                launching={launching}
+                blocked={status.phase === "parsing"}
+                priority={grab.priority}
+                onPriorityChange={grab.setPriority}
+                problem={problem}
+                searchWindow={searchWindow}
+                onSubmit={() => void onSubmit()}
+                layout={mode === "search" ? { first: grab.firstBlocks, detected: grab.detected } : null}
+                emptiedFields={grab.emptiedFields}
+              />
+            ) : null}
+          </GrabStep>
         </div>
-        <SourcePanel rawText={rawText} kind={rawKind} previewUrl={previewUrl} />
+        <SourcePanel rawText={rawText} kind={rawKind} previewUrl={previewUrl} nzb={panelNzb} />
       </div>
     </div>
   );

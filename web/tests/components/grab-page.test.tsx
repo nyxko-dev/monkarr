@@ -148,7 +148,9 @@ describe("form prefill and launch", () => {
     expect(body.reference_password).toBe("pw-fictitious");
     expect(body).not.toHaveProperty("poster");
     expect(body.category_label).toBe("Séries fictives");
-    await waitFor(() => expect(pw).toHaveValue(""));
+    // The details close with the form (ADR 0018): the typed password is gone from the page.
+    await waitFor(() => expect(screen.queryByDisplayValue("pw-fictitious")).toBeNull());
+    expect(pw).not.toBeInTheDocument();
   });
 
   it("shows server validation details understandably and keeps the password", async () => {

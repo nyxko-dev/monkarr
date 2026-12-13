@@ -78,8 +78,10 @@ describe("French rendering of the queue entries", () => {
 });
 
 describe("French rendering of the launch and of the Queue settings", () => {
-  it("renders the Jump the queue switch in French", () => {
+  it("renders the Jump the queue switch in French", async () => {
+    const user = userEvent.setup();
     render(<I18nProvider><GrabPage /></I18nProvider>);
+    await user.click(screen.getByRole("button", { name: "Saisir les champs à la main" }));
     expect(screen.getByRole("checkbox", { name: "Passer devant la file" })).toHaveAccessibleDescription(/juste après celle en cours/);
   });
 

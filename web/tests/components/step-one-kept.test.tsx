@@ -79,6 +79,7 @@ describe("step 1 kept across pages", () => {
   it("keeps what the user typed by hand", async () => {
     const user = userEvent.setup();
     const view = render(<App page="grab" />);
+    await user.click(screen.getByRole("button", { name: "Type the fields by hand" }));
     await user.type(screen.getByLabelText(/Release/, { selector: "input" }), "Ma.Release.Fictive");
     goTo(view, "settings");
     goTo(view, "grab");
@@ -115,6 +116,7 @@ describe("step 1 kept across pages", () => {
   it("keeps the Jump the queue switch", async () => {
     const user = userEvent.setup();
     const view = render(<App page="grab" />);
+    await user.click(screen.getByRole("button", { name: "Type the fields by hand" }));
     await user.click(screen.getByRole("checkbox", { name: "Jump the queue" }));
     goTo(view, "settings");
     goTo(view, "grab");

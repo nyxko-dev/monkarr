@@ -87,6 +87,63 @@ export interface QueueRequestBody extends RunRequestBody {
   priority: boolean;
 }
 
+/** Warnings of an NZB file inspection (ADR 0018). */
+export type NzbWarning =
+  | "nzb_password_from_meta"
+  | "nzb_password_from_filename"
+  | "nzb_password_invalid"
+  | "nzb_category_guessed"
+  | "nzb_duplicate";
+
+/** Where the prefilled category of an NZB comes from (ADR 0018). */
+export type NzbTargetSource = "meta" | "guess" | "none";
+
+export interface NzbSummary {
+  file_count: number;
+  total_bytes: number;
+  segment_count: number;
+  groups: string[];
+  posters: string[];
+  /** ISO instant of the oldest post, null when the NZB has no date. */
+  posted_at: string | null;
+  has_par2: boolean;
+}
+
+/** The same NZB is already in the queue or its history. */
+export interface NzbDuplicate {
+  item_id: number;
+  status: QueueStatus;
+  triggered_at: string | null;
+  /** False when the entry was removed from the queue view (nothing to link to). */
+  visible: boolean;
+}
+
+/** POST /api/nzb/inspect: the fields Monkarr prefills from an NZB file; nothing is stored. */
+export interface NzbInspection {
+  filename: string | null;
+  release: string;
+  /** From the NZB itself, else from a `{{password}}` file name; never logged. */
+  reference_password: string | null;
+  category_label: string | null;
+  category_target: CategoryTarget;
+  target_source: NzbTargetSource;
+  nzbget_category: string | null;
+  summary: NzbSummary;
+  warnings: NzbWarning[];
+  duplicate: NzbDuplicate | null;
+}
+
+/** Body of POST /api/queue/nzb: the NZB (base64) and the checked fields. */
+export interface NzbQueueRequestBody {
+  nzb: string;
+  filename: string | null;
+  title: string;
+  reference_password?: string;
+  category_target: CategoryTarget;
+  category_label: string | null;
+  priority: boolean;
+}
+
 export type LogLevel = "info" | "warning" | "error";
 
 export interface CategoryRule {
@@ -420,8 +477,9 @@ export interface FeedTestResult {
 
 export type QueueStatus = "queued" | "searching" | "sending" | "sent_to_nzbget" | "error" | "cancelled";
 
-/** Where a queue entry comes from: a forum RSS feed or a manual search (ADR 0013). */
-export type QueueSource = "rss" | "manual";
+/** Where a queue entry comes from: a forum RSS feed, a manual search (ADR 0013) or an NZB file
+ * provided by the user (ADR 0018). */
+export type QueueSource = "rss" | "manual" | "nzb";
 
 export interface QueueItem {
   id: number;

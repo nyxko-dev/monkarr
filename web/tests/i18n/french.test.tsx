@@ -69,14 +69,16 @@ beforeEach(() => {
 });
 
 describe("French rendering", () => {
-  it("renders the grab page in French", () => {
+  it("renders the grab page in French", async () => {
+    const user = userEvent.setup();
     render(<I18nProvider><GrabPage /></I18nProvider>);
     expect(screen.getByRole("heading", { level: 1, name: "Nouveau téléchargement" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Zone de collage" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Analyser le texte" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Saisir les champs à la main" }));
     expect(screen.getByLabelText(/Nom à chercher dans les groupes/)).toBeInTheDocument();
     expect(screen.getByPlaceholderText("JJ.MM.AAAA")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ajouter à la file" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Analyser le texte" })).toBeInTheDocument();
   });
 
   it("keeps the forum labels of the placeholder as data", () => {
@@ -102,8 +104,10 @@ describe("French rendering", () => {
     });
     const user = userEvent.setup();
     render(<I18nProvider><GrabPage /></I18nProvider>);
+    await user.click(screen.getByRole("button", { name: "Saisir les champs à la main" }));
     expect(screen.getByLabelText(/Heure du post/)).toHaveValue("");
     expect(screen.getByText("Pas d’heure : la journée entière est recherchée (± 6 h).")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Source/ })); // back to step 1
     await user.type(screen.getByLabelText(/Ou collez/), "Release : X");
     await user.click(screen.getByRole("button", { name: "Analyser le texte" }));
     expect(await screen.findByText(/Recherche de 13:05 à 15:05 \(heure ± 1 h, Europe\/Paris, UTC\+01:00\)\./)).toBeInTheDocument();
@@ -120,8 +124,10 @@ describe("French rendering", () => {
     expect(plain(lines.join(" "))).toMatch(/Heure du post : ne correspond pas à la date du post/);
   });
 
-  it("lists the missing fields in French", () => {
+  it("lists the missing fields in French", async () => {
+    const user = userEvent.setup();
     render(<I18nProvider><GrabPage /></I18nProvider>);
+    await user.click(screen.getByRole("button", { name: "Saisir les champs à la main" }));
     expect(screen.getByText(/À compléter ou corriger : nom à chercher, groupes, date du post\./)).toBeInTheDocument();
   });
 

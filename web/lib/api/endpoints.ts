@@ -9,6 +9,8 @@ import type {
   FeedTestResult,
   FeedWrite,
   NewApiKey,
+  NzbInspection,
+  NzbQueueRequestBody,
   ParseResponse,
   ParsingPreviewBody,
   PasswordChangeBody,
@@ -67,6 +69,16 @@ export function parseImage(image: Blob, filename = "capture"): Promise<ParseResp
 /** Launch a search: creates a queue entry (409 `usenet_not_configured` / `nzbget_not_configured`). */
 export function createQueueItem(body: QueueRequestBody): Promise<QueueItem> {
   return api.post<QueueItem>("/api/queue", { json: body });
+}
+
+/** Read an NZB file (base64) and get the prefilled fields; nothing is stored (ADR 0018). */
+export function inspectNzb(nzb: string, filename: string | null): Promise<NzbInspection> {
+  return api.post<NzbInspection>("/api/nzb/inspect", { json: { nzb, filename } });
+}
+
+/** Add an NZB file to the queue: sent to NZBGet without any search (409 `nzbget_not_configured`). */
+export function createNzbQueueItem(body: NzbQueueRequestBody): Promise<QueueItem> {
+  return api.post<QueueItem>("/api/queue/nzb", { json: body });
 }
 
 export function getSettings(): Promise<PublicSettings> {

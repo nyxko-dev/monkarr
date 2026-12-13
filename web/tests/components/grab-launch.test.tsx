@@ -79,6 +79,7 @@ describe("Jump the queue switch", () => {
     await user.click(prioritySwitch());
     await user.click(launchButton());
     await waitFor(() => expect(router.push).toHaveBeenCalled());
+    await user.click(screen.getByRole("button", { name: "Type the fields by hand" }));
     expect(prioritySwitch()).not.toBeChecked();
   });
 });
@@ -112,9 +113,12 @@ describe("launch", () => {
     await user.type(screen.getByLabelText(/Reference password/, { selector: "input" }), "pw-fictitious");
     await user.click(launchButton());
     await waitFor(() => expect(router.push).toHaveBeenCalled());
+    // The details close with the form (ADR 0018): back to step 1, nothing of the entry left.
+    expect(screen.queryByLabelText(/Subject to search/)).toBeNull();
+    expect(screen.queryByLabelText("Raw source text")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Type the fields by hand" }));
     expect(screen.getByLabelText(/Subject to search/)).toHaveValue("");
     expect(screen.getByLabelText(/Reference password/, { selector: "input" })).toHaveValue("");
-    expect(screen.queryByLabelText("Raw source text")).toBeNull();
   });
 
   it("keeps step 1 and stays on the page when the launch fails", async () => {
@@ -177,7 +181,9 @@ describe("launch refusals", () => {
   });
 
   it("keeps Launch disabled while the form is incomplete", async () => {
+    const user = userEvent.setup();
     render(<GrabPage />);
+    await user.click(screen.getByRole("button", { name: "Type the fields by hand" }));
     expect(launchButton()).toBeDisabled();
   });
 });

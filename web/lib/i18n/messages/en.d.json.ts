@@ -50,9 +50,9 @@ declare const messages: {
   },
   "grab": {
     "title": "New download",
-    "intro": "Give Monkarr the details of a forum post. The request joins the queue: Monkarr searches the post live, directly in the Usenet groups of your provider, then sends the NZB to NZBGet in the chosen category, without further review.",
+    "intro": "Give Monkarr a forum post or an NZB file. The request joins the queue: Monkarr searches the post live, directly in the Usenet groups of your provider (an NZB file needs no search), then sends the NZB to NZBGet in the chosen category, without further review.",
     "searchHeading": "Post details",
-    "searchIntro": "Check and complete the fields; you can also fill them in directly, without a source.",
+    "searchIntro": "Check the fields: those to fix or check come first, the ones read from the source are marked “Detected”.",
     "form": {
       "aria": "Post details",
       "warningsAria": "Reading warnings",
@@ -111,7 +111,16 @@ declare const messages: {
         "label": "Jump the queue",
         "hint": "The request is processed right after the one in progress, before the other waiting entries. Off: processed in arrival order."
       },
-      "openSettings": "Open Settings"
+      "openSettings": "Open Settings",
+      "groups": {
+        "first": "To fix or check",
+        "rest": "Other fields"
+      },
+      "mark": {
+        "fix": "To fix",
+        "check": "To check",
+        "detected": "Detected"
+      }
     },
     "groups": {
       "label": "Group(s)",
@@ -134,15 +143,24 @@ declare const messages: {
       "zero": "0 zero",
       "upperO": "O uppercase o",
       "lowerO": "o lowercase o"
+    },
+    "nzbHeading": "NZB file details",
+    "nzbIntro": "No search is needed: the file is sent to NZBGet as it is. Check the release name, the destination and the password read from the file.",
+    "summary": {
+      "image": "Screenshot · detected fields: {count, number}",
+      "text": "Forum text · detected fields: {count, number}",
+      "nzb": "NZB file · {name}",
+      "noName": "no name",
+      "manual": "Fields typed by hand",
+      "waiting": "Provide a source in step 1, or type the fields by hand."
     }
   },
   "source": {
     "title": "Source",
-    "intro": "Optional: a screenshot, the forum text or an NZBLNK link fills in the post details below.",
+    "intro": "A screenshot, the forum text, an NZBLNK link or an NZB file fills in the next step.",
     "pasteZoneAria": "Paste zone",
     "pasteTitle": "Paste a screenshot, the forum text or an NZBLNK link here",
-    "pasteHelp": "Click in this area, then press <kbd>Ctrl</kbd>+<kbd>V</kbd>. Text is parsed directly; an image goes through local text recognition (OCR).",
-    "chooseImage": "Choose an image",
+    "pasteHelp": "Click in this area, then press <kbd>Ctrl</kbd>+<kbd>V</kbd>, or drop an image or an NZB file on it. Text is parsed directly; an image goes through local text recognition (OCR); an NZB file is read as it is.",
     "textLabel": "Or paste / type the forum text or an NZBLNK link",
     "textPlaceholder": "Paste the forum text here, e.g. {example}, or a link nzblnk:?t=…&h=…&g=…",
     "textTooLong": "Text too long: {max} characters maximum.",
@@ -150,16 +168,37 @@ declare const messages: {
     "parseText": "Parse text",
     "parsingImage": "Recognizing the text in the image (OCR)…",
     "parsingText": "Parsing the text…",
-    "doneImage": "Image read. Check the fields below against the recognized text.",
-    "doneText": "Text parsed. Check the fields below.",
-    "notImage": "This file is not an image (PNG, JPEG, WebP, BMP or GIF)."
+    "doneImage": "Image read. Check the fields of the next step against the recognized text.",
+    "doneText": "Text parsed. Check the fields of the next step.",
+    "chooseFile": "Choose an image or an NZB file",
+    "notSupported": "This file is neither an image (PNG, JPEG, WebP, BMP or GIF) nor an NZB file.",
+    "nzbTooLarge": "This NZB file is too large: {max} MiB maximum.",
+    "nzbEmpty": "This NZB file is empty.",
+    "parsingNzb": "Reading the NZB file…",
+    "doneNzb": "NZB file read. Check its details in the next step.",
+    "manual": "Type the fields by hand",
+    "manualHint": "Without any source: opens the next step with empty search fields."
   },
   "sourcePanel": {
     "titleImage": "Recognized text (OCR)",
     "titleText": "Source text",
     "previewAlt": "Pasted screenshot",
     "rawAria": "Raw source text",
-    "empty": "The recognized or pasted text will appear here so you can compare it with the fields. It is never stored."
+    "empty": "The recognized or pasted text will appear here so you can compare it with the fields. It is never stored.",
+    "titleNzb": "NZB file",
+    "nzb": {
+      "files": "Files",
+      "size": "Size",
+      "segments": "Segments",
+      "posted": "Posted",
+      "unknown": "Unknown",
+      "par2": "Repair files (PAR2)",
+      "yes": "Yes",
+      "no": "No",
+      "groups": "Groups",
+      "posters": "Posters",
+      "note": "Read from the file by Monkarr; the file is kept only in this page until it is added to the queue."
+    }
   },
   "download": {
     "sentTitle": "Download in NZBGet",
@@ -844,7 +883,8 @@ declare const messages: {
       "post_date_in_future": "The publication date of the feed item is in the future."
     },
     "source": {
-      "manual": "Manual"
+      "manual": "Manual",
+      "nzb": "NZB file"
     },
     "priority": "Priority",
     "steps": {
@@ -1023,6 +1063,30 @@ declare const messages: {
       "password": "Reference password"
     },
     "saved": "Parsing settings saved."
+  },
+  "nzbForm": {
+    "aria": "NZB file details",
+    "release": {
+      "label": "Release name",
+      "hint": "Sent to NZBGet as the name of the download; read from the NZB, else from its file name."
+    },
+    "category": {
+      "hintMeta": "Category of the NZB: {label}.",
+      "hintGuess": "Guessed from the release name (episode or season → Sonarr, year → Radarr): check it.",
+      "hintNone": "The NZB names no category and the release name gives no hint: choose the destination."
+    },
+    "help": {
+      "ready": "Ready: the file is sent to NZBGet right after the entry in progress, or in its turn.",
+      "missing": "Fill in the release name."
+    }
+  },
+  "nzbWarning": {
+    "nzb_password_from_meta": "The password was read from the NZB file: check it.",
+    "nzb_password_from_filename": "The password was read from the file name (between double braces): check it.",
+    "nzb_password_invalid": "The password given by the NZB file is unusable (too long or with control characters): type it yourself if there is one.",
+    "nzb_category_guessed": "The destination was guessed from the release name: check it.",
+    "nzb_duplicate": "This NZB file was already added to the queue.",
+    "openDuplicate": "See that entry"
   }
 };
 export default messages;
