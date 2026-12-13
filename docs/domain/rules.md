@@ -79,7 +79,7 @@ All example data is fictitious; addresses use `.invalid`.
 - **R6.10** Each group is a separate argument after `--group` (`--group g1 g2`). The binary reads a list: a single `"g1 g2"` argument is searched as **one** group named `g1 g2`, so only the first group is really scanned (verified on v0.3.3).
 - **R6.11** The binary only retrieves the NZB: `target = "EXECUTE"` with `nzbsavepath` = an existing private directory (0700) inside the run directory, `passtofile = false` (the password would end up in the file name), `passtoclipboard`, `category_folder`, `save_as_zip`, `clean_up_enable` false, `dontexecute = true`. The configuration has no `[NZBGET]` section: the NZBGet credentials never reach the binary. Nothing is sent to NZBGet by the binary.
 - **R6.12** After a successful exit, exactly one regular `*.nzb` file must be in that directory (not a symlink, not a FIFO or directory, at most 64 MiB). It is read in memory and deleted at once. Zero files, several files, an unsafe or oversized file make the run `failed` with a code (`nzb_missing`, `nzb_multiple`, `nzb_unsafe`, `nzb_too_large`); the run directory is deleted in every case.
-- **R6.13** The NZB is parsed with a size cap; any DOCTYPE or entity declaration is refused, except one standard NZB header before the root: `<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.0//EN" "<url>">` or the `1.1` identifier, with a single http(s) URL and no internal subset (the header nzb-monkey-go writes and those of the indexers), cut off before parsing and never fetched; the namespace `http://www.newzbin.com/DTD/2003/nzb` (or its `https://` spelling) is optional. It applies to a found NZB and to an NZB file provided by the user (R22.2). An invalid NZB makes the run `failed` with a code (`nzb_invalid`, `nzb_forbidden_xml`) and nothing is sent.
+- **R6.13** The NZB is parsed with a size cap; any DOCTYPE or entity declaration is refused, except one external DOCTYPE header before the root, whatever its name and identifiers (`<!DOCTYPE nzb>`, `PUBLIC "<id>" "<url>"` or `SYSTEM "<url>"`, any value), as long as it has no internal subset `[...]`: it is cut off before parsing and its DTD is never fetched; an internal subset, an entity declaration or a second DOCTYPE is refused; the namespace `http://www.newzbin.com/DTD/2003/nzb` (or its `https://` spelling) is optional. It applies to a found NZB and to an NZB file provided by the user (R22.2). An invalid NZB makes the run `failed` with a code (`nzb_invalid`, `nzb_forbidden_xml`) and nothing is sent.
 
 ## R7 — Secrets
 
@@ -873,7 +873,6 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R6.13 | `api/tests/test_nzb_summary.py::test_a_foreign_namespace_is_refused` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_the_standard_nzb_doctype_written_by_the_binary_is_accepted` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_a_document_without_doctype_is_accepted` |
-| R6.13 | `api/tests/test_nzb_summary.py::test_another_doctype_is_refused` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_a_doctype_with_an_internal_subset_is_refused` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_an_entity_declaration_is_refused_even_after_the_standard_doctype` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_a_second_doctype_is_refused_even_after_the_standard_one` |
@@ -890,7 +889,8 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R6.13 | `api/tests/test_nzb_summary.py::test_an_indexer_nzb_1_0_doctype_is_accepted` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_the_https_namespace_of_the_indexers_is_accepted` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_an_indexer_nzb_in_latin_1_with_a_comment_is_read` |
-| R6.13 | `api/tests/test_nzb_summary.py::test_a_public_doctype_of_another_dtd_is_refused` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_any_external_doctype_is_accepted` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_a_system_doctype_with_an_internal_subset_is_refused` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_a_standard_public_doctype_with_an_internal_subset_is_refused` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_a_standard_doctype_after_the_root_is_refused` |
 | R7.1 | `api/tests/test_redaction.py::test_known_secret_is_masked_anywhere_in_a_line` |

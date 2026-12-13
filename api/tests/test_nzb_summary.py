@@ -130,8 +130,24 @@ def test_an_indexer_nzb_in_latin_1_with_a_comment_is_read() -> None:
     assert summarize_nzb(nzb.encode("latin-1")).file_count == 2
 
 
-def test_a_public_doctype_of_another_dtd_is_refused() -> None:
-    doctype = '<!DOCTYPE nzb PUBLIC "-//Other//DTD X 1.0//EN" "http://attacker.invalid/x.dtd">'
+@pytest.mark.parametrize(
+    "doctype",
+    [
+        '<!DOCTYPE nzb PUBLIC "-//Other//DTD X 1.0//EN" "http://indexer.invalid/x.dtd">',
+        "<!DOCTYPE nzb PUBLIC '-//newzBin//DTD NZB 1.1//EN' 'nzb-1.1.dtd'>",
+        '<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.0//EN">',
+        '<!DOCTYPE nzb SYSTEM "http://indexer.invalid/nzb.dtd">',
+        '<!DOCTYPE nzb SYSTEM "nzb-1.1.dtd">',
+        "<!DOCTYPE nzb>",
+        '<!DOCTYPE NZB PUBLIC "-//X//EN"\n   "https://indexer.invalid/a.dtd" >',
+    ],
+)
+def test_any_external_doctype_is_accepted(doctype: str) -> None:
+    assert _summary(sample_nzb(doctype=doctype)).file_count == 2
+
+
+def test_a_system_doctype_with_an_internal_subset_is_refused() -> None:
+    doctype = '<!DOCTYPE nzb SYSTEM "https://indexer.invalid/n.dtd" [<!ENTITY a "x">]>'
     assert _code(sample_nzb(doctype=doctype).encode()) == "nzb_forbidden_xml"
 
 
@@ -151,11 +167,6 @@ def test_a_standard_doctype_after_the_root_is_refused() -> None:
 
 def test_a_document_without_doctype_is_accepted() -> None:
     assert _summary(sample_nzb(doctype=None)).file_count == 2
-
-
-def test_another_doctype_is_refused() -> None:
-    doctype = '<!DOCTYPE nzb SYSTEM "http://attacker.invalid/x.dtd">'
-    assert _code(sample_nzb(doctype=doctype).encode()) == "nzb_forbidden_xml"
 
 
 def test_a_doctype_with_an_internal_subset_is_refused() -> None:

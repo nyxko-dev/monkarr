@@ -2,11 +2,10 @@
 
 The document comes from the Usenet and is untrusted: size is capped, any
 DOCTYPE or entity declaration is refused before and during parsing (no entity
-expansion, no external resource) except the standard NZB header: a public
-`-//newzBin//DTD NZB 1.0//EN` or `1.1` identifier with one http(s) URL, without
-internal subset (the one nzb-monkey-go writes, and the ones of the indexers),
-which is cut off before parsing and never fetched; and only counters and short
-sanitized strings
+expansion, no external resource) except one external DOCTYPE header before the
+root, whatever its name and identifiers (PUBLIC or SYSTEM), as long as it has no
+internal subset: indexers each write their own. It is cut off before parsing and
+its DTD is never fetched; and only counters and short sanitized strings
 leave this module. The `<meta type="password">` value is never returned, only
 its presence.
 """
@@ -30,12 +29,16 @@ CANONICAL_DOCTYPE = (
     b'"http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">'
 )
 """The header every NZB written by nzb-monkey-go starts with: no internal subset, no entity."""
-STANDARD_DOCTYPE = re.compile(
-    rb'<!DOCTYPE[ \t\r\n]+nzb[ \t\r\n]+PUBLIC[ \t\r\n]+"-//newzBin//DTD NZB 1\.[01]//EN"'
-    rb'[ \t\r\n]+"https?://[^"<>\[\]\s]{1,200}"[ \t\r\n]*>'
+_WS = rb"[ \t\r\n]+"
+_LITERAL = rb"(?:\"[^\"<>\[\]]{0,500}\"|'[^'<>\[\]]{0,500}')"
+EXTERNAL_DOCTYPE = re.compile(
+    rb"<!DOCTYPE" + _WS + rb"[A-Za-z_:][A-Za-z0-9_.:-]{0,64}"
+    rb"(?:" + _WS + rb"(?:PUBLIC" + _WS + _LITERAL + rb"(?:" + _WS + _LITERAL + rb")?"
+    rb"|SYSTEM" + _WS + _LITERAL + rb"))?[ \t\r\n]*>"
 )
-"""The tolerated header (R6.13): public NZB 1.0 or 1.1 identifier and one http(s) URL only.
-Nothing else fits (no internal subset `[...]`, no SYSTEM form); the URL is never fetched."""
+"""The tolerated header (R6.13): `<!DOCTYPE name>`, optionally with a PUBLIC or SYSTEM
+identifier, any value. No internal subset can fit (`[` is excluded everywhere), so no entity
+can be declared through it; the DTD it names is never fetched."""
 
 
 class NzbParseError(Exception):
@@ -73,9 +76,9 @@ def _parse_root(content: bytes) -> ET.Element:
         raise NzbParseError("nzb_too_large", "The NZB is too large")
     if b"\x00" in content[:4096]:  # UTF-16/32 would hide the markers from the byte check
         raise NzbParseError("nzb_invalid", "The NZB is not a valid document")
-    found = STANDARD_DOCTYPE.search(content)
+    found = EXTERNAL_DOCTYPE.search(content)
     if found and b"<nzb" not in content[: found.start()].lower():
-        # The standard header only, before the root, once; any other DOCTYPE stays refused below.
+        # One external header only, before the root; anything else stays refused below.
         content = content[: found.start()] + content[found.end() :]
     lowered = content.lower()
     if any(marker in lowered for marker in _FORBIDDEN_MARKERS):
