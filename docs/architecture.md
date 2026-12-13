@@ -89,7 +89,7 @@ All routes below are under `/api`, JSON in and out (the two public Newznab route
 | `GET /api/auth/session` | no | no | `{authenticated, username, csrf_token}`; the token is only given to an authenticated session. |
 | `POST /api/auth/password` | yes | yes | `{current_password, new_password, confirm_password}`; rotates the session, ends all others. |
 | `POST /api/parse` | yes | yes | JSON `{text}` or multipart `image` (≤ 10 MB) → `{fields, ocr_text}`. |
-| `GET /api/about` | yes | no | `{version, nzb_monkey_go_version}` for the UI "About" menu (authenticated: the version is not disclosed to anonymous visitors). |
+| `GET /api/about` | yes | no | `{version, author, nzb_monkey_go_version}` for the UI "About" dialog (author row first, then the version) (authenticated: the version is not disclosed to anonymous visitors). |
 | `GET /api/settings` | yes | no | Public view: secrets as `{configured}`. |
 | `PUT /api/settings` | yes | yes | Partial update, write-only secrets; returns the public view. The `search_window` section (`timestamp_hours_back`, `timestamp_hours_forward`, `day_hours_back`, `day_hours_forward`, `overview_timeout`, `overview_retries`; R4.9 to R4.12) accepts any subset of its six fields; out-of-bounds values are a `422`. The `queue` section (`history_days`, 1 to 365, default 30; R18.1) is updated the same way. |
 | `POST /api/settings/parsing/preview` | yes | yes | `{text, labels?, exclusions?}` (unsaved values; absent = saved) → `{fields, ocr_text: null}` like `POST /api/parse`; nothing saved, text never logged; 422 located like a save (R3.17). |

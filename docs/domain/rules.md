@@ -238,7 +238,7 @@ All example data is fictitious; addresses use `.invalid`.
 ## R21 — Application version and author (ADR 0009)
 
 - **R21.1** The version shown in "About" is the `[project].version` of `pyproject.toml`; the repository placeholder `0.0.0-dev` and a missing file show `dev`; an unreadable file or a version that does not look like a tag stops the startup.
-- **R21.2** The author shown in "About" is the names of `[project].authors` (comma-separated); without any, no author row is shown. The repository declares nyxko-dev in `pyproject.toml` and `package.json`.
+- **R21.2** The author shown in "About" is the names of `[project].authors` (comma-separated); without any, no author row is shown. The author row comes first, before the version. The repository declares nyxko-dev in `pyproject.toml` and `package.json`.
 - **R21.3** On a tag build the CI writes the tag (leading `v` dropped) into `pyproject.toml` and `package.json` with `scripts/set-version.sh`; a tag that is not a version is refused and nothing is written.
 ## Test coverage
 
@@ -2100,6 +2100,7 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R21.2 | `api/tests/test_version.py::test_missing_authors_give_no_author` |
 | R21.2 | `api/tests/test_version.py::test_repository_pyproject_holds_the_dev_placeholder_and_the_author` |
 | R21.2 | `web/tests/components/about.test.tsx::about dialog > shows the author when the server declares one` |
+| R21.2 | `web/tests/components/about.test.tsx::about dialog > shows the author before the version` |
 | R21.2 | `web/tests/components/about.test.tsx::about dialog > shows no author row when the server declares none` |
 | R21.2 | `web/tests/scripts/set-version.test.ts::repository manifests (ADR 0009) > declares nyxko-dev as author and the dev placeholder in package.json` |
 | R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > writes the tag into pyproject.toml` |

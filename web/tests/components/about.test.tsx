@@ -36,6 +36,16 @@ describe("about dialog", () => {
     expect(screen.getByText("Author")).toBeInTheDocument();
   });
 
+  it("shows the author before the version", async () => {
+    fetchMock.mockResolvedValue(
+      json({ version: "1.4.0", author: "Auteur Fictif", nzb_monkey_go_version: "v0.3.3" }),
+    );
+    render(<AboutDialog open onOpenChange={vi.fn()} />);
+    const author = await screen.findByTestId("app-author");
+    const version = screen.getByTestId("app-version");
+    expect(author.compareDocumentPosition(version) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("shows no author row when the server declares none", async () => {
     fetchMock.mockResolvedValue(json({ version: "dev", author: null, nzb_monkey_go_version: "v0.3.3" }));
     render(<AboutDialog open onOpenChange={vi.fn()} />);

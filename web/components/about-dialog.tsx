@@ -17,7 +17,7 @@ interface AboutDialogProps {
 }
 
 /**
- * "About" dialog: shows the application version and author read by the server from
+ * "About" dialog: shows the author and the application version (author first) read by the server from
  * pyproject.toml (the CI writes the git tag into it, ADR 0009) and the nzb-monkey-go version.
  * Controlled and trigger-less: it is opened from the account menu, and lives outside of it so
  * the closing menu cannot unmount it nor fight over the focus.
@@ -70,16 +70,16 @@ export function AboutDialog({ open, onOpenChange: setOpen, restoreFocusTo }: Abo
           ) : null}
           {state.kind === "ready" ? (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-              <dt className="text-muted-foreground">{t("about.version")}</dt>
-              <dd className="font-mono" data-testid="app-version">
-                {state.info.version}
-              </dd>
               {state.info.author ? (
                 <>
                   <dt className="text-muted-foreground">{t("about.author")}</dt>
                   <dd data-testid="app-author">{state.info.author}</dd>
                 </>
               ) : null}
+              <dt className="text-muted-foreground">{t("about.version")}</dt>
+              <dd className="font-mono" data-testid="app-version">
+                {state.info.version}
+              </dd>
               <dt className="text-muted-foreground">nzb-monkey-go</dt>
               <dd className="font-mono">{state.info.nzb_monkey_go_version}</dd>
             </dl>
