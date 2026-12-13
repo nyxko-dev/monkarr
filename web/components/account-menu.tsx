@@ -11,21 +11,24 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { logout } from "@/lib/api/endpoints";
 import { useI18n } from "@/lib/i18n/provider";
+import { localeDefinition } from "@/lib/i18n/locales";
 import { isLocale, LOCALES } from "@/lib/i18n/translate";
 
 /**
- * Account dropdown of the header: user name, language, Change password, About and Sign out
- * (Settings is in the side menu).
+ * Account dropdown of the header: user name, a "Language" submenu (the languages as radio
+ * items), Change password, About and Sign out (Settings is in the side menu).
  * The dialogs are controlled from here and rendered next to the menu (not inside an item).
  */
 export function AccountMenu() {
@@ -84,28 +87,33 @@ export function AccountMenu() {
         >
           <DropdownMenuLabel className="truncate">{username}</DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuLabel className="flex items-center gap-2">
-              <Languages aria-hidden="true" className="size-3.5" />
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Languages aria-hidden="true" />
               {t("language.label")}
-            </DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={locale}
-              onValueChange={(value) => {
-                if (isLocale(value)) setLocale(value);
-              }}
-              aria-label={t("language.label")}
-            >
-              {LOCALES.map((item) => (
-                <DropdownMenuRadioItem key={item.code} value={item.code} lang={item.code}>
-                  {item.name}
-                  <span aria-hidden="true" className="ml-auto text-xs text-muted-foreground">
-                    {item.short}
-                  </span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
+              <span className="flex-1 pl-4 text-right text-xs text-muted-foreground" lang={locale}>
+                {localeDefinition(locale).name}
+              </span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuRadioGroup
+                value={locale}
+                onValueChange={(value) => {
+                  if (isLocale(value)) setLocale(value);
+                }}
+                aria-label={t("language.label")}
+              >
+                {LOCALES.map((item) => (
+                  <DropdownMenuRadioItem key={item.code} value={item.code} lang={item.code}>
+                    {item.name}
+                    <span aria-hidden="true" className="ml-auto text-xs text-muted-foreground">
+                      {item.short}
+                    </span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onSelect={() => {

@@ -50,6 +50,16 @@ async function openMenu() {
   return ctx;
 }
 
+// Keyboard only: jsdom has no layout, so moving the pointer into a submenu closes it (the
+// Radix pointer grace area needs real geometry); a browser keeps it open.
+async function openLanguageSubmenu() {
+  const ctx = await openMenu();
+  screen.getByRole("menuitem", { name: /^Language/ }).focus();
+  await ctx.user.keyboard("{ArrowRight}");
+  await screen.findByRole("menuitemradio", { name: "English" });
+  return ctx;
+}
+
 describe("account menu", () => {
   it("shows the user name on the trigger", async () => {
     const { trigger } = await renderShell();
@@ -63,9 +73,27 @@ describe("account menu", () => {
   });
 
   it("lists the language choices as radio items reflecting the current language", async () => {
-    await openMenu();
+    await openLanguageSubmenu();
     expect(screen.getByRole("menuitemradio", { name: "English" })).toBeChecked();
     expect(screen.getByRole("menuitemradio", { name: "Français" })).not.toBeChecked();
+  });
+
+  it("has a Language entry that opens a submenu and names the current language", async () => {
+    await openMenu();
+    const entry = screen.getByRole("menuitem", { name: /^Language/ });
+    expect(entry).toHaveAttribute("aria-haspopup", "menu");
+    expect(entry).toHaveTextContent("English");
+  });
+
+  it("keeps the languages in the submenu, hidden until it opens", async () => {
+    await openMenu();
+    expect(screen.queryByRole("menuitemradio")).toBeNull();
+  });
+
+  it("opens the language submenu with a click", async () => {
+    const { user } = await openMenu();
+    await user.click(screen.getByRole("menuitem", { name: /^Language/ }));
+    expect(await screen.findByRole("menuitemradio", { name: "Français" })).toBeInTheDocument();
   });
 
   it("does not contain the Settings link (it is in the side menu)", async () => {
@@ -86,8 +114,9 @@ describe("account menu", () => {
   });
 
   it("switches the language to French and persists it", async () => {
-    const { user } = await openMenu();
-    await user.click(screen.getByRole("menuitemradio", { name: "Français" }));
+    const { user } = await openLanguageSubmenu();
+    await waitFor(() => expect(screen.getByRole("menuitemradio", { name: "English" })).toHaveFocus());
+    await user.keyboard("{ArrowDown}{Enter}");
     expect(document.documentElement.lang).toBe("fr");
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe("fr");
     expect(screen.getByRole("link", { name: "Nouveau téléchargement" })).toBeInTheDocument();
