@@ -3,19 +3,28 @@
 ## Launching a search
 
 1. The user authenticates (see "Login and session lifecycle").
-2. They paste a screenshot (local Tesseract OCR `fra`+`eng`), paste a forum text, or type the fields.
-3. The common parser (`app/parser.py`) pre-fills the form: NZBLNK first, otherwise the saved forum labels (R3.12); the saved exclusions then clean the subject, release, title, groups and category (R3.14, R3.15). Unresolved values are flagged by warnings. The raw OCR text is displayed alongside, never persisted.
+2. They paste a screenshot (local Tesseract OCR `fra`+`eng`), paste a forum text, drop an NZB file, or choose "Type the fields by hand". An NZB file follows "Adding an NZB file" below.
+3. The common parser (`app/parser.py`) pre-fills the form: NZBLNK first, otherwise the saved forum labels (R3.12); the saved exclusions then clean the subject, release, title, groups and category (R3.14, R3.15). Unresolved values are flagged by warnings. The raw OCR text is displayed alongside, never persisted. Step ① closes into a summary and step ② opens, the blocks to fix or check first (R13.11).
 4. The user corrects if needed and enters the **reference password** if the release has one (optional; prefilled only from an NZBLNK `p` or the forum password label, to be proofread; without one nothing password-related is passed on).
 5. "Add to queue" posts the request to the queue (`POST /api/queue`): the server validates it, refuses it before storing anything if the post date is in the future or Usenet / NZBGet is not configured, and stores a `queued` manual entry (reference password encrypted). The browser opens the Queue page on that entry; step 1 is cleared. The optional "Jump the queue" switch makes it go before the other waiting entries.
 6. The queue worker searches the entry (nzb-monkey-go, direct search only) and, when it found the NZB, sends it to NZBGet at once in the chosen category: nothing is reviewed or confirmed. The redacted log is kept with the entry and shown live on the Queue page.
 
 Steps 5 and 6 are detailed in "Queue entry lifecycle".
 
+## Adding an NZB file (ADR 0018)
+
+1. The user drops an `.nzb` file on the paste zone or chooses it with the file picker (at most 16 MiB; an empty file or another kind of file is refused in the browser).
+2. The browser sends it in base64 to `POST /api/nzb/inspect`: the server validates it with the hardened NZB parser and answers the prefilled release, password, category and destination (the NZB metas, else the file name, else a guess on the name), the summary and the warnings; nothing is stored. A SHA-256 already known to the queue adds a duplicate warning with a link to that entry.
+3. Step ① closes into the file name, step ② "NZB file details" opens with only the release, the destination, the password and "Jump the queue"; the side panel shows the summary.
+4. "Add to queue" posts the NZB and the checked fields to `POST /api/queue/nzb`: refused before storing anything if the NZB is invalid or NZBGet is not configured (Usenet is not needed); otherwise a `queued` entry of source `nzb` holds the NZB and the password, both encrypted. The browser opens the Queue page on that entry and resets the page.
+5. The worker sends the NZB to NZBGet without any search (`queued` → `sending` → `sent_to_nzbget`); the download is then followed like any sent entry.
+
 ## Queue entry lifecycle (manual and RSS, ADR 0013)
 
 ```
 manual: launch ──────────────────────┐
 RSS:    indexed ──Sonarr/Radarr grab─┴──> queued ──> searching ──> sending ──> sent_to_nzbget
+NZB file: add ──────────────────────────> queued ────────────────> sending
                                             │            │            │
                                             │            └──failure───┴──> error ──retry──> queued
                                             └──cancel──> cancelled ──retry──> queued
@@ -31,7 +40,7 @@ RSS:    indexed ──Sonarr/Radarr grab─┴──> queued ──> searching �
 8. **Restart**: entries found `searching` or `sending` go back to `queued` and start over (a send NZBGet accepted just before a crash may be repeated: NZBGet's duplicate check applies).
 9. **Removal and history**: **Remove** hides a finished entry; finished entries (and their logs) are deleted after the history duration of Settings > Queue (default 30 days, R18); `indexed` RSS items not seen in their feed for 30 days are purged too.
 10. **Clear finished**: `POST /api/queue/clear` hides every `error`, `cancelled` and settled `sent_to_nzbget` entry; queued, searching, sending and still downloading entries stay (R20.9).
-11. **Steps shown**: queued, searching, sending, downloading (sent, NZBGet not finished), done; an error or cancellation stops at its step (R17.1).
+11. **Steps shown**: queued, searching, sending, downloading (sent, NZBGet not finished), done; an error or cancellation stops at its step (R17.1). An NZB file entry has no searching step.
 
 ## Download after sending
 
@@ -78,9 +87,9 @@ anonymous ──login──> authenticated ──idle 2 h / absolute 12 h / logo
 
 ## Search in the UI (`/grab`)
 
-1. **Source**: Ctrl+V anywhere on the page (outside a field), the paste zone, a file input or the text area. Non-blank clipboard text goes to `POST /api/parse` (JSON); otherwise a clipboard image goes to the same route as multipart (OCR). A new source replaces the previous prefill and clears any typed reference password.
+1. **Source** (step ①, open first): Ctrl+V anywhere on the page (outside a field), the paste zone (paste, or drop an image or an NZB file), a file input (image or NZB) or the text area; or "Type the fields by hand", which opens step ② empty. Once a source is read, step ① closes into a summary and step ② opens; a click on ① reopens it (R13.7). Non-blank clipboard text goes to `POST /api/parse` (JSON); otherwise a clipboard image goes to the same route as multipart (OCR). A new source replaces the previous prefill and clears any typed reference password.
 2. **OCR status** (`aria-live`): in progress, done, or an English message mapped from the error code (`ocr_unavailable`, `image_too_large`, ...). The raw OCR/pasted text is shown in the side panel as plain text next to the form, with a preview of a pasted image (object URL, revoked on replacement). Nothing of it is stored in `localStorage`/`sessionStorage` (the browser only keeps the language preference, see `docs/architecture.md`).
-3. **Form**: prefilled and editable (subject, groups one per line with normalized chips, release, post date `DD.MM.YYYY` with the raw age "Post age: 41 jours, 07h00m → 05.12.2025" (the raw age text is forum data, kept as parsed), target Sonarr/Radarr/None, forum category label, poster shown but not sent). Parser warnings are shown as English hints. The reference password is a separate prominent block (reveal toggle for proofreading), prefilled from the `p` of an NZBLNK, else from the forum password label, in pasted text or a screenshot, with a warning to proofread it (the screenshot variant also warns that OCR may misread characters; ADR 0017).
+3. **Form** (step ②): its blocks to fix or check come first, marked, the others marked "Detected" when read from the source (R13.11); for an NZB file only the release, destination and password (R22.10). Prefilled and editable (subject, groups one per line with normalized chips, release, post date `DD.MM.YYYY` with the raw age "Post age: 41 jours, 07h00m → 05.12.2025" (the raw age text is forum data, kept as parsed), target Sonarr/Radarr/None, forum category label, poster shown but not sent). Parser warnings are shown as English hints. The reference password is a separate prominent block (reveal toggle for proofreading), prefilled from the `p` of an NZBLNK, else from the forum password label, in pasted text or a screenshot, with a warning to proofread it (the screenshot variant also warns that OCR may misread characters; ADR 0017).
 4. **Add to queue** is disabled until the client validation (mirror of R1.1, R1.3, R1.5, R2, R4.4) passes. `POST /api/queue` → 201 `QueueItem`; the password is dropped from the state at that moment (kept if the request failed), step 1 is cleared and the Queue page opens on the new entry (R13.7). 422 details, 409 (`usenet_not_configured`, `nzbget_not_configured`) and 400 (future date) are shown in the active language.
 5. **Progress**: followed on the Queue page (expanded entry: groups, then a bar of the steps whose step in progress has its details open, the live log polled from `GET /api/queue/{id}/logs` for queued/searching/sending and the NZBGet progress for downloading/done, another reached step shown on click; R17.1, R17.6).
 

@@ -4,7 +4,7 @@ All example data is fictitious; addresses use `.invalid`.
 
 ## R1 — Search fields
 
-- **R1.1** The subject, at least one group and the post date are mandatory, in all three input modes. The reference password is **optional** (a release may have none, ADR 0001): absent, `null` or empty means "no password" and nothing password-related is passed on (no `--password` argument, no `*unpack:password` parameter, `reference_password_set` is `false`).
+- **R1.1** The subject, at least one group and the post date are mandatory for a search, whatever its source (screenshot, forum text or fields typed by hand). An NZB file needs no search and none of these fields (R22). The reference password is **optional** (a release may have none, ADR 0001): absent, `null` or empty means "no password" and nothing password-related is passed on (no `--password` argument, no `*unpack:password` parameter, `reference_password_set` is `false`).
 - **R1.2** The release defaults to the subject if it is absent or empty.
 - **R1.3** Each text field is at most 300 characters long and contains no control characters. The source text (pasted or OCR) allows line breaks and tabs and is at most 20,000 characters long.
 - **R1.4** The category target belongs to the allowlist `sonarr` / `radarr` / `none`; `none` by default.
@@ -143,9 +143,11 @@ All example data is fictitious; addresses use `.invalid`.
 - **R13.4** The worker searches a manual entry with the stored fields exactly as a search request would (subject, title, groups, password, `--date` and window of R4.5/R4.6, category of R5.4 or the forced one) and sends the NZB it finds to NZBGet at once, without review (same append as R16.3: `*unpack:password` only if there is a password). The entry becomes `sent_to_nzbget` with the NZBGet id only after NZBGet confirmed.
 - **R13.5** A manual entry is never visible to the Newznab API: not listed by any search, and its id is a 404 on the trigger route (it is never re-queued by it).
 - **R13.6** A manual entry is persistent: it survives a restart (R16.5), can be cancelled, retried and removed like an RSS item (R16.6), and keeps its priority when retried.
-- **R13.7** (web) The new download page (`/grab`) is step 1 only. "Add to queue" posts to the queue, clears step 1 and opens the Queue page with the new entry expanded (`/queue?item=<id>`); nothing of the reference password is kept by the browser; a refusal keeps step 1 and shows the error (a 409 offers a link to Settings). The "Jump the queue" switch is off by default, sends `priority` and goes back to off after a launch. The page is titled "New download" with a short text under the title saying the request joins the queue, is searched live directly in the Usenet groups and sent to NZBGet without review; its two parts, "① Source" (muted panel) and "② Post details" (card edged with the primary colour, ending in "Add to queue"), are visually distinct (ADR 0007).
-- **R13.8** (web) Step 1 (form values, warnings, source text, screenshot preview, switch) is kept while the user visits other pages, in memory only, and dropped at launch.
+- **R13.7** (web) The new download page (`/grab`) is titled "New download" with a short text under the title saying the request joins the queue, is searched live directly in the Usenet groups (an NZB file needs no search) and sent to NZBGet without review. It has two steps in an accordion (ADR 0018): "① Source" (muted panel) and "② Post details", or "② NZB file details" for an NZB file (card edged with the primary colour, ending in "Add to queue"), visually distinct (ADR 0007). One step is open at a time: ① first; once a source is read, ① closes into a one-line summary (kind of source and number of detected fields, or the NZB file name) and ② opens; a click on ① reopens it and closes ②, a click on ② goes back to it with its values. ② cannot be opened before a source is read or the fields are typed by hand. "Add to queue" posts to the queue, clears both steps, reopens ① and opens the Queue page with the new entry expanded (`/queue?item=<id>`); nothing of the reference password is kept by the browser; a refusal keeps the steps and shows the error (a 409 offers a link to Settings). The "Jump the queue" switch is off by default, sends `priority` and goes back to off after a launch.
+- **R13.8** (web) The state of the page (open step, form values, warnings, source text, screenshot preview, NZB file and its form, switch) is kept while the user visits other pages, in memory only, and dropped at launch.
 - **R13.9** (web) The side menu link to the new download page is always "New download" ("Nouveau téléchargement") and goes to `/grab`.
+- **R13.10** (web) "Type the fields by hand" opens step ② with empty search fields, without any source, and summarizes ① as "Fields typed by hand".
+- **R13.11** (web) After a forum text or a screenshot, the blocks of step ② (subject, groups, release, post date and time, category, password) are ordered once, when the source is read: the blocks to fix (a missing or invalid value) or to check (a parse warning concerns them, or the exclusions emptied them) come first under "To fix or check", in the usual order, then the others under "Other fields". The order does not change while the user edits; the marks "To fix", "To check" and "Detected" (a value read from the source) follow the values. Fields typed by hand have no marks and the usual order.
 
 ## R14 — RSS feeds (ADRs 0012, 0015)
 
@@ -185,17 +187,17 @@ All example data is fictitious; addresses use `.invalid`.
 ## R16 — Queue worker and API (ADR 0013)
 
 - **R16.1** Order: the worker takes the `queued` entry with the highest `priority`, then the oldest `triggered_at`, then the lowest id. A priority entry never interrupts the entry in progress: it goes right after it, before the older waiting entries. A retried entry keeps its priority. The worker is the only starter of runs (R6.5).
-- **R16.2** The worker (one asyncio task of the application) takes the next `queued` entry (R16.1), moves it to `searching` and runs the usual search with the runner (no browser session is involved: a run can only be stopped by cancelling its entry). RSS item: `filename` -> subject, `release_name` -> title, groups -> groups, the decrypted `password` -> reference password (none if absent), the publication time -> post timestamp and its UTC day -> post day (the "with a post time" window of R4), the feed's target -> category target, the feed's NZBGet category else the Settings category of that target -> NZBGet category. Manual entry: R13.4. It never logs a name, a password or an exception text.
+- **R16.2** The worker (one asyncio task of the application) takes the next `queued` entry (R16.1), moves it to `searching` and runs the usual search with the runner (no browser session is involved: a run can only be stopped by cancelling its entry). RSS item: `filename` -> subject, `release_name` -> title, groups -> groups, the decrypted `password` -> reference password (none if absent), the publication time -> post timestamp and its UTC day -> post day (the "with a post time" window of R4), the feed's target -> category target, the feed's NZBGet category else the Settings category of that target -> NZBGet category. Manual entry: R13.4. NZB file entry: R22.9. It never logs a name, a password or an exception text.
 - **R16.3** When the search found an NZB the worker moves the item to `sending` and sends it to NZBGet (JSON-RPC `append`, same parameters as nzb-monkey-go: file name `title.nzb`, category, priority 0, not at top, not paused, no dupe key, score 0, mode `ALL`, `*unpack:password` = the reference password only when there is one, else an empty object) without review; the item becomes `sent_to_nzbget` with the NZBGet id only after NZBGet confirmed (result > 0). The NZB and the password held in memory are dropped whatever the outcome. Items are processed one at a time; a failed item never blocks the next.
 - **R16.4** An item that fails becomes `error` with a code and a fixed message (never an exception or server text): `item_incomplete` (R15.6), `no_post_date` (no publication date), `item_invalid` (item data refused by the search validation), `post_date_in_future`, `usenet_not_configured` (checked before the binary starts), `nzb_not_found` (no NZB found, "No results", or the run ended without an NZB file), `search_failed` (the binary could not start, exited with an error or an internal error), `search_timeout` (the run time limit), `nzbget_failed` (NZBGet refused or was unreachable), `nzbget_not_configured`, `interrupted` (the run was cancelled without the item being cancelled), `internal_error`.
 - **R16.5** At startup items left `searching` or `sending` return to `queued` (run and error cleared, `triggered_at` and attempts kept): the search starts over. If the crash happened after NZBGet accepted the NZB but before the item was updated, it may be sent twice; NZBGet's duplicate check is the safety net. Items `queued`, `error`, `sent_to_nzbget` and `cancelled` are left alone.
 - **R16.6** Queue API (session and CSRF): `GET /api/queue` lists the visible items (not `indexed`, not removed), most recently triggered first, at most 200, with the `QueueItem` shape of R16.8 (category target and NZBGet category are the feed's, the NZBGet category defaulting to the Settings category of the target); no password. `POST /api/queue/{id}/retry`: `error`/`cancelled` -> `queued` (attempts + 1), else 409 `queue_item_not_retryable`. `POST /api/queue/{id}/cancel`: `queued` -> `cancelled`; `searching` -> `cancelled` first, then its run is stopped (the worker never overwrites it); `sending`, finished items -> 409 `queue_item_not_cancellable`. `DELETE /api/queue/{id}`: `sent_to_nzbget`/`error`/`cancelled` -> 204, the item is hidden (`hidden_at`) and kept until the purge, else 409 `queue_item_not_removable`; a trigger or retry brings a failed or cancelled one back. `GET /api/queue/{id}/download`: the progress (R19) of an item `sent_to_nzbget`, else 404 `download_not_found`. An unknown, `indexed` or removed item is 404 `queue_item_not_found` everywhere.
 - **R16.7** Every queue transition is one conditional write (the expected status is in the `WHERE`): a cancel racing the worker, a double trigger or a restart can never leave two winners; `sent_to_nzbget` is only written from `sending`.
-- **R16.8** `QueueItem` = `{id, source, priority, feed_id, feed_name, release_name, filename, groups, pub_date, post_date, category_label, category_target, nzbget_category, status, triggered_at, started_at, finished_at, attempts, error_code, error_message, nzbget_id, run_id, log_lines, download_phase, download_gone}`: `source` is `rss` or `manual`, `priority` a boolean, `post_date` the manual day or `null`, `category_label` the forum label or `null`, `log_lines` the number of log lines, `download_phase` and `download_gone` as in R20.7; `feed_id` and `feed_name` are `null` for a manual entry; never a password. The queue lists both sources. (web) Each entry shows a source badge ("Manual" or the feed name) and a priority badge only on a priority entry; the entry named by `?item=<id>` is expanded and scrolled into view, an invalid value is ignored, the others stay collapsed.
+- **R16.8** `QueueItem` = `{id, source, priority, feed_id, feed_name, release_name, filename, groups, pub_date, post_date, category_label, category_target, nzbget_category, status, triggered_at, started_at, finished_at, attempts, error_code, error_message, nzbget_id, run_id, log_lines, download_phase, download_gone}`: `source` is `rss`, `manual` or `nzb` (a manual entry that holds an NZB file, R22.9), `priority` a boolean, `post_date` the manual day or `null`, `category_label` the forum label or `null`, `log_lines` the number of log lines, `download_phase` and `download_gone` as in R20.7; `feed_id` and `feed_name` are `null` for a manual entry; never a password. The queue lists both sources. (web) Each entry shows a source badge ("Manual", "NZB file" or the feed name) and a priority badge only on a priority entry; the entry named by `?item=<id>` is expanded and scrolled into view, an invalid value is ignored, the others stay collapsed.
 
 ## R17 — Queue steps and logs (ADR 0013)
 
-- **R17.1** (web) An entry shows its step: `queued`, `searching`, `sending`, `downloading` (status `sent_to_nzbget` while the NZBGet phase is not final, or before its first answer), `done` (final NZBGet phase); an error or a cancellation stops at the step where it happened (an entry that never started stops at `queued`). NZBGet is only asked about an entry that was sent. The expanded entry shows its groups, then its steps as a bar (Queued › Searching › Sending › Downloading › Done) where every reached step is a button: the details of the step in progress (running, stopped, else the last reached) are open, a click on another reached step shows its details instead and a click on the open one closes them (one at a time); queued, searching and sending show the nzb-monkey-go log, downloading and done the NZBGet progress.
+- **R17.1** (web) An entry shows its step: `queued`, `searching`, `sending`, `downloading` (status `sent_to_nzbget` while the NZBGet phase is not final, or before its first answer), `done` (final NZBGet phase); an error or a cancellation stops at the step where it happened (an entry that never started stops at `queued`). An NZB file entry has no `searching` step: its short `searching` status, and an error or a cancellation after it started, show on `sending`. NZBGet is only asked about an entry that was sent. The expanded entry shows its groups, then its steps as a bar (Queued › Searching › Sending › Downloading › Done) where every reached step is a button: the details of the step in progress (running, stopped, else the last reached) are open, a click on another reached step shows its details instead and a click on the open one closes them (one at a time); queued, searching and sending show the nzb-monkey-go log, downloading and done the NZBGet progress.
 - **R17.2** Every line the run prints (already redacted, R7.1) is appended to the entry's log while the run goes on, in order; the worker adds a few fixed lines (NZB found, sent to NZBGet with its id, the fixed message of an error code, "Run cancelled"). Lines carry `seq` (1, 2, 3... contiguous, continuing across attempts), `at` (UTC), `level` (`info`, `warning`, `error`) and `message`. A secret never reaches the log (R7.1); the log is deleted with the entry (R18.2).
 - **R17.3** At most 2000 lines are kept per attempt; then one line "Log truncated: the following lines are not kept" (level `warning`) is written once and the rest of that attempt is dropped. Each attempt has its own cap.
 - **R17.4** A retry starts a new attempt (`attempts` + 1) and keeps the previous lines; its first line is the separator `--- attempt N ---` (level `info`, written once: a restart resumes the same attempt without a new one). The first attempt has no separator.
@@ -206,8 +208,8 @@ All example data is fictitious; addresses use `.invalid`.
 ## R18 — Queue history (ADR 0013)
 
 - **R18.1** Settings section `queue` holds `history_days`, a whole number from 1 to 365 (default 30); an invalid value is a 422 that does not echo it and saves nothing; a missing value reads as the default. The public view shows the value (it is not a secret). (web) The "Queue" tab of Settings shows it, keeps Save disabled until it changes and saves only the `queue` section.
-- **R18.2** The daily purge deletes the finished entries (`sent_to_nzbget`, `error`, `cancelled`; manual or RSS, hidden or not) finished more than `history_days` days ago, together with their log lines. The purge runs at startup, then at most once a day, in the worker. `indexed` RSS items not seen for 30 days are purged whatever the setting (R14.11). `queued`, `searching` and `sending` entries are never purged. An RSS item still in its feed comes back as `indexed` at the next refresh.
-- **R18.3** The reference password of a manual entry is stored (encrypted) until the entry is purged: this is the exception to "never stored" that the history duration bounds.
+- **R18.2** The daily purge deletes the finished entries (`sent_to_nzbget`, `error`, `cancelled`; manual or RSS, hidden or not) finished more than `history_days` days ago, together with their log lines and, for an NZB file entry, its NZB. The purge runs at startup, then at most once a day, in the worker. `indexed` RSS items not seen for 30 days are purged whatever the setting (R14.11). `queued`, `searching` and `sending` entries are never purged. An RSS item still in its feed comes back as `indexed` at the next refresh.
+- **R18.3** The reference password of a manual entry, and the NZB of an NZB file entry, are stored (encrypted) until the entry is purged: these are the exceptions to "never stored" that the history duration bounds.
 
 ## R19 — Download progress (ADR 0014)
 
@@ -240,6 +242,19 @@ All example data is fictitious; addresses use `.invalid`.
 - **R21.1** The version shown in "About" is the `[project].version` of `pyproject.toml`; the repository placeholder `0.0.0-dev` and a missing file show `dev`; an unreadable file or a version that does not look like a tag stops the startup.
 - **R21.2** The author shown in "About" is the names of `[project].authors` (comma-separated); without any, no author row is shown. The author row comes first, before the version. The repository declares nyxko-dev in `pyproject.toml` and `package.json`.
 - **R21.3** On a tag build the CI writes the tag (leading `v` dropped) into `pyproject.toml` and `package.json` with `scripts/set-version.sh`; a tag that is not a version is refused and nothing is written.
+## R22 — NZB files (ADR 0018)
+
+- **R22.1** (web) An NZB file is a file named `*.nzb` (case ignored) or of media type `application/x-nzb`, dropped on the paste zone or chosen with the file picker ("Choose an image or an NZB file"); a dropped or chosen file that is neither an image nor an NZB is refused with a message, an empty one too, without any request. The browser sends it in base64 with its name to `POST /api/nzb/inspect` (session and CSRF).
+- **R22.2** An NZB file is at most 16 MiB once decoded: beyond it is a 413 `nzb_too_large` (the browser refuses it before reading it). A value that is not strict base64, an empty file or a document that is not a valid NZB is a 422 `nzb_invalid`; a DOCTYPE or an entity is a 422 `nzb_forbidden_xml` (R13.1 parser). The body cap of the two NZB routes is 16 MiB × 4/3 + 64 KiB. Error messages never quote the file.
+- **R22.3** Inspection stores nothing and logs neither the file name, its content nor the password. It answers `{filename, release, reference_password, category_label, category_target, target_source, nzbget_category, summary, warnings, duplicate}`; `filename` is the given name without folders or control characters; `summary` is `{file_count, total_bytes, segment_count, groups, posters, posted_at, has_par2}` (R13.1 counters).
+- **R22.4** The release is the first `<meta type="name">` of the NZB head, else its first `<meta type="title">`, else the file name without `.nzb` and without a trailing `{{password}}`, else the subject of the largest file, else `NZB`; at most 300 characters.
+- **R22.5** The reference password is the first `<meta type="password">`, else the `{{password}}` at the end of the file name (warnings `nzb_password_from_meta` / `nzb_password_from_filename`: the user checks it). A blank value, one over 300 characters or with a control character is dropped with `nzb_password_invalid` (a usable file name password then still applies); none means no password.
+- **R22.6** The category label is the first `<meta type="category">`. When a category rule (R5) matches it, its target is used (`target_source` `meta`); otherwise the target is guessed on the release name: a season or episode marker (`S01`, `S01E02`, `1x02`) → `sonarr`, else a year 19xx/20xx → `radarr` (`target_source` `guess`, warning `nzb_category_guessed`), else `none` (`target_source` `none`). The NZBGet category is resolved from the target and label as for a search (R5.4).
+- **R22.7** The SHA-256 of the file is compared with the NZB file entries in the queue or its history (hidden or not, not yet purged): a match adds the warning `nzb_duplicate` and `duplicate` = `{item_id, status, triggered_at, visible}` of the most recent one, never a refusal. (web) The warning links to that entry (`/queue?item=<id>`) when it is visible.
+- **R22.8** Adding an NZB file is `POST /api/queue/nzb` (session and CSRF) with `{nzb, filename, title, reference_password, category_target, category_label, nzbget_category, priority}`: `title` (the release) is mandatory; the fields follow R1.3, R1.4 and R1.8 with the same 422 locations; the NZB is validated as in R22.2. Without NZBGet user name it is a 409 `nzbget_not_configured`; the Usenet provider is not needed. A refusal stores nothing. It answers 201 with the `QueueItem` (R16.8, `source` `nzb`, `filename` the given name, `groups` those of the NZB, `pub_date` its post date, `post_date` `null`); a duplicate can be added.
+- **R22.9** An NZB file entry is stored as a `queued` manual entry holding the NZB compressed then sealed with `MONKARR_SECRET_KEY` (`nzb_enc`) and its SHA-256 (`nzb_sha256`); its password is sealed as in R13.3; neither is ever returned. The worker skips the search: `queued` → `sending` (log line "NZB file provided: no search, sending it to NZBGet") → NZBGet append of R16.3 with the release as title, the password and the forced NZBGet category, else the one of its target → `sent_to_nzbget` with the NZBGet id, or `error` `nzbget_failed` / `nzbget_not_configured`. A retry sends the same NZB again; a cancel, removal and purge work as for a manual entry (R13.6, R18).
+- **R22.10** (web) For an NZB file, step ② shows only the release name, the destination (prefilled, with a hint saying whether it comes from the NZB, is guessed or is missing), the reference password and "Jump the queue"; the destination and password blocks are marked "To check" when guessed or read from the file. The inspection warnings are listed above the form. The side panel shows the file name and the summary (files, size, segments, post date, PAR2, groups, posters). "Add to queue" stays disabled without a release name.
+
 ## Test coverage
 
 The `web/tests/...` rows are the frontend mirror of server rules (the server stays the authority); the title after `::` is the Vitest `describe > it` path.
@@ -1311,6 +1326,11 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R13.7 | `web/tests/components/grab-layout.test.tsx::new download page layout > draws the source on a muted panel` |
 | R13.7 | `web/tests/components/grab-layout.test.tsx::new download page layout > draws the post details on a card edged with the primary colour` |
 | R13.7 | `web/tests/components/grab-layout.test.tsx::new download page layout > hides the step numbers from screen readers` |
+| R13.7 | `web/tests/components/grab-accordion.test.tsx::accordion of the two steps > opens on the source, the details closed` |
+| R13.7 | `web/tests/components/grab-accordion.test.tsx::accordion of the two steps > cannot open the details before a source or a manual entry` |
+| R13.7 | `web/tests/components/grab-accordion.test.tsx::accordion of the two steps > closes the source into a summary and opens the details once a text is read` |
+| R13.7 | `web/tests/components/grab-accordion.test.tsx::accordion of the two steps > reopens the source and closes the details on a click` |
+| R13.7 | `web/tests/components/grab-accordion.test.tsx::accordion of the two steps > goes back to the details without losing what was typed` |
 | R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > keeps the form values when the search page is left and shown again` |
 | R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > keeps what the user typed by hand` |
 | R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > keeps the raw source text panel` |
@@ -1322,6 +1342,21 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > revokes the screenshot preview URL when the whole area goes away, not before` |
 | R13.9 | `web/tests/components/sidebar.test.tsx::search link > is always labelled New search and goes to the search page, whatever the page` |
 | R13.9 | `web/tests/components/sidebar.test.tsx::search link > only shows step 1 when clicked on the search page (no confirmation, no reset)` |
+| R13.10 | `web/tests/components/grab-accordion.test.tsx::accordion of the two steps > opens empty search fields when the fields are typed by hand` |
+| R13.10 | `web/tests/components/grab-accordion.test.tsx::dynamic search fields > shows no marks for fields typed by hand` |
+| R13.11 | `web/tests/components/grab-accordion.test.tsx::dynamic search fields > lists the blocks to fix or check first` |
+| R13.11 | `web/tests/components/grab-accordion.test.tsx::dynamic search fields > marks a missing value to fix and a warned value to check` |
+| R13.11 | `web/tests/components/grab-accordion.test.tsx::dynamic search fields > marks the values read from the source as detected` |
+| R13.11 | `web/tests/components/grab-accordion.test.tsx::dynamic search fields > keeps a fixed block in place and drops its mark` |
+| R13.11 | `web/tests/lib/grab-attention.test.ts::blocks that need attention > asks to fix a block with an invalid or missing field` |
+| R13.11 | `web/tests/lib/grab-attention.test.ts::blocks that need attention > asks to check a block a parse warning concerns` |
+| R13.11 | `web/tests/lib/grab-attention.test.ts::blocks that need attention > puts the date and the time in one block` |
+| R13.11 | `web/tests/lib/grab-attention.test.ts::blocks that need attention > asks to check a field the exclusions emptied` |
+| R13.11 | `web/tests/lib/grab-attention.test.ts::blocks that need attention > ignores a warning that concerns no single field` |
+| R13.11 | `web/tests/lib/grab-attention.test.ts::blocks that need attention > lists the blocks that need attention first, each group in the usual order` |
+| R13.11 | `web/tests/lib/grab-attention.test.ts::blocks the source filled > are the blocks with a value` |
+| R13.11 | `web/tests/lib/grab-attention.test.ts::blocks the source filled > include the password when the server found one` |
+| R13.11 | `web/tests/lib/grab-attention.test.ts::blocks the source filled > include the category once a target is resolved` |
 | R14.1 | `api/tests/test_db.py::test_a_new_database_is_at_the_latest_schema_version` |
 | R14.1 | `api/tests/test_db.py::test_the_database_uses_wal_and_foreign_keys` |
 | R14.1 | `api/tests/test_db.py::test_migrating_twice_changes_nothing` |
@@ -1831,6 +1866,7 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R16.8 | `api/tests/test_api_queue_launch.py::test_launching_answers_201_with_the_queue_item_shape` |
 | R16.8 | `api/tests/test_api_queue_launch.py::test_the_entry_is_listed_in_the_queue` |
 | R16.8 | `api/tests/test_queue_logs.py::test_the_queue_counts_the_log_lines` |
+| R16.8 | `web/tests/components/queue-entry.test.tsx::source and priority badges > shows an NZB file entry as NZB file` |
 | R17.1 | `web/tests/components/queue-entry.test.tsx::stepper > follows a searching entry` |
 | R17.1 | `web/tests/components/queue-entry.test.tsx::stepper > follows a sent entry still downloading in NZBGet` |
 | R17.1 | `web/tests/components/queue-entry.test.tsx::stepper > is done once NZBGet completed the download` |
@@ -1853,6 +1889,11 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R17.1 | `web/tests/components/queue-step-bar.test.tsx::step bar of the details > shows the log instead when another reached step is clicked` |
 | R17.1 | `web/tests/components/queue-step-bar.test.tsx::step bar of the details > closes the details of a step clicked again and says how to open them` |
 | R17.1 | `web/tests/components/queue-step-bar.test.tsx::step bar of the details > offers no button for a step not reached yet` |
+| R17.1 | `web/tests/lib/queue-steps.test.ts::steps of an NZB file entry (ADR 0018) > has no searching step` |
+| R17.1 | `web/tests/lib/queue-steps.test.ts::steps of an NZB file entry (ADR 0018) > shows its short searching status on the sending step` |
+| R17.1 | `web/tests/lib/queue-steps.test.ts::steps of an NZB file entry (ADR 0018) > stops on the sending step when NZBGet refused it` |
+| R17.1 | `web/tests/lib/queue-steps.test.ts::steps of an NZB file entry (ADR 0018) > stops on the sending step for any other failure once started` |
+| R17.1 | `web/tests/lib/queue-steps.test.ts::steps of an NZB file entry (ADR 0018) > is done once NZBGet finished` |
 | R17.2 | `api/tests/test_queue_logs.py::test_the_log_answer_has_exactly_the_contract_keys` |
 | R17.2 | `api/tests/test_queue_logs.py::test_a_log_line_has_exactly_the_contract_keys` |
 | R17.2 | `api/tests/test_queue_logs.py::test_the_sequence_starts_at_one_and_is_contiguous` |
@@ -1955,6 +1996,7 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R18.2 | `api/tests/test_queue_history.py::test_the_purge_runs_at_most_once_a_day` |
 | R18.2 | `api/tests/test_queue_history.py::test_a_finished_entry_older_than_the_history_is_purged` |
 | R18.3 | `api/tests/test_queue_manual.py::test_the_password_is_stored_encrypted` |
+| R18.3 | `api/tests/test_api_nzb.py::test_the_nzb_and_the_password_are_stored_encrypted` |
 | R19.1 | `api/tests/test_api_queue_download.py::test_the_progress_has_exactly_the_contract_shape` |
 | R19.1 | `api/tests/test_api_queue_download.py::test_the_progress_needs_a_session` |
 | R19.1 | `api/tests/test_api_queue_download.py::test_an_unknown_entry_is_a_404` |
@@ -2108,3 +2150,83 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > drops a leading v from the tag` |
 | R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > keeps the other fields, the author included` |
 | R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > refuses a tag that is not a version and changes nothing` |
+| R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file recognition > recognizes an NZB by its extension, whatever the case` |
+| R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file recognition > recognizes an NZB by its media type` |
+| R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file recognition > does not take an image for an NZB` |
+| R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file reading > encodes the bytes in base64` |
+| R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file reading > encodes a file larger than one chunk` |
+| R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file reading > reads a file as base64` |
+| R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file reading > refuses an empty file` |
+| R22.1 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > reads a dropped NZB file and sends it to the inspection in base64` |
+| R22.1 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > accepts an NZB file from the file picker` |
+| R22.1 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > refuses a dropped file that is neither an image nor an NZB` |
+| R22.1 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > refuses an empty NZB file without calling the server` |
+| R22.1 | `api/tests/test_api_nzb.py::test_inspecting_needs_the_csrf_token` |
+| R22.2 | `api/tests/test_nzb_upload.py::test_a_base64_nzb_is_decoded` |
+| R22.2 | `api/tests/test_nzb_upload.py::test_a_malformed_base64_value_is_refused` |
+| R22.2 | `api/tests/test_nzb_upload.py::test_an_empty_file_is_refused` |
+| R22.2 | `api/tests/test_nzb_upload.py::test_a_file_over_16_mib_is_refused` |
+| R22.2 | `api/tests/test_nzb_upload.py::test_a_document_that_is_not_an_nzb_is_refused` |
+| R22.2 | `api/tests/test_nzb_upload.py::test_a_doctype_with_an_entity_is_refused` |
+| R22.2 | `api/tests/test_nzb_upload.py::test_a_packed_nzb_unpacks_to_the_same_bytes` |
+| R22.2 | `api/tests/test_nzb_upload.py::test_a_stored_nzb_that_expands_beyond_the_cap_is_refused` |
+| R22.2 | `api/tests/test_api_nzb.py::test_inspecting_an_invalid_nzb_is_a_422` |
+| R22.2 | `api/tests/test_api_nzb.py::test_inspecting_an_nzb_with_an_entity_is_a_422` |
+| R22.2 | `api/tests/test_api_nzb.py::test_a_body_beyond_the_nzb_cap_is_a_413` |
+| R22.2 | `web/tests/lib/grab-nzb.test.ts::NZB file reading > refuses a file over 16 MiB without reading it` |
+| R22.2 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > shows the reason of a refused NZB and stays on step 1` |
+| R22.3 | `api/tests/test_api_nzb.py::test_inspecting_prefills_the_release_password_and_category` |
+| R22.3 | `api/tests/test_api_nzb.py::test_inspecting_returns_the_summary` |
+| R22.3 | `api/tests/test_api_nzb.py::test_inspecting_stores_nothing` |
+| R22.3 | `api/tests/test_nzb_upload.py::test_the_file_name_loses_its_folders_and_control_characters` |
+| R22.3 | `api/tests/test_nzb_upload.py::test_the_summary_counts_the_files_and_groups` |
+| R22.4 | `api/tests/test_nzb_upload.py::test_the_nzb_suffix_is_dropped_from_the_release` |
+| R22.4 | `api/tests/test_nzb_upload.py::test_no_file_name_gives_nothing` |
+| R22.4 | `api/tests/test_nzb_upload.py::test_the_release_is_the_nzb_name_first` |
+| R22.4 | `api/tests/test_nzb_upload.py::test_the_nzb_title_is_a_name_too` |
+| R22.4 | `api/tests/test_nzb_upload.py::test_without_name_the_release_is_the_file_name` |
+| R22.4 | `api/tests/test_nzb_upload.py::test_without_name_nor_file_name_the_release_is_the_largest_file_subject` |
+| R22.5 | `api/tests/test_nzb_upload.py::test_a_password_between_double_braces_is_read_from_the_file_name` |
+| R22.5 | `api/tests/test_nzb_upload.py::test_the_password_comes_from_the_nzb_first` |
+| R22.5 | `api/tests/test_nzb_upload.py::test_without_nzb_password_it_comes_from_the_file_name` |
+| R22.5 | `api/tests/test_nzb_upload.py::test_an_unusable_nzb_password_falls_back_on_the_file_name_with_a_warning` |
+| R22.5 | `api/tests/test_nzb_upload.py::test_no_password_gives_none` |
+| R22.6 | `api/tests/test_nzb_upload.py::test_a_season_or_episode_marker_guesses_sonarr` |
+| R22.6 | `api/tests/test_nzb_upload.py::test_a_year_guesses_radarr` |
+| R22.6 | `api/tests/test_nzb_upload.py::test_a_series_marker_wins_over_a_year` |
+| R22.6 | `api/tests/test_nzb_upload.py::test_a_name_without_marker_guesses_nothing` |
+| R22.6 | `api/tests/test_nzb_upload.py::test_the_nzb_category_goes_through_the_category_rules` |
+| R22.6 | `api/tests/test_nzb_upload.py::test_an_unknown_nzb_category_falls_back_on_the_guess` |
+| R22.6 | `api/tests/test_nzb_upload.py::test_a_guessed_category_is_flagged` |
+| R22.6 | `api/tests/test_nzb_upload.py::test_without_category_nor_guess_the_target_is_none` |
+| R22.7 | `api/tests/test_nzb_upload.py::test_the_fingerprint_is_the_sha256_of_the_file` |
+| R22.7 | `api/tests/test_api_nzb.py::test_an_nzb_already_in_the_queue_is_flagged_as_a_duplicate` |
+| R22.7 | `api/tests/test_api_nzb.py::test_a_new_nzb_has_no_duplicate` |
+| R22.7 | `api/tests/test_api_nzb.py::test_a_duplicate_can_still_be_added` |
+| R22.7 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > flags a duplicate with a link to the entry` |
+| R22.8 | `api/tests/test_api_nzb.py::test_adding_answers_201_with_the_queue_item_shape` |
+| R22.8 | `api/tests/test_api_nzb.py::test_the_entry_shows_the_file_name_and_the_nzb_groups` |
+| R22.8 | `api/tests/test_api_nzb.py::test_adding_an_invalid_nzb_is_a_422_and_stores_nothing` |
+| R22.8 | `api/tests/test_api_nzb.py::test_the_release_is_mandatory` |
+| R22.8 | `api/tests/test_api_nzb.py::test_an_unconfigured_nzbget_is_a_409` |
+| R22.8 | `api/tests/test_api_nzb.py::test_the_usenet_provider_is_not_needed` |
+| R22.8 | `web/tests/lib/grab-nzb.test.ts::NZB form > needs a release name` |
+| R22.8 | `web/tests/lib/grab-nzb.test.ts::NZB form > refuses a password with a control character` |
+| R22.8 | `web/tests/lib/grab-nzb.test.ts::NZB form > builds the queue request with the NZB, the trimmed release and the password` |
+| R22.8 | `web/tests/lib/grab-nzb.test.ts::NZB form > omits an empty password and an empty category label` |
+| R22.8 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > adds the NZB to the queue with the checked fields and opens the entry` |
+| R22.9 | `api/tests/test_api_nzb.py::test_the_nzb_and_the_password_are_stored_encrypted` |
+| R22.9 | `api/tests/test_api_nzb.py::test_no_answer_returns_the_password` |
+| R22.9 | `api/tests/test_api_nzb.py::test_the_entry_is_sent_without_any_search` |
+| R22.9 | `api/tests/test_api_nzb.py::test_nzbget_receives_the_provided_nzb_with_its_password_and_category` |
+| R22.9 | `api/tests/test_api_nzb.py::test_a_forced_nzbget_category_wins` |
+| R22.9 | `api/tests/test_api_nzb.py::test_the_log_says_that_no_search_was_made` |
+| R22.9 | `api/tests/test_api_nzb.py::test_a_refused_send_is_an_nzbget_error` |
+| R22.9 | `api/tests/test_api_nzb.py::test_a_retry_sends_the_same_nzb_again` |
+| R22.10 | `web/tests/lib/grab-nzb.test.ts::NZB form > is prefilled from the inspection` |
+| R22.10 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > shows only the fields an NZB needs, prefilled` |
+| R22.10 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > asks to check a guessed destination and a password read from the file` |
+| R22.10 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > summarizes the file in the side panel` |
+| R22.10 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > closes the source into the file name` |
+| R22.10 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > is cleared once added, back to step 1` |
+| R22.10 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > keeps Add to queue disabled without a release name` |

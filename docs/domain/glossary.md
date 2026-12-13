@@ -61,10 +61,20 @@ French terms in quotes are the labels as they appear on the forum (parsed data);
 | Secret field | Write-only input: "••••• configured", empty keeps, typing replaces, "Clear" clears. | `SecretField`, `secretDisplay` |
 | NZB summary | Counters read from the found NZB (files, segments, bytes, groups...); the worker parses it to validate it before sending (an invalid NZB fails the search). | `NzbSummary`, `summarize_nzb` |
 | NZBGet id | Queue identifier (`result` > 0) NZBGet returns for an appended NZB. | `nzbget_id` |
-| Entry steps | The five steps the Queue page shows for an entry: queued, searching, sending, downloading, done; an entry in error or cancelled stops at the step where it was. Derived from the status and, once sent, the NZBGet phase. | `EntryStep`, `deriveSteps` |
-| New download page | The `/grab` page (side menu "New download"): ① Source, ② Post details, "Add to queue". | `GrabPage`, `StepHeading`, `grab.title` |
+| Entry steps | The five steps the Queue page shows for an entry (four for an NZB file entry, without searching): queued, searching, sending, downloading, done; an entry in error or cancelled stops at the step where it was. Derived from the status and, once sent, the NZBGet phase. | `EntryStep`, `deriveSteps` |
+| New download page | The `/grab` page (side menu "New download"): two steps in an accordion, ① Source and ② Post details (or NZB file details), "Add to queue" (ADR 0018). | `GrabPage`, `GrabStep`, `grab.title` |
+| Accordion step | One of the two steps of the new download page; one is open at a time, the closed one shows a one-line summary. | `GrabStep`, `openStep` |
+| Page mode | What step ② holds: nothing yet, a search from a source, fields typed by hand, or an NZB file. | `mode` (`none` / `search` / `manual` / `nzb`) |
+| Block (of step ②) | Group of search fields shown and marked together: subject, groups, release, when (date and time), category, password. | `FormBlock`, `FORM_BLOCKS` |
+| Block mark | "To fix" (missing or invalid value), "To check" (a warning concerns it) or "Detected" (read from the source); the blocks to fix or check are listed first, in an order fixed when the source is read. | `BlockState`, `Attention`, `blockAttention`, `orderBlocks`, `BlockFrame` |
+| NZB file | An `.nzb` file the user provides on the new download page (at most 16 MiB); inspected without being stored, then queued and sent to NZBGet without any search (ADR 0018). | `MAX_UPLOAD_NZB_BYTES`, `inspect_nzb`, `isNzbFile`, `readNzbFile` |
+| NZB inspection | Validation of a provided NZB and prefill of the release, password, category and summary; nothing stored. | `POST /api/nzb/inspect`, `NzbInspection`, `NzbPrefill` |
+| NZB head | The `name`, `title`, `category` and `password` metas of an NZB head, read for the prefill. | `NzbHead`, `read_head` |
+| Guessed category | Target deduced from the release name when the NZB names no matching category: season or episode marker → Sonarr, year → Radarr, else none. | `guess_target`, `target_source`, `nzb_category_guessed` |
+| NZB fingerprint | SHA-256 of a provided NZB, compared with the queue to flag a duplicate (never a refusal). | `nzb_sha256`, `find_nzb`, `DuplicateNzb`, `nzb_duplicate` |
+| NZB file entry | Queue entry of source `nzb`: a manual entry holding the provided NZB encrypted until purge; sent to NZBGet without search. | `source = "nzb"`, `NzbEntry`, `ItemStore.add_nzb`, `nzb_enc`, `POST /api/queue/nzb` |
 | Entry log | Redacted nzb-monkey-go lines of a queue entry, read from the last line number every 2 s while the entry is active and expanded. | `QueueLog`, `useQueueLogs`, `QueueLogs` |
-| Step 1 state | Form values, warnings, source text/OCR, screenshot preview and status, "Jump the queue" switch, kept above the new download page and reset by a successful "Add to queue". | `GrabStateProvider`, `useGrabState` |
+| Step 1 state | Mode, open step, form values, warnings, source text/OCR, screenshot preview, NZB file and status, "Jump the queue" switch, kept above the new download page and reset by a successful "Add to queue". | `GrabStateProvider`, `useGrabState` |
 | Database | SQLite file holding the settings, the admin account, the feeds, the queue entries and their logs. | `monkarr.db`, `Database` |
 | RSS feed (feed) | A forum RSS 2.0 source of Usenet items, fetched by Monkarr; header values are secrets. | `rss_feeds`, `Feed`, `FeedWrite` |
 | Feed item (item) | One entry of a feed (release, file name, groups, password, date); it is also the queue entry of the indexer. | `rss_items`, `ParsedItem`, `RssItem` |
@@ -78,7 +88,7 @@ French terms in quotes are the labels as they appear on the forum (parsed data);
 | Trigger | Newznab download link of an item (`/newznab/trigger/{id}?apikey=`) that queues it. | `QueueStore.trigger` |
 | Queue worker | The single task that processes queued items one at a time. | `QueueWorker` |
 | Manual entry | A request added from the new download page ("Add to queue"): a queue entry of source `manual`, without feed, searched and sent to NZBGet without review; its password is stored encrypted until the entry is purged (ADR 0013). | `source = "manual"`, `ManualEntry`, `ItemStore.add_manual`, `POST /api/queue` |
-| Source (of an entry) | Where a queue entry comes from: `rss` (a feed item grabbed through Newznab) or `manual`. | `source`, `QueueSource` |
+| Source (of an entry) | Where a queue entry comes from: `rss` (a feed item grabbed through Newznab), `manual` or `nzb` (a provided NZB file). | `source`, `QueueSource` |
 | Priority ("Jump the queue") | Flag of an entry: it is processed right after the one in progress, before the other waiting entries; it never interrupts a run. Retries keep it. | `priority`, `QueueRequest.priority`, `claim_next` |
 | Queue log | Redacted nzb-monkey-go lines (and a few fixed worker lines) of an entry, numbered by `seq` across attempts, capped at 2000 lines per attempt then one truncation line, with an `--- attempt N ---` separator on a retry; deleted with the entry. | `queue_logs`, `QueueLogStore`, `LogWriter`, `GET /api/queue/{id}/logs` |
 | History days | Settings > Queue: how long finished entries and their logs are kept (1 to 365, default 30). | `AppSettings.queue.history_days`, `QueueSettings` |
