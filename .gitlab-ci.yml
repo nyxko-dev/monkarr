@@ -8,8 +8,10 @@ build:
     services:
       - name: docker:29-dind
     variables:
-      # Docker Hub repository (ADR 0008)
+      # Docker Hub repository of the final releases (ADR 0008)
       IMAGE_NAME: "nyxkodev/monkarr"
+      # GitLab registry repository of the '-rc' tags (ADR 0008)
+      RC_IMAGE_NAME: "$CI_REGISTRY_IMAGE/monkarr"
       # GitHub mirror, pushed after the image for a tag without '-rc' (ADR 0008)
       GITHUB_REPO: "github.com/nyxko-dev/monkarr.git"
       # Full history: GitHub refuses a push from a shallow clone
@@ -17,8 +19,6 @@ build:
     before_script:
       - docker --version
       - docker buildx version
-      - echo "$DOCKER_HUB_PASSWORD" | docker login -u "$DOCKER_HUB_USER" --password-stdin
-      - echo "$IMAGE_NAME:$CI_COMMIT_TAG"
       # Fetch the official nzb-monkey-go release and verify its pinned SHA-256 (vendor/ is not versioned)
       - apk add --no-cache curl unzip git
       - ./scripts/fetch-nzb-monkey.sh amd64 | tee fetch.log
@@ -32,10 +32,15 @@ build:
           docker buildx create --use
           docker buildx ls
           BUILD_ARGS="--build-arg NZBMONKEY_VERSION=$NZBMONKEY_VERSION --build-arg NZBMONKEY_SHA256=$NZBMONKEY_SHA256"
-          # No tag latest for '-rc' tags
           if echo "$CI_COMMIT_TAG" | grep -q -- "-rc"; then
-            docker buildx build --provenance=false --push $BUILD_ARGS -t "$IMAGE_NAME:$CI_COMMIT_TAG" --platform linux/amd64 .
+            # '-rc' tag: GitLab registry only (predefined job credentials), no latest
+            echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+            echo "$RC_IMAGE_NAME:$CI_COMMIT_TAG"
+            docker buildx build --provenance=false --push $BUILD_ARGS -t "$RC_IMAGE_NAME:$CI_COMMIT_TAG" --platform linux/amd64 .
           else
+            # Final release: Docker Hub, tag and latest
+            echo "$DOCKER_HUB_PASSWORD" | docker login -u "$DOCKER_HUB_USER" --password-stdin
+            echo "$IMAGE_NAME:$CI_COMMIT_TAG"
             docker buildx build --provenance=false --push $BUILD_ARGS -t "$IMAGE_NAME:latest" -t "$IMAGE_NAME:$CI_COMMIT_TAG" --platform linux/amd64 .
           fi
       # Mirror the tagged commit (as main, forced) and the tag to GitHub, after the image push,
