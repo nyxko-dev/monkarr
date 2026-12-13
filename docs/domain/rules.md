@@ -79,7 +79,7 @@ All example data is fictitious; addresses use `.invalid`.
 - **R6.10** Each group is a separate argument after `--group` (`--group g1 g2`). The binary reads a list: a single `"g1 g2"` argument is searched as **one** group named `g1 g2`, so only the first group is really scanned (verified on v0.3.3).
 - **R6.11** The binary only retrieves the NZB: `target = "EXECUTE"` with `nzbsavepath` = an existing private directory (0700) inside the run directory, `passtofile = false` (the password would end up in the file name), `passtoclipboard`, `category_folder`, `save_as_zip`, `clean_up_enable` false, `dontexecute = true`. The configuration has no `[NZBGET]` section: the NZBGet credentials never reach the binary. Nothing is sent to NZBGet by the binary.
 - **R6.12** After a successful exit, exactly one regular `*.nzb` file must be in that directory (not a symlink, not a FIFO or directory, at most 64 MiB). It is read in memory and deleted at once. Zero files, several files, an unsafe or oversized file make the run `failed` with a code (`nzb_missing`, `nzb_multiple`, `nzb_unsafe`, `nzb_too_large`); the run directory is deleted in every case.
-- **R6.13** The NZB is parsed with a size cap; any DOCTYPE or entity declaration is refused, except the single fixed standard header written by nzb-monkey-go itself; the namespace `http://www.newzbin.com/DTD/2003/nzb` is optional. An invalid NZB makes the run `failed` with a code (`nzb_invalid`, `nzb_forbidden_xml`) and nothing is sent.
+- **R6.13** The NZB is parsed with a size cap; any DOCTYPE or entity declaration is refused, except one standard NZB header before the root: `<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.0//EN" "<url>">` or the `1.1` identifier, with a single http(s) URL and no internal subset (the header nzb-monkey-go writes and those of the indexers), cut off before parsing and never fetched; the namespace `http://www.newzbin.com/DTD/2003/nzb` (or its `https://` spelling) is optional. It applies to a found NZB and to an NZB file provided by the user (R22.2). An invalid NZB makes the run `failed` with a code (`nzb_invalid`, `nzb_forbidden_xml`) and nothing is sent.
 
 ## R7 — Secrets
 
@@ -143,7 +143,7 @@ All example data is fictitious; addresses use `.invalid`.
 - **R13.4** The worker searches a manual entry with the stored fields exactly as a search request would (subject, title, groups, password, `--date` and window of R4.5/R4.6, category of R5.4 or the forced one) and sends the NZB it finds to NZBGet at once, without review (same append as R16.3: `*unpack:password` only if there is a password). The entry becomes `sent_to_nzbget` with the NZBGet id only after NZBGet confirmed.
 - **R13.5** A manual entry is never visible to the Newznab API: not listed by any search, and its id is a 404 on the trigger route (it is never re-queued by it).
 - **R13.6** A manual entry is persistent: it survives a restart (R16.5), can be cancelled, retried and removed like an RSS item (R16.6), and keeps its priority when retried.
-- **R13.7** (web) The new download page (`/grab`) is titled "New download" with a short text under the title saying the request joins the queue, is searched live directly in the Usenet groups (an NZB file needs no search) and sent to NZBGet without review. It has two steps in an accordion (ADR 0018): "① Source" (muted panel) and "② Post details", or "② NZB file details" for an NZB file (card edged with the primary colour, ending in "Add to queue"), visually distinct (ADR 0007). One step is open at a time: ① first; once a source is read, ① closes into a one-line summary (kind of source and number of detected fields, or the NZB file name) and ② opens; a click on ① reopens it and closes ②, a click on ② goes back to it with its values. ② cannot be opened before a source is read or the fields are typed by hand. "Add to queue" posts to the queue, clears both steps, reopens ① and opens the Queue page with the new entry expanded (`/queue?item=<id>`); nothing of the reference password is kept by the browser; a refusal keeps the steps and shows the error (a 409 offers a link to Settings). The "Jump the queue" switch is off by default, sends `priority` and goes back to off after a launch.
+- **R13.7** (web) The new download page (`/grab`) is titled "New download" with a short text under the title saying the request joins the queue, is searched live directly in the Usenet groups (an NZB file needs no search) and sent to NZBGet without review. It has two steps shown by a horizontal stepper (ADR 0018): numbered circles joined by a line, each a button with its title and a one-line summary — "① Source" and "② Post details", or "② NZB file details" for an NZB file. Only the panel of the current step is shown: ① on a muted panel, ② on a card edged with the primary colour ending in "Add to queue" (ADR 0007). ① is current first; once a source is read, ② becomes current and ① shows a check with its summary (kind of source and number of detected fields, or the NZB file name); a click on a step of the stepper shows it again, values kept. ② shows "Provide a source in step 1, or type the fields by hand." and cannot be shown before a source is read or the fields are typed by hand. "Add to queue" posts to the queue, clears both steps, goes back to ① and opens the Queue page with the new entry expanded (`/queue?item=<id>`); nothing of the reference password is kept by the browser; a refusal keeps the steps and shows the error (a 409 offers a link to Settings). The "Jump the queue" switch is off by default, sends `priority` and goes back to off after a launch.
 - **R13.8** (web) The state of the page (open step, form values, warnings, source text, screenshot preview, NZB file and its form, switch) is kept while the user visits other pages, in memory only, and dropped at launch.
 - **R13.9** (web) The side menu link to the new download page is always "New download" ("Nouveau téléchargement") and goes to `/grab`.
 - **R13.10** (web) "Type the fields by hand" opens step ② with empty search fields, without any source, and summarizes ① as "Fields typed by hand".
@@ -245,7 +245,7 @@ All example data is fictitious; addresses use `.invalid`.
 ## R22 — NZB files (ADR 0018)
 
 - **R22.1** (web) An NZB file is a file named `*.nzb` (case ignored) or of media type `application/x-nzb`, dropped on the paste zone or chosen with the file picker ("Choose an image or an NZB file"); a dropped or chosen file that is neither an image nor an NZB is refused with a message, an empty one too, without any request. The browser sends it in base64 with its name to `POST /api/nzb/inspect` (session and CSRF).
-- **R22.2** An NZB file is at most 16 MiB once decoded: beyond it is a 413 `nzb_too_large` (the browser refuses it before reading it). A value that is not strict base64, an empty file or a document that is not a valid NZB is a 422 `nzb_invalid`; a DOCTYPE or an entity is a 422 `nzb_forbidden_xml` (R13.1 parser). The body cap of the two NZB routes is 16 MiB × 4/3 + 64 KiB. Error messages never quote the file.
+- **R22.2** An NZB file is at most 16 MiB once decoded: beyond it is a 413 `nzb_too_large` (the browser refuses it before reading it). A value that is not strict base64, an empty file or a document that is not a valid NZB is a 422 `nzb_invalid`; a DOCTYPE or an entity is a 422 `nzb_forbidden_xml` (R6.13 parser). The body cap of the two NZB routes is 16 MiB × 4/3 + 64 KiB. Error messages never quote the file.
 - **R22.3** Inspection stores nothing and logs neither the file name, its content nor the password. It answers `{filename, release, reference_password, category_label, category_target, target_source, nzbget_category, summary, warnings, duplicate}`; `filename` is the given name without folders or control characters; `summary` is `{file_count, total_bytes, segment_count, groups, posters, posted_at, has_par2}` (R13.1 counters).
 - **R22.4** The release is the first `<meta type="name">` of the NZB head, else its first `<meta type="title">`, else the file name without `.nzb` and without a trailing `{{password}}`, else the subject of the largest file, else `NZB`; at most 300 characters.
 - **R22.5** The reference password is the first `<meta type="password">`, else the `{{password}}` at the end of the file name (warnings `nzb_password_from_meta` / `nzb_password_from_filename`: the user checks it). A blank value, one over 300 characters or with a control character is dropped with `nzb_password_invalid` (a usable file name password then still applies); none means no password.
@@ -887,6 +887,12 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R6.13 | `api/tests/test_nzb_summary.py::test_a_non_numeric_segment_size_is_refused` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_an_oversized_document_is_refused` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_error_messages_do_not_echo_the_content` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_an_indexer_nzb_1_0_doctype_is_accepted` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_the_https_namespace_of_the_indexers_is_accepted` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_an_indexer_nzb_in_latin_1_with_a_comment_is_read` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_a_public_doctype_of_another_dtd_is_refused` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_a_standard_public_doctype_with_an_internal_subset_is_refused` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_a_standard_doctype_after_the_root_is_refused` |
 | R7.1 | `api/tests/test_redaction.py::test_known_secret_is_masked_anywhere_in_a_line` |
 | R7.1 | `api/tests/test_redaction.py::test_every_secret_is_masked` |
 | R7.1 | `api/tests/test_redaction.py::test_url_encoded_variants_are_masked` |
@@ -1322,15 +1328,17 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R13.7 | `web/tests/components/grab-layout.test.tsx::new download page wording > names the two parts Source and Post details` |
 | R13.7 | `web/tests/components/grab-layout.test.tsx::new download page wording > offers the Add to queue action` |
 | R13.7 | `web/tests/components/grab-layout.test.tsx::new download page wording > explains the page in French` |
-| R13.7 | `web/tests/components/grab-layout.test.tsx::new download page layout > numbers the parts 1 and 2` |
+| R13.7 | `web/tests/components/grab-layout.test.tsx::new download page layout > numbers the parts 1 and 2 in the stepper` |
 | R13.7 | `web/tests/components/grab-layout.test.tsx::new download page layout > draws the source on a muted panel` |
 | R13.7 | `web/tests/components/grab-layout.test.tsx::new download page layout > draws the post details on a card edged with the primary colour` |
 | R13.7 | `web/tests/components/grab-layout.test.tsx::new download page layout > hides the step numbers from screen readers` |
-| R13.7 | `web/tests/components/grab-accordion.test.tsx::accordion of the two steps > opens on the source, the details closed` |
-| R13.7 | `web/tests/components/grab-accordion.test.tsx::accordion of the two steps > cannot open the details before a source or a manual entry` |
-| R13.7 | `web/tests/components/grab-accordion.test.tsx::accordion of the two steps > closes the source into a summary and opens the details once a text is read` |
-| R13.7 | `web/tests/components/grab-accordion.test.tsx::accordion of the two steps > reopens the source and closes the details on a click` |
-| R13.7 | `web/tests/components/grab-accordion.test.tsx::accordion of the two steps > goes back to the details without losing what was typed` |
+| R13.7 | `web/tests/components/grab-stepper.test.tsx::stepper of the two steps > shows the source first, the details ahead` |
+| R13.7 | `web/tests/components/grab-stepper.test.tsx::stepper of the two steps > cannot show the details before a source or a manual entry` |
+| R13.7 | `web/tests/components/grab-stepper.test.tsx::stepper of the two steps > moves to the details once a text is read, the source summarized` |
+| R13.7 | `web/tests/components/grab-stepper.test.tsx::stepper of the two steps > goes back to the source on a click, the details summarized` |
+| R13.7 | `web/tests/components/grab-stepper.test.tsx::stepper of the two steps > marks the source done with a check once the details are shown` |
+| R13.7 | `web/tests/components/grab-stepper.test.tsx::stepper of the two steps > shows only the panel of the current step` |
+| R13.7 | `web/tests/components/grab-stepper.test.tsx::stepper of the two steps > goes back to the details without losing what was typed` |
 | R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > keeps the form values when the search page is left and shown again` |
 | R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > keeps what the user typed by hand` |
 | R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > keeps the raw source text panel` |
@@ -1342,12 +1350,12 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > revokes the screenshot preview URL when the whole area goes away, not before` |
 | R13.9 | `web/tests/components/sidebar.test.tsx::search link > is always labelled New search and goes to the search page, whatever the page` |
 | R13.9 | `web/tests/components/sidebar.test.tsx::search link > only shows step 1 when clicked on the search page (no confirmation, no reset)` |
-| R13.10 | `web/tests/components/grab-accordion.test.tsx::accordion of the two steps > opens empty search fields when the fields are typed by hand` |
-| R13.10 | `web/tests/components/grab-accordion.test.tsx::dynamic search fields > shows no marks for fields typed by hand` |
-| R13.11 | `web/tests/components/grab-accordion.test.tsx::dynamic search fields > lists the blocks to fix or check first` |
-| R13.11 | `web/tests/components/grab-accordion.test.tsx::dynamic search fields > marks a missing value to fix and a warned value to check` |
-| R13.11 | `web/tests/components/grab-accordion.test.tsx::dynamic search fields > marks the values read from the source as detected` |
-| R13.11 | `web/tests/components/grab-accordion.test.tsx::dynamic search fields > keeps a fixed block in place and drops its mark` |
+| R13.10 | `web/tests/components/grab-stepper.test.tsx::stepper of the two steps > shows empty search fields when the fields are typed by hand` |
+| R13.10 | `web/tests/components/grab-stepper.test.tsx::dynamic search fields > shows no marks for fields typed by hand` |
+| R13.11 | `web/tests/components/grab-stepper.test.tsx::dynamic search fields > lists the blocks to fix or check first` |
+| R13.11 | `web/tests/components/grab-stepper.test.tsx::dynamic search fields > marks a missing value to fix and a warned value to check` |
+| R13.11 | `web/tests/components/grab-stepper.test.tsx::dynamic search fields > marks the values read from the source as detected` |
+| R13.11 | `web/tests/components/grab-stepper.test.tsx::dynamic search fields > keeps a fixed block in place and drops its mark` |
 | R13.11 | `web/tests/lib/grab-attention.test.ts::blocks that need attention > asks to fix a block with an invalid or missing field` |
 | R13.11 | `web/tests/lib/grab-attention.test.ts::blocks that need attention > asks to check a block a parse warning concerns` |
 | R13.11 | `web/tests/lib/grab-attention.test.ts::blocks that need attention > puts the date and the time in one block` |
@@ -2157,10 +2165,10 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file reading > encodes a file larger than one chunk` |
 | R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file reading > reads a file as base64` |
 | R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file reading > refuses an empty file` |
-| R22.1 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > reads a dropped NZB file and sends it to the inspection in base64` |
-| R22.1 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > accepts an NZB file from the file picker` |
-| R22.1 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > refuses a dropped file that is neither an image nor an NZB` |
-| R22.1 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > refuses an empty NZB file without calling the server` |
+| R22.1 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > reads a dropped NZB file and sends it to the inspection in base64` |
+| R22.1 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > accepts an NZB file from the file picker` |
+| R22.1 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > refuses a dropped file that is neither an image nor an NZB` |
+| R22.1 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > refuses an empty NZB file without calling the server` |
 | R22.1 | `api/tests/test_api_nzb.py::test_inspecting_needs_the_csrf_token` |
 | R22.2 | `api/tests/test_nzb_upload.py::test_a_base64_nzb_is_decoded` |
 | R22.2 | `api/tests/test_nzb_upload.py::test_a_malformed_base64_value_is_refused` |
@@ -2174,7 +2182,7 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R22.2 | `api/tests/test_api_nzb.py::test_inspecting_an_nzb_with_an_entity_is_a_422` |
 | R22.2 | `api/tests/test_api_nzb.py::test_a_body_beyond_the_nzb_cap_is_a_413` |
 | R22.2 | `web/tests/lib/grab-nzb.test.ts::NZB file reading > refuses a file over 16 MiB without reading it` |
-| R22.2 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > shows the reason of a refused NZB and stays on step 1` |
+| R22.2 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > shows the reason of a refused NZB and stays on step 1` |
 | R22.3 | `api/tests/test_api_nzb.py::test_inspecting_prefills_the_release_password_and_category` |
 | R22.3 | `api/tests/test_api_nzb.py::test_inspecting_returns_the_summary` |
 | R22.3 | `api/tests/test_api_nzb.py::test_inspecting_stores_nothing` |
@@ -2203,7 +2211,7 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R22.7 | `api/tests/test_api_nzb.py::test_an_nzb_already_in_the_queue_is_flagged_as_a_duplicate` |
 | R22.7 | `api/tests/test_api_nzb.py::test_a_new_nzb_has_no_duplicate` |
 | R22.7 | `api/tests/test_api_nzb.py::test_a_duplicate_can_still_be_added` |
-| R22.7 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > flags a duplicate with a link to the entry` |
+| R22.7 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > flags a duplicate with a link to the entry` |
 | R22.8 | `api/tests/test_api_nzb.py::test_adding_answers_201_with_the_queue_item_shape` |
 | R22.8 | `api/tests/test_api_nzb.py::test_the_entry_shows_the_file_name_and_the_nzb_groups` |
 | R22.8 | `api/tests/test_api_nzb.py::test_adding_an_invalid_nzb_is_a_422_and_stores_nothing` |
@@ -2214,7 +2222,7 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R22.8 | `web/tests/lib/grab-nzb.test.ts::NZB form > refuses a password with a control character` |
 | R22.8 | `web/tests/lib/grab-nzb.test.ts::NZB form > builds the queue request with the NZB, the trimmed release and the password` |
 | R22.8 | `web/tests/lib/grab-nzb.test.ts::NZB form > omits an empty password and an empty category label` |
-| R22.8 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > adds the NZB to the queue with the checked fields and opens the entry` |
+| R22.8 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > adds the NZB to the queue with the checked fields and opens the entry` |
 | R22.9 | `api/tests/test_api_nzb.py::test_the_nzb_and_the_password_are_stored_encrypted` |
 | R22.9 | `api/tests/test_api_nzb.py::test_no_answer_returns_the_password` |
 | R22.9 | `api/tests/test_api_nzb.py::test_the_entry_is_sent_without_any_search` |
@@ -2224,9 +2232,9 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R22.9 | `api/tests/test_api_nzb.py::test_a_refused_send_is_an_nzbget_error` |
 | R22.9 | `api/tests/test_api_nzb.py::test_a_retry_sends_the_same_nzb_again` |
 | R22.10 | `web/tests/lib/grab-nzb.test.ts::NZB form > is prefilled from the inspection` |
-| R22.10 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > shows only the fields an NZB needs, prefilled` |
-| R22.10 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > asks to check a guessed destination and a password read from the file` |
-| R22.10 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > summarizes the file in the side panel` |
-| R22.10 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > closes the source into the file name` |
-| R22.10 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > is cleared once added, back to step 1` |
-| R22.10 | `web/tests/components/grab-accordion.test.tsx::NZB file (ADR 0018) > keeps Add to queue disabled without a release name` |
+| R22.10 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > shows only the fields an NZB needs, prefilled` |
+| R22.10 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > asks to check a guessed destination and a password read from the file` |
+| R22.10 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > summarizes the file in the side panel` |
+| R22.10 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > closes the source into the file name` |
+| R22.10 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > is cleared once added, back to step 1` |
+| R22.10 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > keeps Add to queue disabled without a release name` |

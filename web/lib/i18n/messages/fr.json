@@ -152,6 +152,10 @@
       "noName": "sans nom",
       "manual": "Champs saisis à la main",
       "waiting": "Fournissez une source à l’étape 1, ou saisissez les champs à la main."
+    },
+    "stepper": {
+      "aria": "Étapes du nouveau téléchargement",
+      "done": "(terminée)"
     }
   },
   "source": {

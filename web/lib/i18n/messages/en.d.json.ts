@@ -153,6 +153,10 @@ declare const messages: {
       "noName": "no name",
       "manual": "Fields typed by hand",
       "waiting": "Provide a source in step 1, or type the fields by hand."
+    },
+    "stepper": {
+      "aria": "Steps of the new download",
+      "done": "(done)"
     }
   },
   "source": {

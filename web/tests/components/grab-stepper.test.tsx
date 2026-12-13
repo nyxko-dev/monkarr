@@ -45,8 +45,8 @@ const INSPECTION: NzbInspection = {
 };
 
 const toggle = (name: RegExp) => screen.getByRole("button", { name });
-const sourceToggle = () => toggle(/^Source/);
-const detailsToggle = () => toggle(/^(Post details|NZB file details)/);
+const sourceStep = () => toggle(/^Source/);
+const detailsStep = () => toggle(/^(Post details|NZB file details)/);
 const zone = () => screen.getByRole("group", { name: "Paste zone" });
 const nzbFile = (name = "Serie.Fictive.S01E02.nzb") => new File(["<nzb/>"], name, { type: "" });
 
@@ -68,39 +68,56 @@ beforeEach(() => {
   endpoints.inspectNzb.mockResolvedValue(INSPECTION);
 });
 
-describe("accordion of the two steps", () => {
-  it("opens on the source, the details closed", () => {
+describe("stepper of the two steps", () => {
+  it("shows the source first, the details ahead", () => {
     render(<GrabPage />);
-    expect(sourceToggle()).toHaveAttribute("aria-expanded", "true");
-    expect(detailsToggle()).toHaveAttribute("aria-expanded", "false");
+    expect(sourceStep()).toHaveAttribute("aria-current", "step");
+    expect(detailsStep()).not.toHaveAttribute("aria-current");
   });
 
-  it("cannot open the details before a source or a manual entry", async () => {
+  it("cannot show the details before a source or a manual entry", async () => {
     const user = userEvent.setup();
     render(<GrabPage />);
-    expect(detailsToggle()).toHaveAttribute("aria-disabled", "true");
-    expect(detailsToggle()).toHaveTextContent("Provide a source in step 1");
-    await user.click(detailsToggle());
-    expect(detailsToggle()).toHaveAttribute("aria-expanded", "false");
+    expect(detailsStep()).toHaveAttribute("aria-disabled", "true");
+    expect(detailsStep()).toHaveTextContent("Provide a source in step 1");
+    await user.click(detailsStep());
+    expect(detailsStep()).not.toHaveAttribute("aria-current");
   });
 
-  it("closes the source into a summary and opens the details once a text is read", async () => {
-    const user = userEvent.setup();
-    render(<GrabPage />);
-    await pasteText(user);
-    expect(sourceToggle()).toHaveAttribute("aria-expanded", "false");
-    expect(sourceToggle()).toHaveTextContent("Forum text · detected fields: 2");
-    expect(detailsToggle()).toHaveAttribute("aria-expanded", "true");
-  });
-
-  it("reopens the source and closes the details on a click", async () => {
+  it("moves to the details once a text is read, the source summarized", async () => {
     const user = userEvent.setup();
     render(<GrabPage />);
     await pasteText(user);
-    await user.click(sourceToggle());
-    expect(sourceToggle()).toHaveAttribute("aria-expanded", "true");
-    expect(detailsToggle()).toHaveAttribute("aria-expanded", "false");
-    expect(detailsToggle()).toHaveTextContent("SUJET-FICTIF-000");
+    expect(sourceStep()).not.toHaveAttribute("aria-current");
+    expect(sourceStep()).toHaveTextContent("Forum text · detected fields: 2");
+    expect(detailsStep()).toHaveAttribute("aria-current", "step");
+  });
+
+  it("goes back to the source on a click, the details summarized", async () => {
+    const user = userEvent.setup();
+    render(<GrabPage />);
+    await pasteText(user);
+    await user.click(sourceStep());
+    expect(sourceStep()).toHaveAttribute("aria-current", "step");
+    expect(detailsStep()).not.toHaveAttribute("aria-current");
+    expect(detailsStep()).toHaveTextContent("SUJET-FICTIF-000");
+  });
+
+  it("marks the source done with a check once the details are shown", async () => {
+    const user = userEvent.setup();
+    render(<GrabPage />);
+    await pasteText(user);
+    expect(sourceStep()).toHaveAttribute("data-step-state", "done");
+    expect(within(sourceStep()).getByText("(done)")).toBeInTheDocument();
+    expect(within(sourceStep()).getByTestId("step-badge")).not.toHaveTextContent("1");
+  });
+
+  it("shows only the panel of the current step", async () => {
+    const user = userEvent.setup();
+    render(<GrabPage />);
+    await pasteText(user);
+    expect(screen.queryByRole("region", { name: "Source" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Post details" })).toBeInTheDocument();
   });
 
   it("goes back to the details without losing what was typed", async () => {
@@ -108,18 +125,18 @@ describe("accordion of the two steps", () => {
     render(<GrabPage />);
     await pasteText(user);
     await user.type(screen.getByLabelText(/Post date/), "01.01.2026");
-    await user.click(sourceToggle());
-    await user.click(detailsToggle());
+    await user.click(sourceStep());
+    await user.click(detailsStep());
     expect(screen.getByLabelText(/Post date/)).toHaveValue("01.01.2026");
   });
 
-  it("opens empty search fields when the fields are typed by hand", async () => {
+  it("shows empty search fields when the fields are typed by hand", async () => {
     const user = userEvent.setup();
     render(<GrabPage />);
     await user.click(screen.getByRole("button", { name: "Type the fields by hand" }));
-    expect(detailsToggle()).toHaveAttribute("aria-expanded", "true");
+    expect(detailsStep()).toHaveAttribute("aria-current", "step");
     expect(screen.getByLabelText(/Subject to search/)).toHaveValue("");
-    expect(sourceToggle()).toHaveTextContent("Fields typed by hand");
+    expect(sourceStep()).toHaveTextContent("Fields typed by hand");
   });
 });
 
@@ -186,7 +203,7 @@ describe("NZB file (ADR 0018)", () => {
   it("shows only the fields an NZB needs, prefilled", async () => {
     render(<GrabPage />);
     await dropNzb();
-    expect(detailsToggle()).toHaveTextContent("NZB file details");
+    expect(detailsStep()).toHaveTextContent("NZB file details");
     expect(screen.queryByLabelText(/Subject to search/)).toBeNull();
     expect(screen.queryByLabelText(/Post date/)).toBeNull();
     expect(screen.getByLabelText(/Reference password/, { selector: "input" })).toHaveValue("mdp-fictif");
@@ -212,7 +229,7 @@ describe("NZB file (ADR 0018)", () => {
   it("closes the source into the file name", async () => {
     render(<GrabPage />);
     await dropNzb();
-    expect(sourceToggle()).toHaveTextContent("NZB file · Serie.Fictive.S01E02.nzb");
+    expect(sourceStep()).toHaveTextContent("NZB file · Serie.Fictive.S01E02.nzb");
   });
 
   it("flags a duplicate with a link to the entry", async () => {
@@ -253,7 +270,7 @@ describe("NZB file (ADR 0018)", () => {
     await dropNzb();
     await user.click(screen.getByRole("button", { name: "Add to queue" }));
     await waitFor(() => expect(router.push).toHaveBeenCalled());
-    expect(sourceToggle()).toHaveAttribute("aria-expanded", "true");
+    expect(sourceStep()).toHaveAttribute("aria-current", "step");
     expect(screen.queryByDisplayValue("mdp-fictif")).toBeNull();
     expect(screen.queryByRole("complementary", { name: "NZB file" })).toBeNull();
   });
@@ -271,7 +288,7 @@ describe("NZB file (ADR 0018)", () => {
     render(<GrabPage />);
     fireEvent.drop(zone(), { dataTransfer: { files: [nzbFile()] } });
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(sourceToggle()).toHaveAttribute("aria-expanded", "true");
+    expect(sourceStep()).toHaveAttribute("aria-current", "step");
   });
 
   it("refuses a dropped file that is neither an image nor an NZB", async () => {

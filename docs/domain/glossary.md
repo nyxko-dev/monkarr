@@ -62,8 +62,8 @@ French terms in quotes are the labels as they appear on the forum (parsed data);
 | NZB summary | Counters read from the found NZB (files, segments, bytes, groups...); the worker parses it to validate it before sending (an invalid NZB fails the search). | `NzbSummary`, `summarize_nzb` |
 | NZBGet id | Queue identifier (`result` > 0) NZBGet returns for an appended NZB. | `nzbget_id` |
 | Entry steps | The five steps the Queue page shows for an entry (four for an NZB file entry, without searching): queued, searching, sending, downloading, done; an entry in error or cancelled stops at the step where it was. Derived from the status and, once sent, the NZBGet phase. | `EntryStep`, `deriveSteps` |
-| New download page | The `/grab` page (side menu "New download"): two steps in an accordion, ① Source and ② Post details (or NZB file details), "Add to queue" (ADR 0018). | `GrabPage`, `GrabStep`, `grab.title` |
-| Accordion step | One of the two steps of the new download page; one is open at a time, the closed one shows a one-line summary. | `GrabStep`, `openStep` |
+| New download page | The `/grab` page (side menu "New download"): two steps shown by a stepper, ① Source and ② Post details (or NZB file details), "Add to queue" (ADR 0018). | `GrabPage`, `GrabStepper`, `grab.title` |
+| Stepper step | One of the two steps of the new download page, shown in the stepper with its number (a check once done), title and one-line summary; only the panel of the current step is shown. | `GrabStepper`, `StepPanel`, `StepState`, `openStep` |
 | Page mode | What step ② holds: nothing yet, a search from a source, fields typed by hand, or an NZB file. | `mode` (`none` / `search` / `manual` / `nzb`) |
 | Block (of step ②) | Group of search fields shown and marked together: subject, groups, release, when (date and time), category, password. | `FormBlock`, `FORM_BLOCKS` |
 | Block mark | "To fix" (missing or invalid value), "To check" (a warning concerns it) or "Detected" (read from the source); the blocks to fix or check are listed first, in an order fixed when the source is read. | `BlockState`, `Attention`, `blockAttention`, `orderBlocks`, `BlockFrame` |

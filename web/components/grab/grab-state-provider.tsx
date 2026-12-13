@@ -25,7 +25,7 @@ export interface LoadedNzb {
 
 export interface GrabState {
   mode: GrabMode;
-  /** Open part of the accordion: 1 (source) or 2 (details); one at a time. */
+  /** Current step of the stepper: 1 (source) or 2 (details); one shown at a time. */
   openStep: 1 | 2;
   setOpenStep(step: 1 | 2): void;
   values: GrabFormValues;
@@ -70,7 +70,7 @@ export function useGrabState(): GrabState {
 }
 
 /**
- * State of the new download page (source, accordion, form values, parse warnings, source
+ * State of the new download page (source, current step, form values, parse warnings, source
  * text/OCR, screenshot preview, NZB file), kept above the page so that visiting another page and
  * coming back finds it as it was. React state only: nothing is written to any storage, and it is
  * dropped when the authenticated area unmounts (sign-out). A new source replaces the previous one

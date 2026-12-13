@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -26,8 +26,10 @@ describe("new download page wording", () => {
 
   it("names the two parts Source and Post details", () => {
     render(<GrabPage />);
+    const stepper = screen.getByRole("navigation", { name: "Steps of the new download" });
+    expect(within(stepper).getByRole("button", { name: /^Source/ })).toBeInTheDocument();
+    expect(within(stepper).getByRole("button", { name: /^Post details/ })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Source" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Post details" })).toBeInTheDocument();
   });
 
   it("offers the Add to queue action", async () => {
@@ -46,15 +48,15 @@ describe("new download page wording", () => {
     );
     expect(screen.getByRole("heading", { level: 1, name: "Nouveau téléchargement" })).toBeInTheDocument();
     expect(screen.getByText(/La demande rejoint la file d’attente/)).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Détails du post" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Détails du post/ })).toBeInTheDocument();
   });
 });
 
 describe("new download page layout", () => {
-  it("numbers the parts 1 and 2", () => {
+  it("numbers the parts 1 and 2 in the stepper", () => {
     render(<GrabPage />);
-    expect(part("source").querySelector('[data-testid="step-badge"]')).toHaveTextContent("1");
-    expect(part("details").querySelector('[data-testid="step-badge"]')).toHaveTextContent("2");
+    const stepper = screen.getByRole("navigation", { name: "Steps of the new download" });
+    expect(within(stepper).getAllByTestId("step-badge").map((badge) => badge.textContent)).toEqual(["1", "2"]);
   });
 
   it("draws the source on a muted panel", () => {

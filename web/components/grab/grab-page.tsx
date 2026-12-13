@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { GrabForm } from "@/components/grab/grab-form";
 import { useGrabState } from "@/components/grab/grab-state-provider";
-import { GrabStep } from "@/components/grab/grab-step";
+import { GrabStepper, StepPanel, type StepState } from "@/components/grab/grab-stepper";
 import { NzbForm } from "@/components/grab/nzb-form";
 import { SourceInput } from "@/components/grab/source-input";
 import { SourcePanel } from "@/components/grab/source-panel";
@@ -18,9 +18,9 @@ import { buildNzbRequest } from "@/lib/grab/nzb";
 import type { PasteContent } from "@/lib/grab/paste";
 
 /**
- * "New download" (ADRs 0013, 0018): ① Source and ② Details in an accordion, one open at a time.
+ * "New download" (ADRs 0013, 0018): a stepper ① Source › ② Details, one step shown at a time.
  * Reading a source (screenshot, forum text, NZBLNK, NZB file) or choosing to type the fields
- * closes ① into a one-line summary and opens ②, whose fields depend on the source: the search
+ * moves to ② (① then shows a check and a one-line summary), whose fields depend on the source: the search
  * fields, those to fix or check first, or only what an NZB file needs. "Add to queue" creates the
  * queue entry and opens the Queue page on it; everything is then cleared.
  * Nothing typed here (source text, OCR text, password, NZB) is stored anywhere but in React
@@ -84,6 +84,10 @@ export function GrabPage() {
   const detailsName = mode === "nzb" ? (grab.nzbValues?.title ?? "") : values.subject;
   const detailsSummary =
     mode === "none" ? t("grab.summary.waiting") : detailsName !== "" ? detailsName : null;
+  const current = grab.openStep === 2 && mode !== "none" ? 2 : 1;
+  const sourceState: StepState = current === 1 ? "current" : "done";
+  const detailsState: StepState = current === 2 ? "current" : mode === "none" ? "disabled" : "upcoming";
+  const detailsTitle = mode === "nzb" ? t("grab.nzbHeading") : t("grab.searchHeading");
   const panelNzb = mode === "nzb" && grab.nzb ? { filename: grab.nzb.filename, summary: grab.nzb.inspection.summary } : null;
 
   return (
@@ -94,16 +98,25 @@ export function GrabPage() {
       </div>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(20rem,2fr)]">
         <div className="flex min-w-0 flex-col gap-6">
-          <GrabStep
-            id="source"
-            step={1}
-            title={t("source.title")}
-            intro={t("source.intro")}
-            summary={sourceSummary}
-            open={grab.openStep === 1}
-            onOpen={() => grab.setOpenStep(1)}
-            tone="muted"
-          >
+          <GrabStepper
+            items={[
+              {
+                id: "source",
+                title: t("source.title"),
+                summary: sourceSummary,
+                state: sourceState,
+                onSelect: () => grab.setOpenStep(1),
+              },
+              {
+                id: "details",
+                title: detailsTitle,
+                summary: detailsSummary,
+                state: detailsState,
+                onSelect: mode === "none" ? null : () => grab.setOpenStep(2),
+              },
+            ]}
+          />
+          <StepPanel id="source" title={t("source.title")} intro={t("source.intro")} shown={current === 1} tone="muted">
             <SourceInput
               status={status}
               text={grab.draftText}
@@ -118,16 +131,12 @@ export function GrabPage() {
                 startManual();
               }}
             />
-          </GrabStep>
-          <GrabStep
+          </StepPanel>
+          <StepPanel
             id="details"
-            step={2}
-            title={mode === "nzb" ? t("grab.nzbHeading") : t("grab.searchHeading")}
+            title={detailsTitle}
             intro={mode === "nzb" ? t("grab.nzbIntro") : t("grab.searchIntro")}
-            summary={detailsSummary}
-            open={grab.openStep === 2 && mode !== "none"}
-            onOpen={mode === "none" ? null : () => grab.setOpenStep(2)}
-            emphasis
+            shown={current === 2}
             tone="card"
           >
             {mode === "nzb" && grab.nzb && grab.nzbValues ? (
@@ -159,7 +168,7 @@ export function GrabPage() {
                 emptiedFields={grab.emptiedFields}
               />
             ) : null}
-          </GrabStep>
+          </StepPanel>
         </div>
         <SourcePanel rawText={rawText} kind={rawKind} previewUrl={previewUrl} nzb={panelNzb} />
       </div>
