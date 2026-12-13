@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ParseResponse } from "@/lib/api/types";
-import { blockAttention, detectedBlocks, orderBlocks } from "@/lib/grab/attention";
+import { blockAttention, categoryUndetermined, detectedBlocks, orderBlocks } from "@/lib/grab/attention";
 
 const RESULT: ParseResponse = {
   ocr_text: null,
@@ -39,6 +39,24 @@ describe("blocks that need attention", () => {
       first: ["subject", "password"],
       rest: ["groups", "title", "when", "category"],
     });
+  });
+});
+
+describe("undetermined category", () => {
+  it("is undetermined when the source gave none and none is chosen", () => {
+    expect(categoryUndetermined(["subject"], "none")).toBe(true);
+  });
+
+  it("is no longer undetermined once the user chose a destination", () => {
+    expect(categoryUndetermined(["subject"], "sonarr")).toBe(false);
+  });
+
+  it("is not undetermined when the source gave the category", () => {
+    expect(categoryUndetermined(["category"], "none")).toBe(false);
+  });
+
+  it("asks to check the category block", () => {
+    expect(blockAttention({}, [], [], true)).toEqual({ category: "check" });
   });
 });
 

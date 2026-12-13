@@ -186,6 +186,62 @@ describe("dynamic search fields", () => {
   });
 });
 
+describe("undetermined category", () => {
+  const notice = () => screen.queryByTestId("category-notice");
+
+  it("asks to choose the destination when the source gave none", async () => {
+    const user = userEvent.setup();
+    render(<GrabPage />);
+    await pasteText(user);
+    expect(notice()).toHaveTextContent("Category not determined.");
+    expect(screen.getByLabelText("Download category")).toHaveAccessibleDescription(/Category not determined/);
+  });
+
+  it("drops the notice once a destination is chosen", async () => {
+    const user = userEvent.setup();
+    render(<GrabPage />);
+    await pasteText(user);
+    await user.selectOptions(screen.getByLabelText("Download category"), "sonarr");
+    expect(notice()).toBeNull();
+  });
+
+  it("shows no notice when the source gave the category", async () => {
+    endpoints.parseText.mockResolvedValue({
+      ...PARSED,
+      fields: { ...PARSED.fields, category_target: "sonarr", warnings: [] },
+    });
+    const user = userEvent.setup();
+    render(<GrabPage />);
+    await user.type(screen.getByLabelText(/Or paste/), "Release : X");
+    await user.click(screen.getByRole("button", { name: "Parse text" }));
+    await screen.findByDisplayValue("SUJET-FICTIF-000");
+    expect(notice()).toBeNull();
+  });
+
+  it("shows no notice for fields typed by hand", async () => {
+    const user = userEvent.setup();
+    render(<GrabPage />);
+    await user.click(screen.getByRole("button", { name: "Type the fields by hand" }));
+    expect(notice()).toBeNull();
+  });
+
+  it("asks to choose the destination of an NZB that tells none", async () => {
+    endpoints.inspectNzb.mockResolvedValue({
+      ...INSPECTION, category_target: "none", target_source: "none", warnings: [],
+    });
+    const { container } = render(<GrabPage />);
+    await dropNzb();
+    expect(notice()).toBeInTheDocument();
+    expect(container.querySelector('[data-block="category"]')).toHaveAttribute("data-state", "check");
+  });
+
+  it("shows no notice for a guessed NZB destination", async () => {
+    render(<GrabPage />);
+    await dropNzb();
+    expect(notice()).toBeNull();
+  });
+});
+
 describe("NZB file (ADR 0018)", () => {
   it("reads a dropped NZB file and sends it to the inspection in base64", async () => {
     render(<GrabPage />);

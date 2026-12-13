@@ -16,9 +16,10 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ApiError } from "@/lib/api/client";
 import { describeProblem } from "@/lib/api/errors";
+import { CategoryNotice } from "@/components/grab/category-notice";
 import { BlockFrame, type BlockState } from "@/components/grab/block-frame";
 import type { CategoryTarget, EmptiedField, ParseWarning, SearchWindowSettings } from "@/lib/api/types";
-import { blockAttention, FORM_BLOCKS, type FormBlock } from "@/lib/grab/attention";
+import { blockAttention, categoryUndetermined, FORM_BLOCKS, type FormBlock } from "@/lib/grab/attention";
 import { parsePostDay, formatPostDay } from "@/lib/dates";
 import {
   WARNING_HINT_KEYS,
@@ -166,7 +167,9 @@ export function GrabForm({
   // Dynamic layout (ADR 0018): after a source, the blocks to fix or check come first (order fixed
   // when the source was read), the others after, marked "detected" when the source filled them.
   // A manual entry keeps the usual order without marks.
-  const attention = layout ? blockAttention(errors, warnings, emptiedFields) : {};
+  // After a source only: a category the source did not give is to check, with a notice.
+  const categoryUnknown = layout ? categoryUndetermined(layout.detected, values.categoryTarget) : false;
+  const attention = layout ? blockAttention(errors, warnings, emptiedFields, categoryUnknown) : {};
   const firstSet = new Set(layout?.first ?? []);
   const groups: { key: string; heading: string | null; blocks: FormBlock[] }[] =
     layout && layout.first.length > 0
@@ -288,28 +291,32 @@ export function GrabForm({
         );
       case "category":
         return (
-          <Field
-            id="category-target"
-            label={t("grab.form.category.label")}
-            hint={
-              values.categoryLabel !== ""
-                ? t("grab.form.category.hintForum", { label: values.categoryLabel })
-                : t("grab.form.category.hint")
-            }
-          >
-            {(props) => (
-              <NativeSelect
-                {...props}
-                name="category-target"
-                value={values.categoryTarget}
-                onChange={(e) => set("categoryTarget", e.target.value as CategoryTarget)}
-              >
-                <option value="sonarr">Sonarr</option>
-                <option value="radarr">Radarr</option>
-                <option value="none">{t("common.categoryNone")}</option>
-              </NativeSelect>
-            )}
-          </Field>
+          <div className="flex flex-col gap-2">
+            <Field
+              id="category-target"
+              label={t("grab.form.category.label")}
+              hint={
+                values.categoryLabel !== ""
+                  ? t("grab.form.category.hintForum", { label: values.categoryLabel })
+                  : t("grab.form.category.hint")
+              }
+              describedByExtra={categoryUnknown ? "category-target-unknown" : undefined}
+            >
+              {(props) => (
+                <NativeSelect
+                  {...props}
+                  name="category-target"
+                  value={values.categoryTarget}
+                  onChange={(e) => set("categoryTarget", e.target.value as CategoryTarget)}
+                >
+                  <option value="sonarr">Sonarr</option>
+                  <option value="radarr">Radarr</option>
+                  <option value="none">{t("common.categoryNone")}</option>
+                </NativeSelect>
+              )}
+            </Field>
+            {categoryUnknown ? <CategoryNotice id="category-target-unknown" /> : null}
+          </div>
         );
       case "password":
         return (

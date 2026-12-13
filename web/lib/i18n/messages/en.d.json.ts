@@ -120,6 +120,10 @@ declare const messages: {
         "fix": "To fix",
         "check": "To check",
         "detected": "Detected"
+      },
+      "categoryUnknown": {
+        "title": "Category not determined.",
+        "text": "Monkarr could not tell where this download goes: choose Sonarr, Radarr or None (the NZBGet default category)."
       }
     },
     "groups": {
@@ -1076,8 +1080,7 @@ declare const messages: {
     },
     "category": {
       "hintMeta": "Category of the NZB: {label}.",
-      "hintGuess": "Guessed from the release name (episode or season → Sonarr, year → Radarr): check it.",
-      "hintNone": "The NZB names no category and the release name gives no hint: choose the destination."
+      "hintGuess": "Guessed from the release name (episode or season → Sonarr, year → Radarr): check it."
     },
     "help": {
       "ready": "Ready: the file is sent to NZBGet right after the entry in progress, or in its turn.",

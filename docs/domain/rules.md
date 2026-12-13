@@ -147,7 +147,7 @@ All example data is fictitious; addresses use `.invalid`.
 - **R13.8** (web) The state of the page (open step, form values, warnings, source text, screenshot preview, NZB file and its form, switch) is kept while the user visits other pages, in memory only, and dropped at launch.
 - **R13.9** (web) The side menu link to the new download page is always "New download" ("Nouveau téléchargement") and goes to `/grab`.
 - **R13.10** (web) "Type the fields by hand" opens step ② with empty search fields, without any source, and summarizes ① as "Fields typed by hand".
-- **R13.11** (web) After a forum text or a screenshot, the blocks of step ② (subject, groups, release, post date and time, category, password) are ordered once, when the source is read: the blocks to fix (a missing or invalid value) or to check (a parse warning concerns them, or the exclusions emptied them) come first under "To fix or check", in the usual order, then the others under "Other fields". The order does not change while the user edits; the marks "To fix", "To check" and "Detected" (a value read from the source) follow the values. Fields typed by hand have no marks and the usual order.
+- **R13.11** (web) After a forum text or a screenshot, the blocks of step ② (subject, groups, release, post date and time, category, password) are ordered once, when the source is read: the blocks to fix (a missing or invalid value) or to check (a parse warning concerns them, or the exclusions emptied them) come first under "To fix or check", in the usual order, then the others under "Other fields". The order does not change while the user edits; the marks "To fix", "To check" and "Detected" (a value read from the source) follow the values. When the source gave no download category (no target resolved) and the user has not chosen one, the category block is to check and a notice "Category not determined." under the destination asks to choose Sonarr, Radarr or None; it goes away once a destination is chosen. Fields typed by hand have no marks, no notice and the usual order.
 
 ## R14 — RSS feeds (ADRs 0012, 0015)
 
@@ -253,7 +253,7 @@ All example data is fictitious; addresses use `.invalid`.
 - **R22.7** The SHA-256 of the file is compared with the NZB file entries in the queue or its history (hidden or not, not yet purged): a match adds the warning `nzb_duplicate` and `duplicate` = `{item_id, status, triggered_at, visible}` of the most recent one, never a refusal. (web) The warning links to that entry (`/queue?item=<id>`) when it is visible.
 - **R22.8** Adding an NZB file is `POST /api/queue/nzb` (session and CSRF) with `{nzb, filename, title, reference_password, category_target, category_label, nzbget_category, priority}`: `title` (the release) is mandatory; the fields follow R1.3, R1.4 and R1.8 with the same 422 locations; the NZB is validated as in R22.2. Without NZBGet user name it is a 409 `nzbget_not_configured`; the Usenet provider is not needed. A refusal stores nothing. It answers 201 with the `QueueItem` (R16.8, `source` `nzb`, `filename` the given name, `groups` those of the NZB, `pub_date` its post date, `post_date` `null`); a duplicate can be added.
 - **R22.9** An NZB file entry is stored as a `queued` manual entry holding the NZB compressed then sealed with `MONKARR_SECRET_KEY` (`nzb_enc`) and its SHA-256 (`nzb_sha256`); its password is sealed as in R13.3; neither is ever returned. The worker skips the search: `queued` → `sending` (log line "NZB file provided: no search, sending it to NZBGet") → NZBGet append of R16.3 with the release as title, the password and the forced NZBGet category, else the one of its target → `sent_to_nzbget` with the NZBGet id, or `error` `nzbget_failed` / `nzbget_not_configured`. A retry sends the same NZB again; a cancel, removal and purge work as for a manual entry (R13.6, R18).
-- **R22.10** (web) For an NZB file, step ② shows only the release name, the destination (prefilled, with a hint saying whether it comes from the NZB, is guessed or is missing), the reference password and "Jump the queue"; the destination and password blocks are marked "To check" when guessed or read from the file. The inspection warnings are listed above the form. The side panel shows the file name and the summary (files, size, segments, post date, PAR2, groups, posters). "Add to queue" stays disabled without a release name.
+- **R22.10** (web) For an NZB file, step ② shows only the release name, the destination (prefilled, with a hint saying whether it comes from the NZB, is guessed or is missing), the reference password and "Jump the queue"; the destination and password blocks are marked "To check" when guessed or read from the file; when neither the NZB nor its name tells the destination and the user has not chosen one, the destination block is to check with the notice "Category not determined." of R13.11. The inspection warnings are listed above the form. The side panel shows the file name and the summary (files, size, segments, post date, PAR2, groups, posters). "Add to queue" stays disabled without a release name.
 
 ## Test coverage
 
@@ -1365,6 +1365,14 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R13.11 | `web/tests/lib/grab-attention.test.ts::blocks the source filled > are the blocks with a value` |
 | R13.11 | `web/tests/lib/grab-attention.test.ts::blocks the source filled > include the password when the server found one` |
 | R13.11 | `web/tests/lib/grab-attention.test.ts::blocks the source filled > include the category once a target is resolved` |
+| R13.11 | `web/tests/lib/grab-attention.test.ts::undetermined category > is undetermined when the source gave none and none is chosen` |
+| R13.11 | `web/tests/lib/grab-attention.test.ts::undetermined category > is no longer undetermined once the user chose a destination` |
+| R13.11 | `web/tests/lib/grab-attention.test.ts::undetermined category > is not undetermined when the source gave the category` |
+| R13.11 | `web/tests/lib/grab-attention.test.ts::undetermined category > asks to check the category block` |
+| R13.11 | `web/tests/components/grab-stepper.test.tsx::undetermined category > asks to choose the destination when the source gave none` |
+| R13.11 | `web/tests/components/grab-stepper.test.tsx::undetermined category > drops the notice once a destination is chosen` |
+| R13.11 | `web/tests/components/grab-stepper.test.tsx::undetermined category > shows no notice when the source gave the category` |
+| R13.11 | `web/tests/components/grab-stepper.test.tsx::undetermined category > shows no notice for fields typed by hand` |
 | R14.1 | `api/tests/test_db.py::test_a_new_database_is_at_the_latest_schema_version` |
 | R14.1 | `api/tests/test_db.py::test_the_database_uses_wal_and_foreign_keys` |
 | R14.1 | `api/tests/test_db.py::test_migrating_twice_changes_nothing` |
@@ -2238,3 +2246,5 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R22.10 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > closes the source into the file name` |
 | R22.10 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > is cleared once added, back to step 1` |
 | R22.10 | `web/tests/components/grab-stepper.test.tsx::NZB file (ADR 0018) > keeps Add to queue disabled without a release name` |
+| R22.10 | `web/tests/components/grab-stepper.test.tsx::undetermined category > asks to choose the destination of an NZB that tells none` |
+| R22.10 | `web/tests/components/grab-stepper.test.tsx::undetermined category > shows no notice for a guessed NZB destination` |

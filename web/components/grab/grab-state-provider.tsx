@@ -5,7 +5,7 @@ import * as React from "react";
 import type { SourceStatus } from "@/components/grab/source-input";
 import { inspectNzb, parseImage, parseText } from "@/lib/api/endpoints";
 import type { EmptiedField, NzbInspection, ParseResponse, ParseWarning } from "@/lib/api/types";
-import { blockAttention, detectedBlocks, orderBlocks, type FormBlock } from "@/lib/grab/attention";
+import { blockAttention, categoryUndetermined, detectedBlocks, orderBlocks, type FormBlock } from "@/lib/grab/attention";
 import { applyParsedFields, EMPTY_FORM, validateForm, type GrabFormValues } from "@/lib/grab/form";
 import { nzbFormFrom, readNzbFile, type NzbFormValues } from "@/lib/grab/nzb";
 import type { PasteContent } from "@/lib/grab/paste";
@@ -161,11 +161,16 @@ export function GrabStateProvider({ children }: { children: React.ReactNode }) {
       setValues(next);
       setWarnings(result.fields.warnings);
       setEmptiedFields(emptied);
-      setDetected(detectedBlocks(result));
+      const detected = detectedBlocks(result);
+      setDetected(detected);
       // The order is decided once, here: a block does not jump while the user fixes it.
-      setFirstBlocks(
-        orderBlocks(blockAttention(validateForm(next, new Date()), result.fields.warnings, emptied)).first,
+      const attention = blockAttention(
+        validateForm(next, new Date()),
+        result.fields.warnings,
+        emptied,
+        categoryUndetermined(detected, next.categoryTarget),
       );
+      setFirstBlocks(orderBlocks(attention).first);
       setParsedSubject(result.fields.subject ?? "");
       setRawKind(kind);
       setRawText(content.kind === "text" ? content.text : (result.ocr_text ?? ""));

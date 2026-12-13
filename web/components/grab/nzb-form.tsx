@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ApiError } from "@/lib/api/client";
 import { describeProblem } from "@/lib/api/errors";
+import { CategoryNotice } from "@/components/grab/category-notice";
 import type { CategoryTarget, NzbInspection, NzbWarning } from "@/lib/api/types";
 import { validateNzbForm, type NzbFormValues } from "@/lib/grab/nzb";
 import { useI18n } from "@/lib/i18n/provider";
@@ -76,14 +77,20 @@ export function NzbForm({
     : inspection.warnings.some((w) => w.startsWith("nzb_password"))
       ? "check"
       : null;
+  // Neither the NZB nor its name tells the destination, and the user has not chosen one yet.
+  const categoryUnknown = inspection.target_source === "none" && values.categoryTarget === "none";
   const categoryState: BlockState =
-    inspection.target_source === "guess" ? "check" : inspection.target_source === "meta" ? "detected" : null;
+    inspection.target_source === "guess" || categoryUnknown
+      ? "check"
+      : inspection.target_source === "meta"
+        ? "detected"
+        : null;
   const categoryHint =
     inspection.target_source === "meta" && values.categoryLabel !== ""
       ? t("nzbForm.category.hintMeta", { label: values.categoryLabel })
       : inspection.target_source === "guess"
         ? t("nzbForm.category.hintGuess")
-        : t("nzbForm.category.hintNone");
+        : t("grab.form.category.hint");
 
   return (
     <form
@@ -140,20 +147,28 @@ export function NzbForm({
       </BlockFrame>
 
       <BlockFrame block="category" state={categoryState}>
-        <Field id="nzb-category-target" label={t("grab.form.category.label")} hint={categoryHint}>
-          {(props) => (
-            <NativeSelect
-              {...props}
-              name="nzb-category-target"
-              value={values.categoryTarget}
-              onChange={(e) => set("categoryTarget", e.target.value as CategoryTarget)}
-            >
-              <option value="sonarr">Sonarr</option>
-              <option value="radarr">Radarr</option>
-              <option value="none">{t("common.categoryNone")}</option>
-            </NativeSelect>
-          )}
-        </Field>
+        <div className="flex flex-col gap-2">
+          <Field
+            id="nzb-category-target"
+            label={t("grab.form.category.label")}
+            hint={categoryHint}
+            describedByExtra={categoryUnknown ? "nzb-category-target-unknown" : undefined}
+          >
+            {(props) => (
+              <NativeSelect
+                {...props}
+                name="nzb-category-target"
+                value={values.categoryTarget}
+                onChange={(e) => set("categoryTarget", e.target.value as CategoryTarget)}
+              >
+                <option value="sonarr">Sonarr</option>
+                <option value="radarr">Radarr</option>
+                <option value="none">{t("common.categoryNone")}</option>
+              </NativeSelect>
+            )}
+          </Field>
+          {categoryUnknown ? <CategoryNotice id="nzb-category-target-unknown" /> : null}
+        </div>
       </BlockFrame>
 
       <BlockFrame block="password" state={passwordState}>

@@ -119,6 +119,10 @@
         "fix": "À corriger",
         "check": "À vérifier",
         "detected": "Détecté"
+      },
+      "categoryUnknown": {
+        "title": "Catégorie non déterminée.",
+        "text": "Monkarr n’a pas pu savoir où envoyer ce téléchargement : choisissez Sonarr, Radarr ou Aucune (catégorie par défaut de NZBGet)."
       }
     },
     "groups": {
@@ -1075,8 +1079,7 @@
     },
     "category": {
       "hintMeta": "Catégorie du NZB : {label}.",
-      "hintGuess": "Déduite du nom de la release (épisode ou saison → Sonarr, année → Radarr) : vérifiez-la.",
-      "hintNone": "Le NZB n’indique aucune catégorie et le nom de la release ne donne pas d’indice : choisissez la destination."
+      "hintGuess": "Déduite du nom de la release (épisode ou saison → Sonarr, année → Radarr) : vérifiez-la."
     },
     "help": {
       "ready": "Prêt : le fichier est envoyé à NZBGet juste après l’entrée en cours, ou à son tour.",

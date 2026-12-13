@@ -6,7 +6,7 @@
  * concerns it; those blocks come first. The others are shown after them, marked "detected" when
  * the source filled them. A manual entry has no source: every block is shown in the usual order.
  */
-import type { EmptiedField, ParseResponse, ParseWarning } from "@/lib/api/types";
+import type { CategoryTarget, EmptiedField, ParseResponse, ParseWarning } from "@/lib/api/types";
 import type { FormErrors, FormField } from "@/lib/grab/form";
 
 export const FORM_BLOCKS = ["subject", "groups", "title", "when", "category", "password"] as const;
@@ -51,13 +51,23 @@ const EMPTIED_BLOCK: Record<EmptiedField, FormBlock | null> = {
 /** Why a block is listed first: a value to fill or fix, or a value to double-check. */
 export type Attention = "fix" | "check";
 
+/**
+ * True when the source gave no download category and the user has not chosen one yet: the
+ * category block is then to check, with a notice under it.
+ */
+export function categoryUndetermined(detected: readonly FormBlock[], categoryTarget: CategoryTarget): boolean {
+  return !detected.includes("category") && categoryTarget === "none";
+}
+
 /** Attention of every block that needs some, from the current errors and the parse warnings. */
 export function blockAttention(
   errors: FormErrors,
   warnings: readonly ParseWarning[],
   emptied: readonly EmptiedField[] = [],
+  categoryUnknown = false,
 ): Partial<Record<FormBlock, Attention>> {
   const attention: Partial<Record<FormBlock, Attention>> = {};
+  if (categoryUnknown) attention.category = "check";
   for (const warning of warnings) {
     const block = WARNING_BLOCK[warning];
     if (block) attention[block] = "check";
