@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { getAbout } from "@/lib/api/endpoints";
 import type { AboutInfo } from "@/lib/api/types";
 import { useT } from "@/lib/i18n/provider";
+import { SOURCE_CODE_LABEL, SOURCE_CODE_URL } from "@/lib/project";
 
 type AboutState = { kind: "loading" } | { kind: "ready"; info: AboutInfo } | { kind: "error" };
 
@@ -18,7 +19,8 @@ interface AboutDialogProps {
 
 /**
  * "About" dialog: shows the author and the application version (author first) read by the server from
- * pyproject.toml (the CI writes the git tag into it, ADR 0009) and the nzb-monkey-go version.
+ * pyproject.toml (the CI writes the git tag into it, ADR 0009), the link to the source code, then,
+ * after a separator, the nzb-monkey-go version.
  * Controlled and trigger-less: it is opened from the account menu, and lives outside of it so
  * the closing menu cannot unmount it nor fight over the focus.
  */
@@ -69,20 +71,41 @@ export function AboutDialog({ open, onOpenChange: setOpen, restoreFocusTo }: Abo
             <p className="text-sm text-destructive">{t("about.error")}</p>
           ) : null}
           {state.kind === "ready" ? (
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-              {state.info.author ? (
-                <>
-                  <dt className="text-muted-foreground">{t("about.author")}</dt>
-                  <dd data-testid="app-author">{state.info.author}</dd>
-                </>
-              ) : null}
-              <dt className="text-muted-foreground">{t("about.version")}</dt>
-              <dd className="font-mono" data-testid="app-version">
-                {state.info.version}
-              </dd>
-              <dt className="text-muted-foreground">nzb-monkey-go</dt>
-              <dd className="font-mono">{state.info.nzb_monkey_go_version}</dd>
-            </dl>
+            // Two lists sharing one grid (subgrid), so that both columns line up across the separator.
+            <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 text-sm">
+              <dl className="col-span-2 grid grid-cols-subgrid gap-y-2">
+                {state.info.author ? (
+                  <>
+                    <dt className="text-muted-foreground">{t("about.author")}</dt>
+                    <dd data-testid="app-author">{state.info.author}</dd>
+                  </>
+                ) : null}
+                <dt className="text-muted-foreground">{t("about.version")}</dt>
+                <dd className="font-mono" data-testid="app-version">
+                  {state.info.version}
+                </dd>
+                <dt className="text-muted-foreground">{t("about.source")}</dt>
+                <dd className="min-w-0">
+                  <a
+                    href={SOURCE_CODE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="app-source"
+                    className="break-all text-primary underline-offset-4 hover:underline focus-visible:underline"
+                  >
+                    {SOURCE_CODE_LABEL}
+                    <span className="sr-only"> {t("about.newTab")}</span>
+                  </a>
+                </dd>
+                </dl>
+              <hr data-testid="about-separator" className="col-span-2 border-border" />
+              <dl className="col-span-2 grid grid-cols-subgrid gap-y-2">
+                <dt className="text-muted-foreground">nzb-monkey-go</dt>
+                <dd className="font-mono" data-testid="nzb-monkey-go-version">
+                  {state.info.nzb_monkey_go_version}
+                </dd>
+              </dl>
+            </div>
           ) : null}
         </div>
       </DialogContent>

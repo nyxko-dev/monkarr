@@ -59,3 +59,36 @@ describe("about dialog", () => {
     expect(await screen.findByText("Unable to retrieve the version.")).toBeInTheDocument();
   });
 });
+
+describe("about dialog: source code and nzb-monkey-go (R21.4)", () => {
+  const ready = async () => {
+    fetchMock.mockResolvedValue(json({ version: "1.4.0", author: "Auteur Fictif", nzb_monkey_go_version: "v0.3.3" }));
+    render(<AboutDialog open onOpenChange={vi.fn()} />);
+    return screen.findByTestId("app-source");
+  };
+
+  it("links to the GitHub repository in a new tab", async () => {
+    const link = await ready();
+    expect(link).toHaveAttribute("href", "https://github.com/nyxko-dev/monkarr");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    // jsdom's name computation drops the space a browser keeps before the hidden text.
+    expect(screen.getByRole("link", { name: /^github\.com\/nyxko-dev\/monkarr ?\(opens in a new tab\)$/, hidden: true })).toBe(link);
+  });
+
+  it("names the row Source code, after the version", async () => {
+    const link = await ready();
+    expect(screen.getByText("Source code")).toBeInTheDocument();
+    const version = screen.getByTestId("app-version");
+    expect(version.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("separates nzb-monkey-go from the application rows", async () => {
+    const link = await ready();
+    const separator = screen.getByTestId("about-separator");
+    const nzbMonkey = screen.getByTestId("nzb-monkey-go-version");
+    expect(link.compareDocumentPosition(separator) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(separator.compareDocumentPosition(nzbMonkey) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nzbMonkey).toHaveTextContent("v0.3.3");
+  });
+});

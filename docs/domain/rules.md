@@ -242,6 +242,7 @@ All example data is fictitious; addresses use `.invalid`.
 - **R21.1** The version shown in "About" is the `[project].version` of `pyproject.toml`; the repository placeholder `0.0.0-dev` and a missing file show `dev`; an unreadable file or a version that does not look like a tag stops the startup.
 - **R21.2** The author shown in "About" is the names of `[project].authors` (comma-separated); without any, no author row is shown. The author row comes first, before the version. The repository declares nyxko-dev in `pyproject.toml` and `package.json`.
 - **R21.3** On a tag build the CI writes the tag (leading `v` dropped) into `pyproject.toml` and `package.json` with `scripts/set-version.sh`; a tag that is not a version is refused and nothing is written.
+- **R21.4** (web) After the version, "About" shows the row "Source code" with a link to the public repository `https://github.com/nyxko-dev/monkarr` (shown without its scheme, opened in a new tab with `rel="noopener noreferrer"`, the new tab named for screen readers); then a separator, then the nzb-monkey-go version.
 ## R22 — NZB files (ADR 0018)
 
 - **R22.1** (web) An NZB file is a file named `*.nzb` (case ignored) or of media type `application/x-nzb`, dropped on the paste zone or chosen with the file picker ("Choose an image or an NZB file"); a dropped or chosen file that is neither an image nor an NZB is refused with a message, an empty one too, without any request. The browser sends it in base64 with its name to `POST /api/nzb/inspect` (session and CSRF).
@@ -2166,6 +2167,10 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > drops a leading v from the tag` |
 | R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > keeps the other fields, the author included` |
 | R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > refuses a tag that is not a version and changes nothing` |
+| R21.4 | `web/tests/components/about.test.tsx::about dialog: source code and nzb-monkey-go (R21.4) > links to the GitHub repository in a new tab` |
+| R21.4 | `web/tests/components/about.test.tsx::about dialog: source code and nzb-monkey-go (R21.4) > names the row Source code, after the version` |
+| R21.4 | `web/tests/components/about.test.tsx::about dialog: source code and nzb-monkey-go (R21.4) > separates nzb-monkey-go from the application rows` |
+| R21.4 | `web/tests/i18n/french.test.tsx::French rendering > renders the source code row of the about dialog in French` |
 | R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file recognition > recognizes an NZB by its extension, whatever the case` |
 | R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file recognition > recognizes an NZB by its media type` |
 | R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file recognition > does not take an image for an NZB` |

@@ -170,6 +170,13 @@ describe("French rendering", () => {
     expect(screen.getByRole("button", { name: "Fermer" })).toBeInTheDocument();
     expect(screen.getByText(/Recherche Usenet directe à partir d’une capture/)).toBeInTheDocument();
   });
+
+  it("renders the source code row of the about dialog in French", async () => {
+    endpoints.getAbout.mockResolvedValue({ version: "v1.4.0", nzb_monkey_go_version: "v0.3.3" });
+    render(<I18nProvider><AboutDialog open onOpenChange={() => {}} /></I18nProvider>);
+    expect(await screen.findByText("Code source")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /\(s’ouvre dans un nouvel onglet\)/, hidden: true })).toBeInTheDocument();
+  });
 });
 
 describe("French messages of the helpers", () => {

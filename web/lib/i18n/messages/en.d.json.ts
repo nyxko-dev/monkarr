@@ -35,7 +35,9 @@ declare const messages: {
     "description": "Direct Usenet search from a forum screenshot or text, sent to NZBGet.",
     "error": "Unable to retrieve the version.",
     "version": "Version",
-    "author": "Author"
+    "author": "Author",
+    "source": "Source code",
+    "newTab": "(opens in a new tab)"
   },
   "auth": {
     "unreachable": "Unable to reach the Monkarr server."

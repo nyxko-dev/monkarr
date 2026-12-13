@@ -34,7 +34,9 @@
     "description": "Recherche Usenet directe à partir d’une capture ou d’un texte de forum, envoyée à NZBGet.",
     "error": "Impossible de récupérer la version.",
     "version": "Version",
-    "author": "Auteur"
+    "author": "Auteur",
+    "source": "Code source",
+    "newTab": "(s’ouvre dans un nouvel onglet)"
   },
   "auth": {
     "unreachable": "Impossible de joindre le serveur Monkarr."
