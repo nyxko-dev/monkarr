@@ -1,0 +1,98 @@
+# Workflows
+
+## Launching a search
+
+1. The user authenticates (see "Login and session lifecycle").
+2. They paste a screenshot (local Tesseract OCR `fra`+`eng`), paste a forum text, or type the fields.
+3. The common parser (`app/parser.py`) pre-fills the form: NZBLNK first, otherwise the saved forum labels (R3.12); the saved exclusions then clean the subject, release, title, groups and category (R3.14, R3.15). Unresolved values are flagged by warnings. The raw OCR text is displayed alongside, never persisted.
+4. The user corrects if needed and enters the **reference password** if the release has one (optional; prefilled only from an NZBLNK `p` or the forum password label, to be proofread; without one nothing password-related is passed on).
+5. "Add to queue" posts the request to the queue (`POST /api/queue`): the server validates it, refuses it before storing anything if the post date is in the future or Usenet / NZBGet is not configured, and stores a `queued` manual entry (reference password encrypted). The browser opens the Queue page on that entry; step 1 is cleared. The optional "Jump the queue" switch makes it go before the other waiting entries.
+6. The queue worker searches the entry (nzb-monkey-go, direct search only) and, when it found the NZB, sends it to NZBGet at once in the chosen category: nothing is reviewed or confirmed. The redacted log is kept with the entry and shown live on the Queue page.
+
+Steps 5 and 6 are detailed in "Queue entry lifecycle".
+
+## Queue entry lifecycle (manual and RSS, ADR 0013)
+
+```
+manual: launch ──────────────────────┐
+RSS:    indexed ──Sonarr/Radarr grab─┴──> queued ──> searching ──> sending ──> sent_to_nzbget
+                                            │            │            │
+                                            │            └──failure───┴──> error ──retry──> queued
+                                            └──cancel──> cancelled ──retry──> queued
+```
+
+1. **Add to queue** (manual): `POST /api/queue`; 422 for invalid fields, 400 for a future post date, 409 when Usenet or NZBGet is not configured (nothing is stored). Otherwise the entry is `queued` at attempt 1, with its priority flag.
+2. **Order**: the worker, the only starter of runs, takes the `queued` entry with the highest priority, then the oldest, then the lowest id. A priority entry goes right after the entry in progress, which is never interrupted.
+3. **Preparation**: the worker builds the search from the entry (a manual entry: its stored fields and decrypted password; an RSS item: R16.2), checks the Usenet configuration (refused with `usenet_not_configured` otherwise), creates the 0700 temporary directory with its 0700 `nzb/` sub-directory and the 0600 `config.txt`.
+4. **Execution** (`searching`): the binary is launched; each output line is sanitized (R7.1) then appended to the entry's log (R17.2). On a retry the log first gets the separator `--- attempt N ---`.
+5. **End**: on exit code 0 the single NZB file is read in memory, deleted and validated; the entry becomes `sending`, the NZB is appended to NZBGet (`*unpack:password` if there is a password) and, once NZBGet confirmed with an id, the entry is `sent_to_nzbget`. Anything else ends in `error` with a code (R16.4) and a fixed last log line. The run directory is deleted in every case.
+6. **Cancel**: a `queued` or `searching` entry becomes `cancelled`; the search of a `searching` entry is stopped. An entry being sent cannot be cancelled.
+7. **Retry**: `error` or `cancelled` → `queued` with one more attempt and the same priority; the previous log lines are kept.
+8. **Restart**: entries found `searching` or `sending` go back to `queued` and start over (a send NZBGet accepted just before a crash may be repeated: NZBGet's duplicate check applies).
+9. **Removal and history**: **Remove** hides a finished entry; finished entries (and their logs) are deleted after the history duration of Settings > Queue (default 30 days, R18); `indexed` RSS items not seen in their feed for 30 days are purged too.
+10. **Clear finished**: `POST /api/queue/clear` hides every `error`, `cancelled` and settled `sent_to_nzbget` entry; queued, searching, sending and still downloading entries stay (R20.9).
+11. **Steps shown**: queued, searching, sending, downloading (sent, NZBGet not finished), done; an error or cancellation stops at its step (R17.1).
+
+## Download after sending
+
+```
+sent ──> queued ──> downloading ──> post_processing ──> completed | warning | failed
+            └──> paused ──> downloading          deleted (removed in NZBGet) at any point
+not in the queue nor in the history ──> gone (last known state kept)
+```
+
+1. **Start**: a successful send records the NZBID on the entry. From then on the server's download monitor reads NZBGet every 15 s (browser open or not) and stores the phase and a snapshot of the progress on the entry (R20); the Queue page also reads `GET /api/queue/{id}/download` while an entry is expanded.
+2. **Where to look**: the server reads NZBGet's queue first, then its history. In the queue the NZB is `queued`, `paused`, `downloading` (with percent, global speed, ETA) or `post_processing` (par repair, unpack, move, scripts: `post_stage` and its progress). In the history the final status decides `completed`, `warning` (e.g. wrong password, damaged but repairable), `failed` or `deleted`.
+3. **Messages**: the warnings and errors of the NZB's NZBGet log (last 50) are returned with the progress, so the user sees why a download warned or failed.
+4. **Cost**: the answer is cached 1 s per entry; the UI stops polling once the phase is final. If NZBGet cannot be read the route answers 502 with a diagnostic and the UI may retry; the download itself is unaffected.
+5. **Settled**: a final phase (`completed`, `warning`, `failed`, `deleted`) ends the follow-up. If NZBGet no longer knows the NZB (Sonarr/Radarr "Remove completed" cleaned its history), the entry is settled as **gone**: it keeps its last phase and snapshot, shown as "No longer in NZBGet"; an NZBGet that cannot be read is retried and changes nothing. Entries sent more than 7 days ago are no longer followed.
+6. **End**: the stored state stays readable as long as the entry is kept (history duration, R18); the route answers the snapshot with `saved: true` when NZBGet forgot the NZB; an entry that was not sent is a 404 `download_not_found`. **Clear finished** hides the settled entries at once (R20.9).
+
+## Saving the settings
+
+1. Read the encrypted file (default values if it does not exist).
+2. Apply the update: absent fields unchanged; absent or `None` secret kept, provided value replaced, `clear_password` deleted.
+3. Full validation, then atomic write (0600 temporary file, `os.replace`).
+4. The API never returns a secret: only `configured`.
+
+## Login and session lifecycle
+
+1. **First start**: the administrator password comes from `MONKARR_ADMIN_PASSWORD`, is hashed (Argon2id) and stored in the encrypted store. From then on the environment variable is ignored.
+2. **Login** (`POST /api/auth/login`): the Origin is checked, the per-IP and global throttle is consulted (429 if exceeded), then one hash verification is performed whatever the user name. On failure: fixed pause and a generic 401. On success: the replaced session (if any) is destroyed, a new session is created, the cookie is set, and the response carries the CSRF token.
+3. **Use**: the frontend reads `GET /api/auth/session` at load time (also to recover the CSRF token after a page reload) and sends `X-CSRF-Token` on every POST/PUT/PATCH/DELETE. Each authenticated request refreshes the idle timer.
+4. **End of the session**: logout, 2 h without activity, 12 h after login, a server restart, or a password change made from another session. The next request gets 401 and the frontend goes back to the login page.
+5. **Password change**: the current password is verified (throttled like a login), the new one is checked (R10.6), the hash is replaced in the store, this session gets a new token and CSRF token, every other session is destroyed.
+
+```
+anonymous ──login──> authenticated ──idle 2 h / absolute 12 h / logout──> anonymous
+                          │
+                          └── password change: new token (same session), other sessions destroyed
+```
+
+## Connection tests (Settings)
+
+1. The user saves the settings first: the tests use the **saved** values (a modified, unsaved form is not tested).
+2. **Usenet**: TCP, TLS with certificate and host name verification (when SSL is on), greeting, `AUTHINFO`, `QUIT`. The result is a fixed diagnostic: `502` is shown as "too many connections" (close other clients or lower the connection count), a failed certificate as a certificate problem.
+3. **NZBGet**: JSON-RPC `version` with the configured credentials; the result is a fixed diagnostic and, on success, the NZBGet version.
+4. Neither test returns server text, response bodies or credentials; both end by themselves after a timeout.
+
+## Search in the UI (`/grab`)
+
+1. **Source**: Ctrl+V anywhere on the page (outside a field), the paste zone, a file input or the text area. Non-blank clipboard text goes to `POST /api/parse` (JSON); otherwise a clipboard image goes to the same route as multipart (OCR). A new source replaces the previous prefill and clears any typed reference password.
+2. **OCR status** (`aria-live`): in progress, done, or an English message mapped from the error code (`ocr_unavailable`, `image_too_large`, ...). The raw OCR/pasted text is shown in the side panel as plain text next to the form, with a preview of a pasted image (object URL, revoked on replacement). Nothing of it is stored in `localStorage`/`sessionStorage` (the browser only keeps the language preference, see `docs/architecture.md`).
+3. **Form**: prefilled and editable (subject, groups one per line with normalized chips, release, post date `DD.MM.YYYY` with the raw age "Post age: 41 jours, 07h00m → 05.12.2025" (the raw age text is forum data, kept as parsed), target Sonarr/Radarr/None, forum category label, poster shown but not sent). Parser warnings are shown as English hints. The reference password is a separate prominent block (reveal toggle for proofreading), prefilled from the `p` of an NZBLNK, else from the forum password label, in pasted text or a screenshot, with a warning to proofread it (the screenshot variant also warns that OCR may misread characters; ADR 0017).
+4. **Add to queue** is disabled until the client validation (mirror of R1.1, R1.3, R1.5, R2, R4.4) passes. `POST /api/queue` → 201 `QueueItem`; the password is dropped from the state at that moment (kept if the request failed), step 1 is cleared and the Queue page opens on the new entry (R13.7). 422 details, 409 (`usenet_not_configured`, `nzbget_not_configured`) and 400 (future date) are shown in the active language.
+5. **Progress**: followed on the Queue page (expanded entry: groups, then a bar of the steps whose step in progress has its details open, the live log polled from `GET /api/queue/{id}/logs` for queued/searching/sending and the NZBGet progress for downloading/done, another reached step shown on click; R17.1, R17.6).
+
+## Session in the UI
+
+On load the app calls `GET /api/auth/session`: anonymous → `/login`; authenticated → the CSRF token is kept in memory and sent as `X-CSRF-Token` on every POST/PUT/PATCH/DELETE. A 401 on any call, or a stream that closes while the session is gone, sends the user back to `/login`. A 403 `csrf_invalid` triggers one session refresh and one retry.
+
+## RSS grab (Newznab to NZBGet)
+
+The grab then follows the "Queue entry lifecycle" above (an RSS item is an entry of source `rss`).
+
+1. **Indexing**: a Newznab search (Prowlarr) refreshes the enabled feeds whose cache is older than `rss_cache_seconds` and lists their items (`indexed`).
+2. **Grab**: Sonarr/Radarr download the enclosure through the Usenet Blackhole client: `GET /newznab/trigger/{id}`. The item becomes `queued` (once, however many times the link is hit) and Monkarr answers a placeholder NZB at once; Sonarr/Radarr drop it in the blackhole `NzbFolder`; the real download, sent by Monkarr to NZBGet in their category, is imported through their NZBGet download client. An item without file name or group answers 404 and becomes `error` / `item_incomplete`.
+3. **Then**: search, send, failure, restart and retention are those of the queue entry lifecycle; the search uses the item's file name (subject), release name (title), groups, password, publication time and the feed's category (R16.2).
+

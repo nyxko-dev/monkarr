@@ -1,0 +1,93 @@
+# Glossary
+
+French terms in quotes are the labels as they appear on the forum (parsed data); they are kept as-is. The user interface is in English by default and also available in French (`docs/decisions/0010-frontend-i18n.md`); UI names in this documentation are the English ones, in plain text or between straight quotes.
+
+| Domain term | Definition | Name in code |
+|---|---|---|
+| Subject / name to search (forum label « Nom à chercher dans les groupes », « Sujet ») | Exact header searched for in the Usenet groups. Mandatory. | `subject` |
+| Release (forum label « Release », « Nom de la release ») | Release title, passed as the NZB title. Defaults to the subject. | `title` |
+| Title (forum label « Titre ») | Display title of the work on the forum; never confused with the release. | `display_title` |
+| Group(s) (forum label « Groupe(s) ») | Usenet groups to search in. `a.b.x` is the shorthand for `alt.binaries.x`. | `groups` |
+| Reference password (« mot de passe de référencement ») | Content extraction password, optional (a release may have none), typed by the user or prefilled from the `p` of an NZBLNK or the forum password label, in pasted text or a screenshot (ADR 0017); stored encrypted with its queue entry until purged, never logged. | `reference_password`, `nzblnk_password` |
+| Poster (forum label « Posteur ») | Author of the post; display only (nzb-monkey-go has no poster option). | `poster` |
+| Application version | Version of the deployed image: the git tag that triggered the CI build, written into `pyproject.toml` and `package.json` (ADR 0009), `dev` otherwise (placeholder `0.0.0-dev`); shown in the "About" dialog. | `ProjectInfo.version`, `read_project_info`, `AboutInfo.version`, `set-version.sh` |
+| Author | Author declared in `pyproject.toml` and `package.json` (nyxko-dev), shown in the "About" dialog. | `ProjectInfo.author`, `AboutInfo.author` |
+| Post age (forum label « Âge du post ») | Age of the post (« 41 jours, 07h00m »); used to deduce the post day and, as an estimate, the post time. | `post_age` |
+| Post time / post timestamp (ADR 0003) | Optional time of the post. `post_timestamp` is an absolute Unix timestamp in seconds (UTC): sent on a run request (converted by the browser from its local date and time) and refines the search window (± 1 h by default, configurable); in a parse answer it is the NZBLNK timestamp (exact) or `now - age` (estimate, warning `post_time_from_age`). `post_time` is the `HH:MM` wall-clock time of a forum date label, without time zone. | `post_timestamp`, `post_time`, `SearchWindow.timestamp`, `TIMESTAMP_MARGIN_HOURS`, `post_time_from_age` |
+| Post date / post day (forum label « Date du post ») | Mandatory publication day, `DD.MM.YYYY`, passed to `--date` unless a post timestamp is known. | `post_date` (API), `day` (`SearchWindow`) |
+| Search window | Interval around a reference date scanned by the direct search. | `SearchWindow` |
+| Forum category (forum label « Catégorie ») | Category label read on the forum (« Séries … »). | `category_label` |
+| Category target | Download destination: Sonarr, Radarr or none. | `category_target` (`sonarr` / `radarr` / `none`) |
+| Category rule | Glob pattern (`*`) on the forum label → target and optional NZBGet category. | `CategoryRule` |
+| NZBLNK | URI `nzblnk:?t=…&h=…&g=…` describing a Usenet content (nzblnk.info specification). | `Nzblnk`, `parse_nzblnk` |
+| Direct search | nzb-monkey-go `directsearch` mode: reads headers on the Usenet server. | `directsearch` |
+| Label | Tag of a field in the forum text (« Release : »). | `LABELS` |
+| Forum label (alias) | Text the forum writes before a value (« Release : »), recognised case, accents and spaces ignored; each field has an ordered list of aliases, configurable in Settings > Parsing / Analyse (ADR 0017). | `LabelSettings.fields`, `LABEL_FIELDS`, `LABELS`, `matcher_for` |
+| Ignored label (configurable) | Label whose value is never read: it only ends the previous value; the list is configurable (ADR 0017). | `LabelSettings.ignored`, `IGNORED_LABELS`, `IGNORED_KEY` |
+| Exclusion | Text or regular expression (case ignored) removed from the parsed values (forum text, OCR and RSS items), applied in list order (ADR 0016). | `ExclusionEntry`, `ExclusionSettings`, `ExclusionSet` |
+| Emptied field | Parsed field left empty because the exclusions removed its whole value; flagged by the warning `field_emptied_by_exclusions`. | `ParsedFields.emptied_fields`, `field_emptied_by_exclusions` |
+| Parsing preview | Test of unsaved labels and exclusions on a pasted text; nothing saved. | `POST /api/settings/parsing/preview`, `ParsingTestBox` |
+| Ignored label | Recognized label whose value is never extracted (e.g. « Taille »). | `IGNORED_LABELS` |
+| Password label (ADR 0017) | Forum label (« Mot de passe : ») whose value fills the reference password, never another field; configurable like the other labels (optional field `password`). | `LabelSettings.fields.password`, `PASSWORD_LABELS`, `password_from_labels`, `password_from_label`, `password_label_invalid` |
+| Parsing warning | Code flagging an unresolved value, to be corrected by the user. | `ParseWarning` |
+| Settings (UI "Settings") | Persistent configuration (Usenet, NZBGet, categories), encrypted at rest. | `AppSettings` |
+| Secret key | Fernet key provided by `MONKARR_SECRET_KEY`, never generated implicitly. | `MONKARR_SECRET_KEY` |
+| Public view | Settings as the API may show them: each secret becomes `configured`. | `PublicSettings`, `to_public` |
+| Settings update | Partial modification; secrets are write-only. | `SettingsUpdate`, `apply_update` |
+| Download progress | State of a sent NZB in NZBGet (queue, post-processing or history), polled by the UI after the send. | `DownloadProgress`, `NzbgetProgressClient` |
+| Download phase | Simplified stage of a download: `queued`, `downloading`, `paused`, `post_processing`, `completed`, `warning`, `failed`, `deleted`, `unknown`. | `DownloadPhase`, `phase` |
+| NZBID | NZBGet's numeric identifier of an appended NZB, returned by the send. | `nzbget_id` |
+| Search window settings (UI "nzb-monkey-go" tab, ADR 0003) | Four saved margins in hours around the reference date: with a post time (`timestamp_hours_back` / `timestamp_hours_forward`, default 1 / 1) and day only (`day_hours_back` / `day_hours_forward`, default 6 / 6). Hours before 1 to 168, hours after 0 to 168. Also holds the overview timeout (seconds, default 15) and retries (default 3) of the Usenet requests (R4.11). Written as `hours` / `forward_hours` / `overview_timeout` / `overview_retries` in the nzb-monkey-go configuration. | `SearchWindowSettings`, `AppSettings.search_window`, `WINDOW_MARGIN_HOURS`, `TIMESTAMP_MARGIN_HOURS`, `DEFAULT_OVERVIEW_TIMEOUT` |
+| Run | One launch of nzb-monkey-go for a search, started by the queue worker for one entry; its random id is recorded as the entry's `run_id`. | `RunSpec`, `NzbMonkeyRunner`, `run_id` |
+| Run outcome | `succeeded`, `failed`, `cancelled`, `timeout`; turned by the worker into the entry's status and error code. | `RunStatus` (runner), `RunOutcome` |
+| Redaction | Masking (`•••••`) of secrets in the binary's output. | `Redactor`, `MASK` |
+| Run directory | Private temporary directory (0700): `HOME`, cwd and `config.txt` of a run. | `monkarr-run-*` |
+| OCR | Local text recognition (Tesseract `fra+eng`), in memory. | `OcrEngine` |
+| Admin account | The single user of the application; user name from `MONKARR_ADMIN_USERNAME`, password stored as an Argon2id hash in the `admin_account` table. | `AuthService`, `admin_account` |
+| Session | Server-side, in-memory login state referenced by the `monkarr_session` cookie. | `Session`, `SessionStore` |
+| Session token | Random value in the cookie; renewed at login and at password change. | `Session.token` |
+| CSRF token | Per-session random value sent back in `X-CSRF-Token` on state-changing requests. | `Session.csrf_token`, `CSRF_HEADER` |
+| Idle timeout / absolute lifetime | 2 h without activity / 12 h after login: both end a session. | `DEFAULT_IDLE_SECONDS`, `DEFAULT_ABSOLUTE_SECONDS` |
+| Login throttle | Limit on failed authentications (per IP and global, sliding 15 min). | `LoginThrottle` |
+| Origin policy | Rule that an unsafe request must come from the application's own origin or an allowed one. | `origin_allowed`, `MONKARR_ALLOWED_ORIGINS` |
+| Allowed origins | Extra origins accepted behind a reverse proxy. | `AppConfig.allowed_origins` |
+| Content Security Policy | Header restricting what the browser loads; defined in one constant. | `CONTENT_SECURITY_POLICY` |
+| Connection test | Sanitized check of the saved Usenet or NZBGet settings. | `check_nntp`, `check_nzbget` |
+| Diagnostic code | Fixed code of a connection test outcome (e.g. `too_many_connections`). | `ConnectionDiagnostic` |
+| Static export | The built Next.js UI, served from `MONKARR_STATIC_DIR`. | `static_files.py` |
+| UI language (locale) | Language of the interface, chosen in the browser (English default and fallback, French; ADR 0010); one JSON messages file per language, listed in one registry; a language marked complete must translate every message. Never affects the API, which answers in English. | `Locale`, `LOCALES`, `LocaleDefinition`, `lib/i18n/messages/<code>.json`, `monkarr.locale` |
+| Paste zone | UI area (and page-wide Ctrl+V) receiving a screenshot or forum text. | `SourceInput`, `classifyClipboard` |
+| Raw source panel | Side panel showing the OCR/pasted text as plain text, never stored. | `SourcePanel` |
+| Secret field | Write-only input: "••••• configured", empty keeps, typing replaces, "Clear" clears. | `SecretField`, `secretDisplay` |
+| NZB summary | Counters read from the found NZB (files, segments, bytes, groups...); the worker parses it to validate it before sending (an invalid NZB fails the search). | `NzbSummary`, `summarize_nzb` |
+| NZBGet id | Queue identifier (`result` > 0) NZBGet returns for an appended NZB. | `nzbget_id` |
+| Entry steps | The five steps the Queue page shows for an entry: queued, searching, sending, downloading, done; an entry in error or cancelled stops at the step where it was. Derived from the status and, once sent, the NZBGet phase. | `EntryStep`, `deriveSteps` |
+| New download page | The `/grab` page (side menu "New download"): ① Source, ② Post details, "Add to queue". | `GrabPage`, `StepHeading`, `grab.title` |
+| Entry log | Redacted nzb-monkey-go lines of a queue entry, read from the last line number every 2 s while the entry is active and expanded. | `QueueLog`, `useQueueLogs`, `QueueLogs` |
+| Step 1 state | Form values, warnings, source text/OCR, screenshot preview and status, "Jump the queue" switch, kept above the new download page and reset by a successful "Add to queue". | `GrabStateProvider`, `useGrabState` |
+| Database | SQLite file holding the settings, the admin account, the feeds, the queue entries and their logs. | `monkarr.db`, `Database` |
+| RSS feed (feed) | A forum RSS 2.0 source of Usenet items, fetched by Monkarr; header values are secrets. | `rss_feeds`, `Feed`, `FeedWrite` |
+| Feed item (item) | One entry of a feed (release, file name, groups, password, date); it is also the queue entry of the indexer. | `rss_items`, `ParsedItem`, `RssItem` |
+| Dedup key | Identity of an item inside its feed: the `guid`, else a hash of link, title and file name. | `dedup_key` |
+| API key (indexer) | Secret that authenticates Prowlarr/Sonarr/Radarr on the Newznab routes; shown once, stored as a SHA-256 hash. | `api_key_hash`, `ApiKeyService`, `verify_api_key` |
+| Byparr | Cloudflare-solving service used in cookie mode to fetch a protected feed. | `use_byparr`, `byparr_url` |
+| Feed refresh | Fetch, parse and upsert of a feed, at most one at a time per feed and not more often than the cache duration. | `FeedRefresher`, `rss_cache_seconds` |
+| Queue item | RSS item that was grabbed through Newznab (status other than `indexed`, not removed); the `rss_items` table is the persistent queue. | `QueueItem`, `QueueEntry`, `QueueStore` |
+| Queue status | `indexed`, `queued`, `searching`, `sending`, `sent_to_nzbget`, `error`, `cancelled`. | `rss_items.status` |
+| Placeholder NZB | Valid one-file NZB answered by the trigger link so Sonarr/Radarr accept the grab; the real NZB is found later and sent to NZBGet. | `placeholder_nzb` |
+| Trigger | Newznab download link of an item (`/newznab/trigger/{id}?apikey=`) that queues it. | `QueueStore.trigger` |
+| Queue worker | The single task that processes queued items one at a time. | `QueueWorker` |
+| Manual entry | A request added from the new download page ("Add to queue"): a queue entry of source `manual`, without feed, searched and sent to NZBGet without review; its password is stored encrypted until the entry is purged (ADR 0013). | `source = "manual"`, `ManualEntry`, `ItemStore.add_manual`, `POST /api/queue` |
+| Source (of an entry) | Where a queue entry comes from: `rss` (a feed item grabbed through Newznab) or `manual`. | `source`, `QueueSource` |
+| Priority ("Jump the queue") | Flag of an entry: it is processed right after the one in progress, before the other waiting entries; it never interrupts a run. Retries keep it. | `priority`, `QueueRequest.priority`, `claim_next` |
+| Queue log | Redacted nzb-monkey-go lines (and a few fixed worker lines) of an entry, numbered by `seq` across attempts, capped at 2000 lines per attempt then one truncation line, with an `--- attempt N ---` separator on a retry; deleted with the entry. | `queue_logs`, `QueueLogStore`, `LogWriter`, `GET /api/queue/{id}/logs` |
+| History days | Settings > Queue: how long finished entries and their logs are kept (1 to 365, default 30). | `AppSettings.queue.history_days`, `QueueSettings` |
+| Queue error code | Fixed code of a failed item (`nzb_not_found`, `search_failed`, `search_timeout`, `nzbget_failed`, `nzbget_not_configured`, `usenet_not_configured`, `no_post_date`, `post_date_in_future`, `item_invalid`, `item_incomplete`, `interrupted`, `internal_error`). | `ERROR_CODES` |
+| Removed item | Finished queue item hidden from the queue view, kept until the 30-day purge. | `hidden_at` |
+| Field mapping (ADR 0015) | Per-feed configuration saying which element or attribute of an RSS item feeds each of the 11 item fields; default = the original fixed element names. | `Feed.mapping`, `FeedWrite.mapping`, `default_mapping`, `rss_feeds.mapping` |
+| Source (of a field mapping) | One expression `[prefix:]name[attr=value]@attr` designating an element (text) or an attribute among the direct children of `<item>`; sources of a field are tried in order. | `Source`, `parse_source`, `matched` |
+| Settled download | A sent entry whose download outcome is known and no longer followed: its phase is final (`completed`, `warning`, `failed`, `deleted`) or NZBGet no longer has it (gone). | `FINAL_PHASES`, `QueueStore.clear_finished` |
+| Gone download | Sent entry whose NZBID NZBGet knows neither in its queue nor in its history (e.g. cleaned by Sonarr/Radarr "Remove completed"); it keeps its last phase and snapshot. | `download_gone_at`, `QueueItem.download_gone` |
+| Download monitor | Task of the queue worker that reads NZBGet every 15 s for the sent entries not settled (sent less than 7 days ago) and stores phase and snapshot. | `DownloadMonitor`, `download_phase` |
+| Download snapshot | Last `DownloadProgress` read from NZBGet, stored on the entry (at most 64 KiB); answered with `saved: true` once NZBGet forgot the NZB. | `download_snapshot`, `DownloadProgress.saved` |
+| Clear finished | Hides every finished queue entry at once (UI "Clear finished"). | `POST /api/queue/clear`, `ClearResult` |

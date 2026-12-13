@@ -1,0 +1,400 @@
+"""The queue worker: one asyncio task that turns `queued` entries into NZBs in NZBGet.
+
+Lifecycle of one entry (ADRs 0012, 0013, R16): claim the next `queued` entry (priority entries
+first, then the oldest; `searching`), run the usual direct search with the runner, then send the
+NZB it found to NZBGet, and record `sent_to_nzbget` with the NZBGet id only after NZBGet
+confirmed. Entries come from RSS items grabbed through Newznab and from manual searches
+launched from the search page. The worker is the only starter of searches (one at a time) and
+never interrupts the one in progress. Once an entry is sent, the download monitor (ADR 0014)
+follows its download in NZBGet in a separate task. Any failure becomes `error` with a safe code (see
+`ERROR_CODES`). Every line of the search output (already redacted) is appended to the entry's
+log while the search runs.
+
+Never logs an item name, a password or an exception text: ids and codes only.
+"""
+
+import asyncio
+import contextlib
+import dataclasses
+import logging
+import secrets
+from collections.abc import Callable
+from datetime import datetime, timedelta
+
+from pydantic import SecretStr, ValidationError
+
+from app.config_store import ConfigStore
+from app.download_monitor import DownloadMonitor
+from app.nzb_summary import NzbParseError, summarize_nzb
+from app.nzbget_send import NzbgetPusher, send_nzb
+from app.nzbmonkey_config import ConfigGenerationError, check_config
+from app.queue_logs import LogWriter, PendingLine, QueueLogStore
+from app.queue_store import ERROR_MESSAGES, QueueStore
+from app.redaction import EventLevel
+from app.rss_feeds import FeedService
+from app.rss_items import ItemStore, RssItem
+from app.run_spec import RunSpec, prepare_run
+from app.runner import NzbMonkeyRunner, RunnerBusyError, RunOutcome, RunStatus
+from app.schemas import RunRequest
+from app.timefmt import from_iso, to_iso
+
+log = logging.getLogger("monkarr.queue")
+
+DEFAULT_POLL_SECONDS = 2.0
+PURGE_INTERVAL = timedelta(hours=24)
+STALE_INDEXED_DAYS = 30
+"""`indexed` RSS items not seen for this long are purged (independent of the history setting)."""
+ERROR_CODES = (
+    "item_incomplete",
+    "no_post_date",
+    "item_invalid",
+    "post_date_in_future",
+    "nzb_not_found",
+    "search_failed",
+    "search_timeout",
+    "nzbget_failed",
+    "nzbget_not_configured",
+    "usenet_not_configured",
+    "interrupted",
+    "internal_error",
+)
+"""Every `error_code` a queue item can carry."""
+
+_SEARCH_FAILED_PREFIXES = (
+    "nzb-monkey-go exited with code",
+    "unable to start",
+    "internal error",
+    "invalid configuration",
+    "another run is already",
+)
+
+
+class _ItemFailure(Exception):
+    """An item that cannot be processed; `code` is one of `ERROR_CODES`."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class SearchLog:
+    """What the worker needs to know of the output of a search to classify a failure."""
+
+    def __init__(self) -> None:
+        self.no_result = False
+        self.failed = False
+
+    def see(self, message: str) -> None:
+        lowered = message.lower()
+        if "no result" in lowered:
+            self.no_result = True
+        if lowered.startswith(_SEARCH_FAILED_PREFIXES):
+            self.failed = True
+
+
+def search_error_code(status: RunStatus, seen: SearchLog) -> str:
+    """Error code of a search that ended without an NZB to send."""
+    if status == "timeout":
+        return "search_timeout"
+    if status == "cancelled":
+        return "interrupted"
+    if seen.no_result:
+        return "nzb_not_found"
+    if seen.failed:
+        return "search_failed"
+    return "nzb_not_found"
+
+
+@dataclasses.dataclass
+class _ActiveRun:
+    run_id: str
+    item_id: int
+    task: asyncio.Task[RunOutcome]
+
+
+class QueueWorker:
+    def __init__(
+        self,
+        *,
+        queue: QueueStore,
+        items: ItemStore,
+        feeds: FeedService,
+        store: ConfigStore,
+        runner: NzbMonkeyRunner,
+        logs: QueueLogStore,
+        pusher: NzbgetPusher,
+        now: Callable[[], datetime],
+        poll_seconds: float = DEFAULT_POLL_SECONDS,
+        enabled: bool = True,
+        monitor: DownloadMonitor | None = None,
+    ) -> None:
+        self._queue = queue
+        self._items = items
+        self._feeds = feeds
+        self._store = store
+        self._runner = runner
+        self._logs = logs
+        self._pusher = pusher
+        self._now = now
+        self._poll = poll_seconds
+        self._enabled = enabled
+        self._monitor = monitor
+        self._task: asyncio.Task[None] | None = None
+        self._wake = asyncio.Event()
+        self._last_purge: datetime | None = None
+        self._active: _ActiveRun | None = None
+
+    # --- lifecycle --------------------------------------------------------------------------
+
+    async def start(self) -> None:
+        """Recover the items a restart interrupted, then start the loop."""
+        recovered = await self._queue.recover_interrupted(self._now())
+        if recovered:
+            log.warning("%d interrupted item(s) put back in the queue", recovered)
+        if self._enabled:
+            self._task = asyncio.create_task(self._loop())
+            if self._monitor is not None:
+                await self._monitor.start()  # its own task: a search is never delayed by it
+
+    async def stop(self) -> None:
+        if self._monitor is not None:
+            await self._monitor.stop()
+        task, self._task = self._task, None
+        if task is not None:
+            task.cancel()
+            await asyncio.wait({task})
+
+    def wake(self) -> None:
+        """Look at the queue now (an item was queued)."""
+        self._wake.set()
+
+    def is_active(self, item_id: int) -> bool:
+        """True while the worker still handles this entry (its log may still receive lines)."""
+        return self._active is not None and self._active.item_id == item_id
+
+    async def cancel_run(self, run_id: str) -> None:
+        """Stop the search of the entry with this run id and wait until its process is gone."""
+        active = self._active
+        if active is not None and active.run_id == run_id and not active.task.done():
+            active.task.cancel()
+            await asyncio.wait({active.task})
+
+    async def _loop(self) -> None:
+        while True:
+            self._wake.clear()  # before the work: a wake during it is not lost
+            progressed = False
+            try:
+                await self.run_retention(force=False)
+                progressed = await self.run_once()
+            except Exception as error:
+                log.error("queue worker error: %s", type(error).__name__)
+            if progressed:
+                continue
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._wake.wait(), self._poll)
+
+    async def run_retention(self, *, force: bool) -> None:
+        """Purge old entries, at most once a day.
+
+        Finished entries (`sent_to_nzbget`, `error`, `cancelled`, manual or RSS, hidden or not)
+        older than `queue.history_days` go with their logs; `indexed` RSS items not seen for
+        30 days go too (ADR 0013).
+        """
+        now = self._now()
+        if not force and self._last_purge is not None and now - self._last_purge < PURGE_INTERVAL:
+            return
+        self._last_purge = now
+        history_days = self._store.load().queue.history_days
+        stale = await self._items.purge_stale(now, STALE_INDEXED_DAYS)
+        finished = await self._items.purge_finished(now, history_days)
+        if stale or finished:
+            log.info("retention: %d stale and %d finished item(s) purged", stale, finished)
+
+    # --- one item ---------------------------------------------------------------------------
+
+    async def run_once(self) -> bool:
+        """Process the next queued entry. True when an entry was handled."""
+        item = await self._queue.claim_next(self._now())
+        if item is None:
+            return False
+        try:
+            await self._process(item)
+        except asyncio.CancelledError:
+            raise
+        except _ItemFailure as failure:
+            await self._fail(item, failure.code)
+        except Exception as error:
+            log.error("item %d failed: %s", item.id, type(error).__name__)
+            await self._fail(item, "internal_error")
+        return True
+
+    async def _fail(self, item: RssItem, code: str, writer: LogWriter | None = None) -> None:
+        """Mark the entry `error`; its fixed message first goes to its log (if still running).
+
+        With a live `writer` the line goes through it, so it stays after the lines it follows.
+        A cancelled entry gets no extra line.
+        """
+        if await self._queue.status_of(item.id) in ("searching", "sending"):
+            message = ERROR_MESSAGES.get(code, ERROR_MESSAGES["internal_error"])
+            if writer is not None:
+                writer.add("error", message)
+            else:
+                await self._note(item, "error", message)
+        if await self._queue.mark_error(item.id, code, self._now()):
+            log.info("item %d: error %s", item.id, code)
+
+    async def _note(self, item: RssItem, level: EventLevel, message: str) -> None:
+        """Add one fixed line to the entry's log (a storage failure never fails the entry)."""
+        line = PendingLine(to_iso(self._now()), level, message)
+        try:
+            await self._logs.append(item.id, item.attempts, [line])
+        except Exception as error:
+            log.error("item %d: log line lost: %s", item.id, type(error).__name__)
+
+    async def _process(self, item: RssItem) -> None:
+        await self._logs.start_attempt(item.id, item.attempts, self._now())
+        spec = await self._build_spec(item)
+        writer = LogWriter(self._logs, item.id, item.attempts, self._now)
+        writer.start()
+        seen = SearchLog()
+        run_id = secrets.token_urlsafe(16)
+
+        def on_line(level: EventLevel, message: str) -> None:
+            seen.see(message)
+            writer.add(level, message)
+
+        try:
+            task = asyncio.create_task(self._search(spec, on_line))
+            self._active = _ActiveRun(run_id, item.id, task)
+            try:
+                if not await self._queue.set_run(item.id, run_id, self._now()):
+                    task.cancel()  # cancelled before it started
+                await asyncio.wait({task})
+            except asyncio.CancelledError:  # the worker stops: stop the search too
+                task.cancel()
+                await asyncio.wait({task})
+                raise
+            outcome = RunOutcome("cancelled", None) if task.cancelled() else task.result()
+            await self._conclude(item, spec, outcome, seen, writer)
+        finally:
+            await writer.close()  # `_active` stays set until the last line is written
+            self._active = None
+            del spec
+
+    async def _search(
+        self, spec: RunSpec, on_line: Callable[[EventLevel, str], None]
+    ) -> RunOutcome:
+        """Run the binary; every failure is turned into an outcome plus a fixed log line."""
+        try:
+            outcome = await self._runner.run(spec, on_line)
+            if outcome.status == "failed" and outcome.exit_code not in (None, 0):
+                on_line("error", f"nzb-monkey-go exited with code {outcome.exit_code}")
+            if outcome.status == "succeeded" and outcome.nzb is not None:
+                try:
+                    # Off the event loop: the NZB can be tens of MiB.
+                    await asyncio.to_thread(summarize_nzb, outcome.nzb.content)
+                except NzbParseError as error:
+                    on_line("error", f"{error.message} ({error.code})")
+                    return RunOutcome("failed", outcome.exit_code)
+            return outcome
+        except ConfigGenerationError as error:
+            on_line("error", f"Invalid configuration: {error}")
+        except RunnerBusyError:
+            on_line("error", "Another run is already in progress")
+        except asyncio.CancelledError:
+            on_line("warning", "Run cancelled")
+            raise
+        except Exception:
+            # Details are withheld on purpose: they could echo a secret.
+            on_line("error", "Internal error while running the search")
+        return RunOutcome("failed", None)
+
+    async def _build_spec(self, item: RssItem) -> RunSpec:
+        """RunSpec of an entry (RSS fields or manual fields -> search fields) or `_ItemFailure`."""
+        settings = self._store.load()
+        override: str | None
+        if item.source == "manual":
+            payload = self._manual_payload(item)
+            override = item.nzbget_category
+        else:
+            payload, override = await self._rss_payload(item)
+        try:
+            request = RunRequest.model_validate(payload)
+        except ValidationError:
+            raise _ItemFailure("item_invalid") from None
+        finally:
+            del payload
+        try:
+            spec = prepare_run(request, settings, self._now())
+        except ValueError:
+            raise _ItemFailure("post_date_in_future") from None
+        if override:
+            spec = dataclasses.replace(spec, nzbget_category=override)
+        try:
+            check_config(spec.settings, spec.window)
+        except ConfigGenerationError:
+            raise _ItemFailure("usenet_not_configured") from None
+        return spec
+
+    def _manual_payload(self, item: RssItem) -> dict[str, object]:
+        """Search fields of a manual entry: what the user typed, as stored (ADR 0013)."""
+        password = self._items.reveal_password(item)
+        return {
+            "subject": item.filename or "",
+            "title": item.release_name,
+            "groups": item.groups,
+            "reference_password": SecretStr(password) if password else None,
+            "post_date": item.post_date or "",
+            "post_timestamp": item.post_timestamp,
+            "category_target": item.category_target or "none",
+            "category_label": item.category_label,
+        }
+
+    async def _rss_payload(self, item: RssItem) -> tuple[dict[str, object], str | None]:
+        """Search fields of an RSS item (ADR 0012 2) and its feed's NZBGet category."""
+        if item.pub_date is None:
+            raise _ItemFailure("no_post_date")
+        try:
+            published = from_iso(item.pub_date)
+        except ValueError:
+            raise _ItemFailure("no_post_date") from None
+        assert item.feed_id is not None  # noqa: S101 - an RSS item always has a feed
+        feed = await self._feeds.get(item.feed_id)
+        password = self._items.reveal_password(item)
+        payload: dict[str, object] = {
+            "subject": item.filename or "",
+            "title": item.release_name,
+            "groups": item.groups,
+            "reference_password": SecretStr(password) if password else None,
+            "post_date": published.strftime("%d.%m.%Y"),
+            "post_timestamp": int(published.timestamp()),
+            "category_target": feed.category_target,
+        }
+        return payload, feed.nzbget_category
+
+    async def _conclude(
+        self, item: RssItem, spec: RunSpec, outcome: RunOutcome, seen: SearchLog, writer: LogWriter
+    ) -> None:
+        """Send the NZB the finished search found, or record why there is none."""
+        if outcome.status != "succeeded" or outcome.nzb is None:
+            await self._fail(item, search_error_code(outcome.status, seen), writer)
+            return
+        if not await self._queue.mark_sending(item.id, self._now()):
+            return  # cancelled while it searched: nothing is sent
+        writer.add("info", "NZB found, sending it to NZBGet")
+        result = await send_nzb(
+            self._pusher,
+            self._store.load().nzbget,
+            title=spec.title,
+            nzb=outcome.nzb.content,
+            category=spec.nzbget_category,
+            password=spec.reference_password,
+        )
+        if result.nzbget_id is None:
+            diagnostic = result.diagnostic
+            code = "nzbget_not_configured" if diagnostic == "not_configured" else "nzbget_failed"
+            await self._fail(item, code, writer)
+            return
+        writer.add("info", f"Sent to NZBGet (id {result.nzbget_id})")
+        await self._queue.mark_sent(item.id, result.nzbget_id, self._now())
+        log.info("item %d: sent to NZBGet", item.id)

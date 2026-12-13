@@ -1,0 +1,2109 @@
+# Business rules
+
+All example data is fictitious; addresses use `.invalid`.
+
+## R1 — Search fields
+
+- **R1.1** The subject, at least one group and the post date are mandatory, in all three input modes. The reference password is **optional** (a release may have none, ADR 0001): absent, `null` or empty means "no password" and nothing password-related is passed on (no `--password` argument, no `*unpack:password` parameter, `reference_password_set` is `false`).
+- **R1.2** The release defaults to the subject if it is absent or empty.
+- **R1.3** Each text field is at most 300 characters long and contains no control characters. The source text (pasted or OCR) allows line breaks and tabs and is at most 20,000 characters long.
+- **R1.4** The category target belongs to the allowlist `sonarr` / `radarr` / `none`; `none` by default.
+- **R1.5** On a run request, the post date is strictly `DD.MM.YYYY` (two-digit day and month, year 19xx/20xx, the binary's own format); the post age is not a run field (it only serves to prefill the date).
+- **R1.6** Error messages never echo the entered value. The API serializes validation errors without the input (`include_input=False`).
+- **R1.7** The poster is displayed but never passed on: nzb-monkey-go v0.3.3 has no poster option (see ADR 0002).
+- **R1.8** When there is a reference password it is passed exactly as typed: it is never trimmed or otherwise altered (only a non-empty but blank password, i.e. spaces only, is refused). Plain text fields are trimmed.
+
+## R2 — Groups
+
+- **R2.1** The `a.b.` prefix is replaced by `alt.binaries.`; names are lowercased.
+- **R2.2** A valid group is made of at least two components separated by dots (letters, digits, `+`, `-`, `_`). No arbitrary fragment is accepted.
+- **R2.3** Deduplication after normalization, keeping the order of first appearance.
+- **R2.4** At most 10 groups per search.
+- **R2.5** On manual entry, an invalid group is an error; during parsing, it is dropped with a warning.
+
+## R3 — Common parser (pasted text and OCR)
+
+- **R3.1** A valid NZBLNK (`t` and `h` present, valid components) takes precedence over labels for the fields it carries; the other fields still come from the labels. A malformed NZBLNK is ignored with a warning. The URI is never opened.
+- **R3.2** Labels are recognized regardless of accents and case, followed by `:` (or `;`, `：`); spaces between the words of a label are optional (OCR glues words: « dansles groupes »). A value extends up to the next label.
+- **R3.3** For simple fields, the value is cut at line breaks **and at tabs** (text copied from a forum table puts each cell after a tab) and only the first non-empty piece is kept; spaces, `/` `|` separators and copy-icon glyphs are removed **at the edges only**.
+- **R3.4** `Groupe(s)` values may span several lines; they are split, cleaned and validated according to R2.
+- **R3.5** « Titre » is display only; so is « Langues ».
+- **R3.6** The parser (`ParsedFields`) **never** produces a password; ignored labels only end the previous value. The reference password is read apart (`POST /api/parse`, pasted text **and** screenshot, from the OCR text the parse kept; ADR 0017), in this order: (1) the `p` parameter of a valid NZBLNK that was used (`source = "nzblnk"`), answered as `reference_password` with the warning `password_from_nzblnk`; an unusable `p` (repeated, blank, too long, control characters) is dropped with `nzblnk_password_invalid`; (2) otherwise the value of the first **password label** (`labels.fields.password`, R3.19), answered as `reference_password` with the warning `password_from_label`. Both warnings ask the user to proofread the value; for a screenshot the hint also says that the text recognition may misread characters. The NZBLNK `p` winning means no `password_from_label` warning. The value is never logged and stored only with the queue entry (R18.3).
+- **R3.7** An ambiguous or invalid value stays unresolved with a warning; nothing is guessed.
+- **R3.8** When a label is repeated, the first occurrence is kept.
+- **R3.9** Lines placed directly before the `Groupe(s)` label, without a label of their own and containing **only** valid group names (copy artifacts aside), are attached to the groups, first in the list. This recovers the first group of a forum where the label is vertically centred between several group lines (OCR emits that line before the label). The value line of the previous field and lines following an ignored label are never used.
+- **R3.10** Screenshot reading: the image is converted so that coloured text contrasts like black text, inverted when the background is dark, upscaled when small, contrast-stretched. If the subject or the groups are still missing, a second OCR pass recognises each word separately and rebuilds the lines by position; it is kept only if it resolves strictly more key fields (subject, groups, release, post date, category), and the source text shown is the one the fields come from.
+- **R3.11** When the subject comes from a screenshot and contains `I`, `i`, `L`, `l`, `0` (zero), `O` or `o`, the warning `subject_ambiguous_characters` asks the user to compare it with the forum, and these characters are highlighted under the subject: I/l are identical in forum fonts, OCR confuses I with i, l with L and 0 with O/o, and one wrong character finds nothing. The digit `1` is not flagged. Pasted text is never flagged.
+- **R3.12** The forum labels recognized for each field and the ignored labels are **configurable** (ADR 0017, Settings section `labels`, UI tab "Parsing"). Defaults are the built-in lists (`LABELS`, `PASSWORD_LABELS`, `IGNORED_LABELS`); a database without the section reads them. The password labels (`Mot de passe`, `Mot-de-passe`, `MDP`, `Password`, `Pass`) are the default aliases of the field `password` (R3.19), not ignored labels. The label regex is built from the saved labels with the rules of R3.2 (folding, flexible spaces, optional `(s)`, longest label first), cached by content and rebuilt when the labels change. Scope: forum text and OCR only (RSS feeds have their own mapping, R14.14).
+- **R3.13** Label validation (422, located on `["body","labels","fields",<field>,<index>]`, `["body","labels","fields",<field>]` or `["body","labels","ignored",<index>]`, never echoing a label): an alias is 1 to 80 characters (`string_too_short` / `string_too_long`), without control character (`labels_control_character`), without `:` `：` `;` (`labels_separator`) and not blank (`labels_blank`); at most 20 aliases per field and 100 ignored labels (`too_long`); `subject` and `groups` need at least one alias (`labels_required`, located on the field); the same alias, compared after the parser's folding (case, accents, spaces), cannot be used by two different lists among the ten fields and the ignored labels (`labels_duplicate`, located on the later one). The same alias spelled twice **inside one list** is accepted (the defaults hold « Categorie » next to « Catégorie »). The other fields may have no alias: they are then never extracted. Both parts of `labels` (`fields` with the ten keys, `ignored`) must be given; the section replaces the saved one.
+- **R3.14** Exclusions (ADR 0016, Settings section `exclusions` = ordered `entries: [{pattern, regex}]`, empty by default) remove noise from parsed values: entries apply in list order; an exact entry removes every case-insensitive occurrence of its text, a regular expression (Python `re`, `IGNORECASE`) removes every match. When something was removed, runs of white space are collapsed and the edges trimmed like R3.3; a value left empty is absent. A value that no entry touched is returned **unchanged** (a header with two spaces in a row stays exact). Patterns are only set by the authenticated admin and never logged.
+- **R3.15** In the forum text / OCR parse the exclusions apply to the extracted **subject, release, display title, each group and forum category label**, after label detection (labels are never damaged) and before the category rule is resolved. They never apply to the reference password (R3.6, R3.19), the dates, the post age, the poster, the languages, the NZBLNK values or what the user types in the form. A group left empty or invalid is dropped. A value emptied by the exclusions stays empty (a release falls back to the subject, R1.2), the warning `field_emptied_by_exclusions` is added and `emptied_fields` lists the fields concerned (`subject`, `title`, `display_title`, `groups` when no group is left, `category_label`); fields an NZBLNK supplies are not reported.
+- **R3.16** Exclusion validation (422, located on `["body","exclusions","entries",<index>,"pattern"]`): 1 to 200 characters (`string_too_short` / `string_too_long`), no control character (`exclusion_control_character`), at most 100 entries (`too_long` on `["body","exclusions","entries"]`); a regular expression must compile (`exclusion_invalid_regex`) and must not match the empty text (`exclusion_empty_match`). Unknown keys are refused (`extra_forbidden`). The same text is valid as an exact entry.
+- **R3.17** `POST /api/settings/parsing/preview` `{text, labels?, exclusions?}` runs the parse of R3.12 to R3.16 with the given (unsaved) labels and exclusions, the saved ones for an absent part, and answers like `POST /api/parse` (`fields`, `warnings`, `emptied_fields`; `ocr_text` null) plus the `reference_password` the tested labels give (R3.19; the NZBLNK `p` is not looked at). Nothing is saved, nothing leaves the server, the text is never logged; the unsaved values are validated like a save (422 with the same locations).
+- **R3.18** UI (tab "Parsing" / "Analyse"): per field (the optional "Reference password" included, with a note that its value fills the reference password and is never logged) an ordered list of aliases (one per line, add, remove; subject and groups marked required), the ignored labels, the exclusions (pattern in monospace, "Regular expression" checkbox, move up/down, remove, add), "Reset to defaults" per section (labels, ignored labels, exclusions = empty list), a test box showing the fields, the reference password found (masked, with a reveal toggle) and the translated warnings of the unsaved values, and one Save. The browser repeats the length, count, required, separator and duplicate checks; a regular expression the browser cannot read, or matching the empty text, is only a hint (the server's Python compile decides).
+- **R3.19** Password label (ADR 0017): `labels.fields.password` is an optional list (at most 20 aliases, same validation as R3.13); its default aliases are `Mot de passe`, `Mot-de-passe`, `MDP`, `Password`, `Pass`. The value is the first non-blank line after the first password label, edges trimmed, an inline separator removed (a `/` or `|` at the end preceded by a space, or alone, e.g. `Mot de passe : abc / Posteur : …` → `abc`; one glued to the password is kept) and otherwise kept as written (no exclusion, no space collapsing); an empty value gives nothing; an unusable NZBLNK `p` falls back to the password label (both warnings shown); a value longer than 300 characters or with a control character is refused with the warning `password_label_invalid` (a later password label is not tried). A text whose only label is a password label is still `source = "none"`.
+
+## R4 — Age, date and search window
+
+- **R4.1** The age is written as `<number><unit>` parts (weeks, days, hours, minutes; French or English) separated by spaces, commas or « et ». Any other form is refused. A zero age or an age greater than 9000 days is refused.
+- **R4.2** Dates read by the parser: `DD.MM.YYYY` (or `/`, `-`), `YYYY-MM-DD`, with an optional `HH:MM` time. A time is kept as a wall-clock `post_time` (`HH:MM`, no time zone: the browser reads it in its own zone, R4.6). In an NZBLNK, `d` also accepts a Unix timestamp (kept exactly as `post_timestamp` when it has 10 digits). Dates without a time zone are interpreted as UTC.
+- **R4.3** The parser prefills the post day by priority: NZBLNK `d`, else a date label, else deduced from the age: UTC day of `now - age` (e.g. « 41 jours, 07h00m » on 2026-01-15 12:00 UTC → `05.12.2025`). The post time is prefilled independently, by priority (ADR 0003): NZBLNK `d` given as a Unix timestamp → `post_timestamp` (exact); else a date label with a time → `post_time`; else a parsed age → `post_timestamp = now - age` rounded down to the minute, with the warning `post_time_from_age` (R4.7). Pasted text and screenshots behave the same (R3.11 only concerns the subject).
+- **R4.4** A post day later than the UTC day of now plus one day (tolerance for the user's time zone) is refused (`400 post_date_in_future`). A post timestamp later than now plus one hour (clock skew) is refused the same way, with the same code.
+- **R4.5** Without a post timestamp, the post day is passed as `--date DD.MM.YYYY`. The binary reads it as midnight UTC (it runs with `TZ=UTC`) and adds the 24 h of the day itself; Monkarr adds a margin on each side (`hours`, `forward_hours`; `day_hours_back` / `day_hours_forward` in the settings, default 6 h each, R4.9): with the defaults the scan covers day − 6 h to day + 30 h. There is no default window: without a post date no search is launched.
+- **R4.6** With a post timestamp (`RunRequest.post_timestamp`, Unix seconds UTC, converted by the browser from the user's local date and time), it is passed as `--date <timestamp>` with `hours` and `forward_hours` taken from the settings (`timestamp_hours_back` / `timestamp_hours_forward`, default 1 h each, `TIMESTAMP_MARGIN_HOURS`, R4.9): with the defaults the scan covers timestamp − 1 h to timestamp + 1 h. The binary adds no 24 h for a timestamp. `post_date` stays mandatory.
+- **R4.7** A time deduced from the post age is an estimate: the parser always flags it with the warning `post_time_from_age` so the user checks it. A date label without a time (or an NZBLNK day) keeps its day; the age timestamp is only provided if its UTC day is at most one day from that day, otherwise no timestamp is provided (no extra warning). A date label with a time, or an NZBLNK timestamp, wins over the age (no warning).
+- **R4.8** A post timestamp must be an integer within the binary's own range, 1 000 000 000 to 9 999 999 999 (`^[1-9]\d{9}$`), else `422` with the error type `post_timestamp_out_of_range`; and the UTC day of the timestamp must be at most one day from `post_date` (local day versus UTC day), else `422` with the error type `post_timestamp_mismatch`. The error `details[].type` carries these codes.
+- **R4.9** The margins of the search window are settings (`search_window`, ADR 0003): `timestamp_hours_back` and `timestamp_hours_forward` (with a post time, defaults 1 and 1), `day_hours_back` and `day_hours_forward` (day only, defaults 6 and 6). They are read from the saved settings when a run is launched and written as `hours` / `forward_hours`. A missing value reads as its default. The section holds no secret: the public view shows the values.
+- **R4.10** Bounds of the margins: hours before 1 to 168 (nzb-monkey-go replaces `hours = 0` by 12, `nzbdirectsearch.go:50`, so 0 is refused), hours after 0 to 168; whole numbers only. A partial update keeps the margins it does not mention; an invalid value is a `422` that does not echo it, and nothing is saved.
+- **R4.11** The Usenet overview requests of the direct search are settings too (`search_window.overview_timeout`, default 15 s, and `search_window.overview_retries`, default 3; ADR 0002), written as `overview_timeout` / `overview_retries` in `[directsearch]`. They are read at launch time; a missing value reads as its default. The default timeout is higher than nzb-monkey-go's own 5 s to make aborted scans, and the upstream crash they can trigger, less likely (mitigation, not a fix).
+- **R4.12** Bounds: overview timeout 1 to 300 seconds, overview retries 1 to 10, whole numbers; 0 is refused because nzb-monkey-go replaces `overview_timeout = 0` by 5 and `overview_retries = 0` by 3 (`nzbdirectsearch.go:56-61`). Same error behaviour as R4.10 (`422`, value not echoed, nothing saved, partial update keeps the others). The number of connections stays in the Usenet settings (R8.1).
+
+## R5 — Categories
+
+- **R5.1** Initial rules: `*Séries*` → Sonarr, `*Films*` → Radarr (the keyword may appear anywhere in a forum path such as « Vidéos >> Séries VF »); editable in Settings > Categories. Saved settings keep their own rules: « Restore default rules » applies these.
+- **R5.2** Patterns are globs (`*` is the only wildcard), matched against the **entire** label ignoring accents and case; the first matching rule wins. No regular expressions.
+- **R5.3** An unknown label is never classified automatically: the target is left for the user to choose.
+- **R5.4** The NZBGet category is the one from the rule matching the forum label passed at launch (`category_label`) if that rule specifies one and targets the chosen target, otherwise the name configured for Sonarr/Radarr; `none` or an empty name → sent without a category.
+
+## R6 — Running nzb-monkey-go and NZB retrieval
+
+- **R6.1** Direct search only: `directsearch = 1`, `nzbindex`, `nzbking`, `binsearch`, `easynews` set to `0`. The binary only retrieves the NZB (R6.11). The configuration only uses verified keys (ADR 0002); `success_wait_time` / `error_wait_time` are set to `1` (the value `0` is ignored by the binary).
+- **R6.2** Generation is refused if the Usenet provider is incomplete (host, user, password). No fallback to another engine.
+- **R6.3** A configuration value containing a double quote, a backslash or a control character is refused (no escaping: the binary's escape handling is not verified), which prevents injection of keys or sections.
+- **R6.4** Arguments form a list, without a shell. `--date` is always passed (without it, the direct search is skipped); `--category` only if a category is resolved; `--password` only if there is a reference password (R1.1; the binary only uses the value when it is non-empty, verified in v0.3.3); the poster is never passed.
+- **R6.5** Only one run at a time (Usenet connection quota, `one_instance_only`). The queue worker is the only starter of runs (R16.1, ADR 0013): it handles one entry at a time, so a second run can never start.
+- **R6.6** Minimal environment (`HOME` = the run's temporary directory, `PATH`, `TZ=UTC`). The directory (0700, with its `nzb/` sub-directory) and `config.txt` (0600) are deleted in every case: success, failure, timeout, cancellation.
+- **R6.7** Configurable maximum duration (15 min by default); cancellation by SIGTERM then SIGKILL after a grace period. Exit code `0` = success if it also left exactly one valid NZB (R6.12, R6.13), anything else = failure.
+- **R6.8** A run has a random identifier, recorded as the `run_id` of its queue entry and used only to stop it when the entry is cancelled (R16.6). No route reads or follows a run: its output is the entry's log (R17.2).
+- **R6.9** A run ends `succeeded`, `failed`, `timeout` or `cancelled`; the worker turns that into the entry's status and error code (R16.4) and the log ends with a fixed line (R17.2).
+- **R6.10** Each group is a separate argument after `--group` (`--group g1 g2`). The binary reads a list: a single `"g1 g2"` argument is searched as **one** group named `g1 g2`, so only the first group is really scanned (verified on v0.3.3).
+- **R6.11** The binary only retrieves the NZB: `target = "EXECUTE"` with `nzbsavepath` = an existing private directory (0700) inside the run directory, `passtofile = false` (the password would end up in the file name), `passtoclipboard`, `category_folder`, `save_as_zip`, `clean_up_enable` false, `dontexecute = true`. The configuration has no `[NZBGET]` section: the NZBGet credentials never reach the binary. Nothing is sent to NZBGet by the binary.
+- **R6.12** After a successful exit, exactly one regular `*.nzb` file must be in that directory (not a symlink, not a FIFO or directory, at most 64 MiB). It is read in memory and deleted at once. Zero files, several files, an unsafe or oversized file make the run `failed` with a code (`nzb_missing`, `nzb_multiple`, `nzb_unsafe`, `nzb_too_large`); the run directory is deleted in every case.
+- **R6.13** The NZB is parsed with a size cap; any DOCTYPE or entity declaration is refused, except the single fixed standard header written by nzb-monkey-go itself; the namespace `http://www.newzbin.com/DTD/2003/nzb` is optional. An invalid NZB makes the run `failed` with a code (`nzb_invalid`, `nzb_forbidden_xml`) and nothing is sent.
+
+## R7 — Secrets
+
+- **R7.1** The binary's output is sanitized **before** it is stored in the entry log: ANSI sequences and control characters removed, each secret (reference password when there is one, Usenet and NZBGet credentials; an empty value is never treated as a secret) and its URL-encoded variants replaced by `•••••`, every `Password:` line fully masked, lines capped at 500 characters, « Ending program in » countdown removed.
+- **R7.2** Settings live in the SQLite database `monkarr.db` (ADR 0004), one row per field. Every secret (`usenet.password`, `nzbget.password`; `SECRET_FIELDS`) is encrypted on its own (Fernet) with `MONKARR_SECRET_KEY`, which is mandatory: never generated implicitly, clear error if missing, invalid or not matching the stored data (a canary row detects a wrong key even when no secret is stored). A secret never appears in clear on disk.
+- **R7.3** `monkarr.db` is 0600 within a 0700 directory, written in transactions (a failed write rolls back); default values for every field or section that has no row.
+- **R7.4** Write-only secrets: absent or `None` keeps the value, a value replaces it, `clear_password` deletes it (both together are refused). The public view only returns `configured: true/false`.
+- **R7.5** The reference password (when there is one, R1.1) is held in memory for the duration of a run. A manual entry stores it encrypted like an RSS item password (R14.6, R13.3) until the entry is purged (R18.2); it is never logged, never returned by the API and its text representation is masked.
+- **R7.6** The `search_window` settings section is not secret: it is stored in clear with the other non-secret settings and shown as is in the public view.
+- **R7.7** The admin password is only stored as an Argon2id hash in `admin_account` (single row), never in a reversible form, never the password; a silent re-hash with stronger parameters keeps the password change date.
+
+## R8 — Settings
+
+- **R8.1** Host: hostname or IP address, without scheme, port or space; port 1 to 65535; connections 1 to 50.
+- **R8.2** Default values: Usenet port 563, SSL enabled, 4 connections, search window margins 1 h / 1 h with a post time and 6 h / 6 h for a day only (R4.9), overview timeout 15 s and 3 retries (R4.11); NZBGet `nzbget:6789`, without SSL; categories `tv` (Sonarr) and `movies` (Radarr); R5.1 rules.
+- **R8.3** Settings validation errors never echo the entered value.
+- **R8.4** Settings sections `labels` and `exclusions` (R3.12 to R3.16) are replaced as a whole by an update (a part missing is a 422 `missing`); an update of another section keeps them. A saved change of the exclusions makes the next refresh of every feed read it again (R14.22).
+
+## R9 — OCR
+
+- **R9.1** Image of at most 10 MB, PNG, JPEG, WebP, BMP or GIF format (first frame), at most 25 million pixels; otherwise refused with a stable error code.
+- **R9.2** The image stays in memory: validated by Pillow, re-encoded as grayscale PNG, passed to `tesseract stdin stdout -l fra+eng` through standard input. No file on disk.
+- **R9.3** At most 2 concurrent OCRs; maximum duration; errors are sanitized (neither the image nor Tesseract's output).
+- **R9.4** The OCR text is cleaned (control characters removed) and capped at 20,000 characters; it is never logged or kept.
+
+## R10 — Authentication and sessions
+
+- **R10.1** A single administrator account. The initial password comes from the environment at the first start only, is hashed with Argon2id and stored as a hash in the encrypted store; the plaintext is never written to disk. Once a hash is stored the environment password is ignored. A first start without a valid initial password (5 to 300 characters) fails with a clear message.
+- **R10.2** A failed login always gives the same answer (same status and message) for a wrong user name and a wrong password, and always costs one hash verification (dummy hash for an unknown user).
+- **R10.3** Failed attempts are throttled: 5 per client IP and 30 globally per sliding 15 minutes; beyond, 429 with `Retry-After`, even for the right password. A failure also costs a fixed 0.5 s pause. A success clears the IP's failures. A wrong current password on a password change counts like a failed login; a policy refusal does not.
+- **R10.4** The session is server-side (in memory), identified by a random token in the `monkarr_session` cookie: `HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` according to `MONKARR_COOKIE_SECURE` (`auto` = https request).
+- **R10.5** A session expires after 2 h without activity or 12 h after its creation. A new token is issued at login (the replaced session is destroyed) and at password change; logout destroys the session.
+- **R10.6** New password: confirmation identical, 5 to 300 characters (ADR 0005), no control character, different from the current one, current password verified. A change invalidates every other session. The change is made from the account menu ("Change password" dialog).
+- **R10.7** Logs and error responses never contain a submitted user name or password.
+
+## R11 — API protection
+
+- **R11.1** Every route except login, `GET /api/auth/session`, `/healthz` and the static UI requires a valid session (401 otherwise).
+- **R11.2** Every POST/PUT/PATCH/DELETE except login requires the header `X-CSRF-Token` equal to the session's token (403 otherwise). The token changes with the session token.
+- **R11.3** Every unsafe request (login included) must come from the application's own origin or from `MONKARR_ALLOWED_ORIGINS`: `Origin` if present, else `Referer`; a request with neither is refused (403).
+- **R11.4** Error responses are `{"error": {"code", "message"}}`; a 422 only holds the location, type and message of each error, never a submitted value. A 500 never gives details.
+- **R11.5** Every response carries the security headers (CSP, which refuses inline styles, `nosniff`, `no-referrer`, `DENY` framing, minimal permissions policy); `/api` responses are `no-store`.
+- **R11.6** Request bodies are capped (1 MiB; 10 MiB + framing for the image upload) and an unknown `/api/*` path is a JSON 404, never the UI.
+- **R11.7** The access log only has the method, the route template, the status and the duration; the content of requests (text, image, OCR output, passwords) is never logged.
+- **R11.8** Launching a manual search (`POST /api/queue`) answers 201, 400 if the post date is in the future, 409 if Usenet or NZBGet is not configured, 422 for invalid fields (R13.1, R13.2). A run is stopped through the cancellation of its entry only (R16.6); no route reads or follows a run (ADR 0013).
+- **R11.9** The image sent to `/api/parse` is read in memory with a hard cap of 10 MB and never written to disk; an unsupported type is refused (415, 400, 413).
+- **R11.10** The static UI never serves a file outside its directory (`..`, backslashes, NUL, dotfiles, symlinks leaving the directory); an unknown path gets `404.html` with status 404.
+
+## R12 — Connection tests
+
+- **R12.1** The tests use the saved settings and return only `ok`, a fixed `diagnostic_code` and a fixed message (plus the sanitized NZBGet `version`): no server text, no response body, no credential.
+- **R12.2** The Usenet test verifies the TLS certificate and the host name when SSL is on, authenticates with `AUTHINFO` and sends `QUIT`; reply `502` is reported as "too many connections", `481`/`482` as an authentication failure.
+- **R12.3** The NZBGet test calls `version` over JSON-RPC with basic auth and reports a 401/403 as an authentication failure; redirects are not followed.
+- **R12.4** Both tests have a timeout and report timeouts, refused connections, unreachable hosts and TLS errors with distinct codes; they never raise.
+
+## R13 — Manual requests (ADR 0013)
+
+- **R13.1** Launching a manual search is `POST /api/queue` (session and CSRF): the body is a search request (`subject`, `title`, `groups`, `reference_password`, `post_date`, `post_timestamp`, `category_target`, `category_label`, `nzbget_category`; R1, R2, R4.8 apply with the same 422 locations and error types) plus `priority` (strict boolean, default `false`). It answers 201 with the created `QueueItem` (R16.8).
+- **R13.2** Refusals before anything is stored: 400 `post_date_in_future` (post day or time in the future, R4.4); 409 `usenet_not_configured` (the Usenet provider is incomplete, R6.2); 409 `nzbget_not_configured` (no NZBGet user name saved: the host and port have defaults, and NZBGet ships with authentication on). A refused launch stores nothing and never echoes the password.
+- **R13.3** A launched search is stored as a `queued` entry of source `manual`, without feed, at its first attempt, with its subject (`filename`), release (`release_name`, default the subject), groups, post day, optional post time, category target and label, optional forced NZBGet category and priority. The password is sealed with `MONKARR_SECRET_KEY` (`password_enc`) and kept until the entry is purged; empty means none.
+- **R13.4** The worker searches a manual entry with the stored fields exactly as a search request would (subject, title, groups, password, `--date` and window of R4.5/R4.6, category of R5.4 or the forced one) and sends the NZB it finds to NZBGet at once, without review (same append as R16.3: `*unpack:password` only if there is a password). The entry becomes `sent_to_nzbget` with the NZBGet id only after NZBGet confirmed.
+- **R13.5** A manual entry is never visible to the Newznab API: not listed by any search, and its id is a 404 on the trigger route (it is never re-queued by it).
+- **R13.6** A manual entry is persistent: it survives a restart (R16.5), can be cancelled, retried and removed like an RSS item (R16.6), and keeps its priority when retried.
+- **R13.7** (web) The new download page (`/grab`) is step 1 only. "Add to queue" posts to the queue, clears step 1 and opens the Queue page with the new entry expanded (`/queue?item=<id>`); nothing of the reference password is kept by the browser; a refusal keeps step 1 and shows the error (a 409 offers a link to Settings). The "Jump the queue" switch is off by default, sends `priority` and goes back to off after a launch. The page is titled "New download" with a short text under the title saying the request joins the queue, is searched live directly in the Usenet groups and sent to NZBGet without review; its two parts, "① Source" (muted panel) and "② Post details" (card edged with the primary colour, ending in "Add to queue"), are visually distinct (ADR 0007).
+- **R13.8** (web) Step 1 (form values, warnings, source text, screenshot preview, switch) is kept while the user visits other pages, in memory only, and dropped at launch.
+- **R13.9** (web) The side menu link to the new download page is always "New download" ("Nouveau téléchargement") and goes to `/grab`.
+
+## R14 — RSS feeds (ADRs 0012, 0015)
+
+- **R14.1** Feeds and items live in `monkarr.db` (SQLite, WAL, foreign keys on) with a versioned schema (`PRAGMA user_version`, migrations idempotent at startup); a database from a newer version is refused. `rss_items` has `UNIQUE(feed_id, dedup_key)`, a closed set of statuses (`indexed`, `queued`, `searching`, `sending`, `sent_to_nzbget`, `error`, `cancelled`) and is deleted with its feed.
+- **R14.2** A feed needs a name and an http(s) URL without credentials. `media_type` (`movie`, `tv`, `console`, `audio`, `pc`, `xxx`, `books`, `other`; default `other`) sets, on creation, the default Newznab category and target: 2000 + Radarr, 5000 + Sonarr, and with no target 1000 (console), 3000 (audio), 4000 (PC), 6000 (XXX), 7000 (books), 8000 (other); both can be given explicitly. Categories are integers; `byparr_url` (http/https) is required with `use_byparr`; header names are HTTP tokens, values single-line, at most 20, and `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `User-Agent` are refused. An update changes only the given fields (an explicit `null` clears a nullable one).
+- **R14.3** Header values are secrets: stored encrypted, never returned (the feed lists header names with `configured: true`), write-only: `null` keeps the stored value, a value replaces it, an absent name is removed, an absent `headers` keeps all. Validation errors never echo a value.
+- **R14.4** A feed document goes through a pre-pass before parsing: any `<!DOCTYPE` / `<!ENTITY` is refused (`forbidden_xml`, no DTD or entity is ever resolved), bare `&` are escaped (existing entities and CDATA untouched), a `;` right after a closing tag is dropped; a document over 5 MiB is refused (`too_large`); not XML is `invalid_xml`, not an RSS 2.0 document `not_rss`. An empty feed is valid.
+- **R14.5** RSS items map to: `filename` (subject), `release` (else `title`) as release name, repeated `group` elements deduplicated and normalized like R2, `password`, `language`, `subtitles`, `category` (label), `pubDate` (RFC 822 converted to UTC; an invalid date gives no date and a warning). An item with neither title nor release is skipped with a warning; other missing fields are tolerated. The dedup key is the `guid`, else a hash of link, title and file name; a key repeated in one document is kept once.
+- **R14.6** The item password is stored encrypted; the stored `raw_xml` (capped at 16 KiB) never contains it; it is not in any `repr`, log or API response (the test route only says `password_set`).
+- **R14.7** Feeds are fetched over http/https only with the User-Agent `Monkarr/<version>` (or the feed's own), the custom headers, a timeout, at most 5 redirects (followed by hand: headers never follow a redirect to another origin) and a streamed size cap. Failures give a stable code (`timeout`, `dns`, `connect`, `tls`, `network`, `http_status`, `too_large`, `too_many_redirects`, `bad_redirect`, `invalid_url`, `byparr_unreachable`, `byparr_failed`, plus the parse codes of R14.4) and a fixed message: no URL, header value, cookie or server text.
+- **R14.8** Byparr mode: `POST {byparr_url}/v1` with `{"cmd": "request.get", "url", "maxTimeout", "returnOnlyCookies": true}`, then the feed is fetched directly with the returned cookies and user agent plus the custom headers; an unusable Byparr answer fails the fetch without requesting the feed.
+- **R14.9** `POST /api/rss/feeds/test` fetches and parses without saving anything (not even `last_status`); with `feed_id` the stored header values are reused (`null`); it returns the first 5 items.
+- **R14.10** Refreshing a feed upserts its items (deduplicated; status, attempts and queue data of known items are kept; `last_seen_at` is updated) and records `last_checked_at` / `last_status`. A feed checked less than `max_age` seconds ago is not fetched; concurrent callers share one fetch per feed (a cancelled caller does not cancel it). A failure keeps the cached items, is recorded in `last_status` and counts as a check.
+- **R14.11** Deleting a feed deletes its items, except that it is refused with 409 `feed_busy` while one of its items is `searching` or `sending`. Items `indexed` and not seen for 30 days are purged; `queued`, `searching`, `sending` (and finished items) never are.
+- **R14.12** The indexer API key is generated by `POST /api/settings/indexer/api-key` (random, URL-safe), returned that once, stored only as its SHA-256 hash and compared in constant time; generating a new one invalidates the previous one. Without a configured key nothing verifies.
+- **R14.13** Settings section `indexer`: `public_url` (http/https, no credentials, query or fragment; trailing `/` dropped), `rss_cache_seconds` (whole number 30 to 86400, default 300); missing values read as these defaults; the public view only says `api_key_configured`.
+- **R14.14** Each feed has a **field mapping** (ADR 0015): `{field: [source, ...]}` for the 11 fields `subject`, `release`, `groups`, `password`, `pub_date`, `title`, `guid`, `link`, `category`, `language`, `subtitles`. The default mapping is the behaviour of R14.5 (`filename`; `release`, `title`; `group`; `password`; `pubDate`; `title`; `guid`; `link`; `category`; `language`; `subtitles`), so a feed created without a mapping reads RSS items with these names. It is stored as JSON in `rss_feeds.mapping` (NULL = default; the default mapping is stored as NULL; an unreadable value reads as the default).
+- **R14.15** Validation (422, errors located on `["body","mapping",<field>]` or `[..., <field>, <index>]`, never echoing a source): `mapping_required` (subject, release, groups or pub_date without any source; the password is optional, as in a manual search, and never listed in `missing`), `mapping_too_many_sources` (more than 5 on a field), `mapping_invalid_source` (not matching the grammar or longer than 200 characters); a given mapping must contain every field (`missing`) and no unknown one (`extra_forbidden`); `mapping: null` is refused. Absent `mapping`: defaults on create, unchanged on update.
+- **R14.16** Source grammar: `[prefix:]name`, `[prefix:]name@attr`, `[prefix:]name[attr=value]@attr`, matched against the direct children of `<item>`; element names are compared ignoring case, attribute names and filter values exactly. A prefix is resolved to a namespace URI with the `xmlns:` declarations of the document (any prefix bound to the same URI works; an unknown prefix matches nothing); a name without prefix matches only an element without namespace.
+- **R14.17** Sources are tried in order and the first giving a non-empty value wins. For `groups`, all matching elements of the first source that has a value are taken, split on commas, semicolons and whitespace, normalized and deduplicated (R14.5). `pub_date` accepts RFC 822 and ISO 8601 (a date without zone is UTC; an invalid one gives no date and a warning). The release is mandatory to keep an item (skipped with a warning otherwise); the display title falls back to the release.
+- **R14.18** The password is removed from the stored `raw_xml` wherever the mapping reads it: the element, or the attribute of the matched element (every password source); an element named `password` is also dropped as a safety net.
+- **R14.19** Changing the mapping of a feed makes the next refresh fetch the feed again even inside the cache duration (also after a restart) and re-parse the items still in the feed: values are updated, status and queue data are kept. A change of the guid/link mapping that changes an item's dedup key creates new `indexed` items (the old ones are purged when stale).
+- **R14.20** `POST /api/rss/feeds/test` reads the feed with the mapping of the request (else that of `feed_id`, else the default). Besides the existing keys, the result has `available_sources` (distinct sources of the first 20 items, at most 100, sorted) and each item has `fields` (password as a boolean only), `matched` (the source that produced each value, null when none, never a value) and `missing` (required fields without value).
+- **R14.21** The exclusions of R3.14 apply to the RSS values **after the field mapping**: subject, release, title, each group, category, language and subtitles. They never apply to the password, the publication date, the guid, the link or the stored `raw_xml`. A release left empty skips the item (R14.17); a title left empty falls back to the release; a subject, category, language or subtitles left empty is absent; a group left empty or invalid is dropped. The dedup key is computed from the values **before** the exclusions, so changing the list never turns a known item into a new one. The feed test (R14.20) shows the values as mapped, without the exclusions.
+- **R14.22** A saved change of the exclusions makes the next refresh of every feed fetch it again even inside the cache duration (also after a restart: the check dates are forgotten) and re-parse the items still in the feed: values are updated, status and queue data are kept, queue entries already created keep their values. Saving the same list changes nothing.
+
+## R15 — Newznab API and trigger (ADR 0012)
+
+- **R15.1** `GET /newznab/api` is public (no session, no CSRF token, no origin check) and needs the indexer API key (`apikey`) for every function, `caps` included; the key is checked before the function. Newznab errors are `<error code description/>` with HTTP 200: `100` "Incorrect user credentials" (missing, wrong or rotated key), `200` "Missing parameter" (no `t`), `201` "Incorrect parameter" (a non-numeric or negative `limit`/`offset`, a non-numeric `cat`, a `q` over 300 characters), `202` "No such function". A key is never echoed or logged. Responses are never cached (`Cache-Control: no-store`) and keep the security headers.
+- **R15.2** `t=caps` answers a `caps` document: `server`, `limits` (max and default 100), `searching` with `search` (`q`), `tv-search` (`q,season,ep`), `movie-search` (`q`) all `available="yes"`, and the categories 2000 Movies (2030, 2040, 2045, 2050, 2060), 5000 TV (5030, 5040, 5045, 5050), the other parents of the Newznab standard without sub-categories (1000 Console, 3000 Audio, 4000 PC, 6000 XXX, 7000 Books, 8000 Other; ADR 0012), in numeric order, plus one category per distinct non-standard Newznab category of an ENABLED feed (named after the first such feed).
+- **R15.3** `t=search`, `tvsearch` (alias `tv-search`), `movie` (alias `movie-search`) refresh the enabled feeds matching the requested categories (R14.10, `rss_cache_seconds` as the maximum age; a failed refresh never fails the search, the cache is served) then list the items of enabled feeds, newest publication first. No `cat` means every enabled feed. A feed holds ONE category, so a request for a sub-category (5030) also reaches the feeds of its parent (5000) and a request for a parent reaches its sub-category feeds; a custom category only matches itself.
+- **R15.4** Filters: every word of `q` must be in the release name or title (case and accents ignored, `.` `_` `-` and spaces equivalent); for the tv modes `season` and `ep` must match `SxxEyy` of the release name (`S01E1` never matches `S01E12` nor `S10E01`; `season` alone matches every episode, `ep` alone any season); a non-numeric `season`/`ep` (a daily show's `03/15`) is ignored; the movie and generic modes ignore them. `offset`/`limit` page the result (limit capped at 100, default 100), `newznab:response` carries `offset` and the `total` of matches. At most 10 000 items (the newest) are scanned per search.
+- **R15.5** An item is: `title` = release name, `guid` = `monkarr-<id>` (not a permalink), `link` = the forum link when there is one, `pubDate` (RFC 822; the first-seen date when the item has none), `category` (name) with `newznab:attr category` = the feed category, `newznab:attr size` = 0, one `newznab:attr group` per group, and an `enclosure` of type `application/x-nzb`, length 0, whose URL is `{public_url or the request's base URL}/newznab/trigger/{id}?apikey={the key of the request}`. Everything is escaped (ElementTree); characters XML cannot carry are dropped. The reference password and the feed URL never appear.
+- **R15.6** `GET /newznab/trigger/{id}?apikey=`: a bad key is 401 (never echoed, nothing queued); an unknown or malformed id is 404; an item without file name or without group is 404 and is marked `error` / `item_incomplete` in the queue (Sonarr/Radarr then report the failed download). Otherwise one conditional UPDATE moves `indexed`, `error` or `cancelled` to `queued` (attempts + 1, `triggered_at`, previous result and error cleared, the item shown again if it was removed); `queued`, `searching`, `sending` and `sent_to_nzbget` items are left as they are, so repeated or concurrent triggers queue one job. No network work happens in the request; the worker is woken.
+- **R15.7** The trigger answers the placeholder NZB (also for an item already in progress or sent): `<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">` with a `head` title (the release name) and exactly ONE `<file>` (poster `monkarr@monkarr.invalid`, the item's groups, the publication time as `date`, one 1-byte segment, subject "Monkarr placeholder – real NZB is sent to NZBGet by Monkarr"). Content type `application/x-nzb`; `Content-Disposition: attachment` with the release name as file name (path separators, quotes, control characters and leading dots removed, 150 characters at most, `monkarr-<id>` if nothing is left) quoted, plus the UTF-8 `filename*` (RFC 5987). Never cached. It never holds the password, the key or the real subject.
+
+## R16 — Queue worker and API (ADR 0013)
+
+- **R16.1** Order: the worker takes the `queued` entry with the highest `priority`, then the oldest `triggered_at`, then the lowest id. A priority entry never interrupts the entry in progress: it goes right after it, before the older waiting entries. A retried entry keeps its priority. The worker is the only starter of runs (R6.5).
+- **R16.2** The worker (one asyncio task of the application) takes the next `queued` entry (R16.1), moves it to `searching` and runs the usual search with the runner (no browser session is involved: a run can only be stopped by cancelling its entry). RSS item: `filename` -> subject, `release_name` -> title, groups -> groups, the decrypted `password` -> reference password (none if absent), the publication time -> post timestamp and its UTC day -> post day (the "with a post time" window of R4), the feed's target -> category target, the feed's NZBGet category else the Settings category of that target -> NZBGet category. Manual entry: R13.4. It never logs a name, a password or an exception text.
+- **R16.3** When the search found an NZB the worker moves the item to `sending` and sends it to NZBGet (JSON-RPC `append`, same parameters as nzb-monkey-go: file name `title.nzb`, category, priority 0, not at top, not paused, no dupe key, score 0, mode `ALL`, `*unpack:password` = the reference password only when there is one, else an empty object) without review; the item becomes `sent_to_nzbget` with the NZBGet id only after NZBGet confirmed (result > 0). The NZB and the password held in memory are dropped whatever the outcome. Items are processed one at a time; a failed item never blocks the next.
+- **R16.4** An item that fails becomes `error` with a code and a fixed message (never an exception or server text): `item_incomplete` (R15.6), `no_post_date` (no publication date), `item_invalid` (item data refused by the search validation), `post_date_in_future`, `usenet_not_configured` (checked before the binary starts), `nzb_not_found` (no NZB found, "No results", or the run ended without an NZB file), `search_failed` (the binary could not start, exited with an error or an internal error), `search_timeout` (the run time limit), `nzbget_failed` (NZBGet refused or was unreachable), `nzbget_not_configured`, `interrupted` (the run was cancelled without the item being cancelled), `internal_error`.
+- **R16.5** At startup items left `searching` or `sending` return to `queued` (run and error cleared, `triggered_at` and attempts kept): the search starts over. If the crash happened after NZBGet accepted the NZB but before the item was updated, it may be sent twice; NZBGet's duplicate check is the safety net. Items `queued`, `error`, `sent_to_nzbget` and `cancelled` are left alone.
+- **R16.6** Queue API (session and CSRF): `GET /api/queue` lists the visible items (not `indexed`, not removed), most recently triggered first, at most 200, with the `QueueItem` shape of R16.8 (category target and NZBGet category are the feed's, the NZBGet category defaulting to the Settings category of the target); no password. `POST /api/queue/{id}/retry`: `error`/`cancelled` -> `queued` (attempts + 1), else 409 `queue_item_not_retryable`. `POST /api/queue/{id}/cancel`: `queued` -> `cancelled`; `searching` -> `cancelled` first, then its run is stopped (the worker never overwrites it); `sending`, finished items -> 409 `queue_item_not_cancellable`. `DELETE /api/queue/{id}`: `sent_to_nzbget`/`error`/`cancelled` -> 204, the item is hidden (`hidden_at`) and kept until the purge, else 409 `queue_item_not_removable`; a trigger or retry brings a failed or cancelled one back. `GET /api/queue/{id}/download`: the progress (R19) of an item `sent_to_nzbget`, else 404 `download_not_found`. An unknown, `indexed` or removed item is 404 `queue_item_not_found` everywhere.
+- **R16.7** Every queue transition is one conditional write (the expected status is in the `WHERE`): a cancel racing the worker, a double trigger or a restart can never leave two winners; `sent_to_nzbget` is only written from `sending`.
+- **R16.8** `QueueItem` = `{id, source, priority, feed_id, feed_name, release_name, filename, groups, pub_date, post_date, category_label, category_target, nzbget_category, status, triggered_at, started_at, finished_at, attempts, error_code, error_message, nzbget_id, run_id, log_lines, download_phase, download_gone}`: `source` is `rss` or `manual`, `priority` a boolean, `post_date` the manual day or `null`, `category_label` the forum label or `null`, `log_lines` the number of log lines, `download_phase` and `download_gone` as in R20.7; `feed_id` and `feed_name` are `null` for a manual entry; never a password. The queue lists both sources. (web) Each entry shows a source badge ("Manual" or the feed name) and a priority badge only on a priority entry; the entry named by `?item=<id>` is expanded and scrolled into view, an invalid value is ignored, the others stay collapsed.
+
+## R17 — Queue steps and logs (ADR 0013)
+
+- **R17.1** (web) An entry shows its step: `queued`, `searching`, `sending`, `downloading` (status `sent_to_nzbget` while the NZBGet phase is not final, or before its first answer), `done` (final NZBGet phase); an error or a cancellation stops at the step where it happened (an entry that never started stops at `queued`). NZBGet is only asked about an entry that was sent. The expanded entry shows its groups, then its steps as a bar (Queued › Searching › Sending › Downloading › Done) where every reached step is a button: the details of the step in progress (running, stopped, else the last reached) are open, a click on another reached step shows its details instead and a click on the open one closes them (one at a time); queued, searching and sending show the nzb-monkey-go log, downloading and done the NZBGet progress.
+- **R17.2** Every line the run prints (already redacted, R7.1) is appended to the entry's log while the run goes on, in order; the worker adds a few fixed lines (NZB found, sent to NZBGet with its id, the fixed message of an error code, "Run cancelled"). Lines carry `seq` (1, 2, 3... contiguous, continuing across attempts), `at` (UTC), `level` (`info`, `warning`, `error`) and `message`. A secret never reaches the log (R7.1); the log is deleted with the entry (R18.2).
+- **R17.3** At most 2000 lines are kept per attempt; then one line "Log truncated: the following lines are not kept" (level `warning`) is written once and the rest of that attempt is dropped. Each attempt has its own cap.
+- **R17.4** A retry starts a new attempt (`attempts` + 1) and keeps the previous lines; its first line is the separator `--- attempt N ---` (level `info`, written once: a restart resumes the same attempt without a new one). The first attempt has no separator.
+- **R17.5** `GET /api/queue/{id}/logs?after=<seq>` (session; `after` a whole number >= 0, default 0, else 422) returns `{lines: [{seq, at, level, message}], attempt, done}` with the lines after `seq`, oldest first (at most 5000 per answer). `attempt` is the entry's current attempt. `done` is true once the entry is neither `queued`, `searching` nor `sending`, the worker has finished with it and no line remains after the ones returned: the client can stop polling. An unknown or removed entry is 404 `queue_item_not_found`.
+- **R17.6** (web) The log of an expanded entry is read in full, then from the last `seq` every 2 s while the entry is active, once more when it stops being active, and no longer once the server says `done`; a collapsed entry or a hidden document is not polled; repeated failures slow the polling down and are reported. Lines are shown as text (never HTML), warnings and errors are styled and named for screen readers, a line `--- attempt N ---` is a separator, the region does not announce every line, and the view follows the end of the log only while the user stays at the bottom. The log list is the containing block of its screen-reader prefixes (`relative`), so a long log never lengthens the page below its content.
+- **R17.7** (web) Every new string of the queue entries, the launch and the Queue settings exists in French as well as in English.
+
+## R18 — Queue history (ADR 0013)
+
+- **R18.1** Settings section `queue` holds `history_days`, a whole number from 1 to 365 (default 30); an invalid value is a 422 that does not echo it and saves nothing; a missing value reads as the default. The public view shows the value (it is not a secret). (web) The "Queue" tab of Settings shows it, keeps Save disabled until it changes and saves only the `queue` section.
+- **R18.2** The daily purge deletes the finished entries (`sent_to_nzbget`, `error`, `cancelled`; manual or RSS, hidden or not) finished more than `history_days` days ago, together with their log lines. The purge runs at startup, then at most once a day, in the worker. `indexed` RSS items not seen for 30 days are purged whatever the setting (R14.11). `queued`, `searching` and `sending` entries are never purged. An RSS item still in its feed comes back as `indexed` at the next refresh.
+- **R18.3** The reference password of a manual entry is stored (encrypted) until the entry is purged: this is the exception to "never stored" that the history duration bounds.
+
+## R19 — Download progress (ADR 0014)
+
+- **R19.1** `GET /api/queue/{id}/download` reports the state of the NZB of a `sent_to_nzbget` entry in NZBGet (`DownloadProgress`). An unknown, removed or `indexed` entry is 404 `queue_item_not_found`; an entry that was not sent (queued, searching, sending, error, cancelled) is 404 `download_not_found`. The route is read-only: it never changes anything in NZBGet.
+- **R19.2** The NZB is looked up by the NZBID returned by the send: first in the queue (`listgroups`), then, if absent, in the history (`history`); absent from both is not found (the route then answers from the stored state, R20.8; the client alone reports phase `unknown`). The positional parameters are exactly `listgroups [0]`, `history [false]`, `loadlog [nzbid, 0, 50]`, `status []`. `status` is only called while downloading (global speed), `loadlog` only when the entry reports messages (`MessageCount` > 0).
+- **R19.3** Queue statuses map to a phase: `QUEUED` → `queued`, `PAUSED` → `paused`, `DOWNLOADING`/`FETCHING` → `downloading`, every `PP_*`/`POST_*` status and `LOADING_PARS`, `VERIFYING_SOURCES`, `REPAIRING`, `VERIFYING_REPAIRED`, `RENAMING`, `UNPACKING`, `MOVING`, `EXECUTING_SCRIPT` → `post_processing`; any other status → `unknown`. History statuses map by their prefix: `SUCCESS/*` → `completed`, `WARNING/*` → `warning`, `FAILURE/*` → `failed`, `DELETED/*` → `deleted`, anything else `unknown`. The raw status is always returned (`nzbget_status`, and `final_status` for the history; `post_stage` while post-processing).
+- **R19.4** 64-bit sizes are `Lo + Hi × 2³²`. `percent` is `(total − remaining) / total` with one decimal while queued, paused or downloading (`null` if the total is unknown or zero), and `100` in post-processing and for every final status. `eta_seconds` is `remaining // rate`, only while downloading with a rate above zero. The rate is NZBGet's global speed (`DownloadRateLo`/`Hi`, else the older `DownloadRate`), only returned while downloading.
+- **R19.5** `messages` are the last 50 entries of the NZB's NZBGet log, keeping only warnings and errors, oldest first (newest last), control characters stripped, each text cut to 500 characters, the NZBGet password masked. A failure of the secondary calls (`status`, `loadlog`) never fails the answer: the rate or the messages are then empty.
+- **R19.6** NZBGet unreachable, refusing the credentials or answering garbage is a 502 `nzbget_failed` with `details.diagnostic` (the fixed codes of R12). Nothing from the server's reply, no credential and no URL is returned or logged.
+- **R19.7** Polling cost: the answer of an entry is cached for 1 second and concurrent requests of the same entry share one computation, so several tabs never multiply the calls to NZBGet. A failure is never cached.
+
+## R20 — Download outcome kept by the server (ADR 0014)
+
+- **R20.1** The download monitor is a task of its own, started and stopped with the queue worker, that reads NZBGet every 15 s. It runs whether a browser is open or not and never delays a search: a slow or hanging NZBGet only holds the monitor, a `queued` entry is still searched and sent.
+- **R20.2** It follows the entries `sent_to_nzbget` whose download is not settled (R20.4, R20.5) and that were sent less than 7 days ago (`finished_at`); one NZBGet lookup per such entry per round. Nothing is read while NZBGet is not configured. A retry (`queued` again) clears the stored download state.
+- **R20.3** Each answer is stored on the entry: `download_phase`, `download_snapshot` (the whole `DownloadProgress` JSON, NZBGet messages included, `saved` false) and `download_checked_at`. The snapshot is at most 64 KiB: beyond that the oldest messages are dropped first.
+- **R20.4** A final phase (`completed`, `warning`, `failed`, `deleted`) settles the entry: it is not read again.
+- **R20.5** When NZBGet knows the NZBID neither in its queue nor in its history (for example Sonarr/Radarr "Remove completed" cleaned it), the entry is settled as **gone**: `download_gone_at` is set, the last phase and the last snapshot are kept, and it is not read again. An NZBGet that cannot be read is never taken for "forgotten".
+- **R20.6** An NZBGet error (unreachable, authentication, invalid answer) changes nothing on the entry: it is read again at the next round.
+- **R20.7** `QueueItem` has `download_phase` (a `DownloadPhase` or `null` before the first answer) and `download_gone` (boolean). `DownloadProgress` has `saved` (boolean, false for a live answer).
+- **R20.8** `GET /api/queue/{id}/download` answers, in this order: the live progress when NZBGet knows the NZB (`saved: false`, and it is stored like a monitor answer); else the stored snapshot with `saved: true` (the entry is then settled as gone); else 404 `download_not_found`. An NZBGet that cannot be read is still 502 `nzbget_failed` (R19.6), even when a snapshot exists.
+- **R20.9** `POST /api/queue/clear` (session + CSRF token) hides (`hidden_at`, like Remove) every visible entry that is finished and answers `{"removed": n}`: `error`, `cancelled`, or `sent_to_nzbget` with a settled download (final phase or gone). `queued`, `searching`, `sending` and still downloading entries (no phase yet, or a non-final phase) stay. Hidden entries are kept until the history purge (R18.2). Without the CSRF token it is 403 `csrf_invalid`, without a session 401.
+- **R20.10** (web) The badge of a sent entry shows its download phase (Downloading, Paused, Post-processing, Downloaded, Downloaded with warnings, Download failed, Deleted in NZBGet), "Sent to NZBGet" only while no phase is known, plus "No longer in NZBGet" for a gone entry; the stepper follows `download_phase` from the list without an extra request.
+- **R20.11** (web) The details show the stored snapshot with "Last known state: NZBGet no longer has this download." when `saved` is true, and stop polling `/download`.
+- **R20.12** (web) The table has no Groups column (the groups are in the details); each time is a label line then a date line; a click on a row toggles its details; the details row has its own background and a left accent border.
+- **R20.13** (web) "Clear finished" (before "Refresh") is disabled while nothing is finished, asks for a confirmation, calls `POST /api/queue/clear`, reloads the list and reports the number removed; every new string exists in French as well as in English.
+
+## R21 — Application version and author (ADR 0009)
+
+- **R21.1** The version shown in "About" is the `[project].version` of `pyproject.toml`; the repository placeholder `0.0.0-dev` and a missing file show `dev`; an unreadable file or a version that does not look like a tag stops the startup.
+- **R21.2** The author shown in "About" is the names of `[project].authors` (comma-separated); without any, no author row is shown. The repository declares nyxko-dev in `pyproject.toml` and `package.json`.
+- **R21.3** On a tag build the CI writes the tag (leading `v` dropped) into `pyproject.toml` and `package.json` with `scripts/set-version.sh`; a tag that is not a version is refused and nothing is written.
+## Test coverage
+
+The `web/tests/...` rows are the frontend mirror of server rules (the server stays the authority); the title after `::` is the Vitest `describe > it` path.
+
+| Rule | Test |
+|---|---|
+| R1.1 | `api/tests/test_schemas.py::test_mandatory_fields_are_required` |
+| R1.1 | `api/tests/test_schemas.py::test_reference_password_may_be_absent` |
+| R1.1 | `api/tests/test_schemas.py::test_null_reference_password_means_no_password` |
+| R1.1 | `api/tests/test_schemas.py::test_empty_reference_password_means_no_password` |
+| R1.1 | `api/tests/test_runner.py::test_argv_has_no_password_option_without_a_password` |
+| R1.1 | `api/tests/test_runner.py::test_argv_keeps_the_other_options_without_a_password` |
+| R1.1 | `api/tests/test_runner.py::test_a_run_without_a_password_succeeds_and_passes_no_password` |
+| R1.1 | `api/tests/test_runner.py::test_a_run_without_a_password_still_masks_the_other_secrets` |
+| R1.1 | `api/tests/test_runner.py::test_no_empty_secret_is_collected_without_a_password` |
+| R1.1 | `api/tests/test_redaction.py::test_an_empty_secret_is_never_masked` |
+| R1.1 | `api/tests/test_redaction.py::test_a_redactor_without_any_secret_changes_nothing` |
+| R1.1 | `api/tests/test_nzbget_push.py::test_without_a_password_the_pp_parameters_are_an_empty_object` |
+| R1.1 | `api/tests/test_nzbget_push.py::test_without_a_password_the_other_parameters_keep_their_order` |
+| R1.1 | `api/tests/test_schemas.py::test_blank_reference_password_is_rejected` |
+| R1.1 | `web/tests/lib/grab-form.test.ts::form validation (R1.1, R1.3, R1.5, R2, R4.4) > does not require the reference password (optional)` |
+| R1.1 | `api/tests/test_api_queue_launch.py::test_the_post_date_is_mandatory` |
+| R1.1 | `api/tests/test_api_queue_launch.py::test_the_subject_is_mandatory` |
+| R1.1 | `api/tests/test_api_queue_launch.py::test_a_group_is_mandatory` |
+| R1.1 | `api/tests/test_api_queue_launch.py::test_an_empty_password_means_no_password` |
+| R1.1 | `api/tests/test_queue_manual.py::test_an_entry_without_password_runs_without_the_option` |
+| R1.1 | `api/tests/test_queue_manual.py::test_nzbget_receives_no_password_when_there_is_none` |
+| R1.2 | `api/tests/test_schemas.py::test_title_defaults_to_subject` |
+| R1.2 | `api/tests/test_schemas.py::test_blank_title_defaults_to_subject` |
+| R1.2 | `api/tests/test_parser.py::test_title_defaults_to_subject` |
+| R1.2 | `api/tests/test_api_queue_launch.py::test_the_release_defaults_to_the_subject` |
+| R1.3 | `api/tests/test_validation.py::test_field_rejects_more_than_300_characters` |
+| R1.3 | `api/tests/test_validation.py::test_field_rejects_control_characters` |
+| R1.3 | `api/tests/test_validation.py::test_source_text_allows_line_separators_and_tabs` |
+| R1.3 | `api/tests/test_validation.py::test_source_text_rejects_oversized_text` |
+| R1.3 | `api/tests/test_schemas.py::test_field_over_300_characters_is_rejected` |
+| R1.3 | `api/tests/test_schemas.py::test_control_characters_are_rejected` |
+| R1.3 | `web/tests/lib/validation.test.ts::text fields (R1.3) > refuses a field longer than 300 characters` |
+| R1.3 | `web/tests/lib/validation.test.ts::text fields (R1.3) > refuses control characters inside a field` |
+| R1.4 | `api/tests/test_schemas.py::test_unknown_category_target_is_rejected` |
+| R1.4 | `api/tests/test_schemas.py::test_category_target_defaults_to_none` |
+| R1.5 | `api/tests/test_schemas.py::test_post_date_must_be_day_month_year` |
+| R1.5 | `api/tests/test_schemas.py::test_post_age_is_not_a_run_field` |
+| R1.5 | `api/tests/test_search_window.py::test_invalid_post_day_is_none` |
+| R1.5 | `api/tests/test_schemas.py::test_unparseable_post_date_is_rejected` |
+| R1.5 | `web/tests/lib/dates.test.ts::parsePostDay (R1.5) > refuses an impossible calendar date` |
+| R1.5 | `api/tests/test_api_queue_launch.py::test_the_post_date_must_be_a_real_day_month_year` |
+| R1.6 | `api/tests/test_validation.py::test_field_error_never_echoes_value` |
+| R1.6 | `api/tests/test_schemas.py::test_validation_error_message_never_echoes_the_password` |
+| R1.6 | `api/tests/test_schemas.py::test_validation_error_details_without_input_never_echo_the_password` |
+| R1.6 | `api/tests/test_schemas.py::test_reference_password_is_masked_in_repr_and_dump` |
+| R1.6 | `api/tests/test_api_queue_launch.py::test_a_refused_request_never_echoes_the_password` |
+| R1.7 | `web/tests/lib/grab-form.test.ts::run request > never sends the poster (R1.7)` |
+| R1.8 | `api/tests/test_schemas.py::test_reference_password_keeps_edge_spaces` |
+| R1.8 | `api/tests/test_schemas.py::test_text_fields_are_still_trimmed` |
+| R1.8 | `api/tests/test_schemas.py::test_reference_password_with_inner_spaces_is_kept_verbatim` |
+| R1.8 | `api/tests/test_api_queue_launch.py::test_a_blank_password_is_refused` |
+| R2.1 | `api/tests/test_groups.py::test_short_prefix_is_expanded` |
+| R2.1 | `api/tests/test_groups.py::test_group_is_lowercased_and_trimmed` |
+| R2.1 | `web/tests/lib/validation.test.ts::groups (R2) > expands the a.b. shorthand (R2.1)` |
+| R2.2 | `api/tests/test_groups.py::test_invalid_group_shape_is_rejected` |
+| R2.3 | `api/tests/test_groups.py::test_strict_list_dedupes_after_normalization_keeping_order` |
+| R2.3 | `api/tests/test_groups.py::test_extract_dedupes_multiline_duplicates` |
+| R2.3 | `web/tests/lib/validation.test.ts::groups (R2) > deduplicates after normalization, keeping the first order (R2.3)` |
+| R2.4 | `api/tests/test_groups.py::test_strict_list_is_capped` |
+| R2.4 | `web/tests/lib/validation.test.ts::groups (R2) > flags more than 10 distinct groups (R2.4)` |
+| R2.5 | `api/tests/test_groups.py::test_strict_list_rejects_any_invalid_group` |
+| R2.5 | `api/tests/test_groups.py::test_extract_counts_but_drops_arbitrary_words` |
+| R2.5 | `api/tests/test_api_queue_launch.py::test_an_invalid_group_is_refused` |
+| R3.1 | `api/tests/test_parser.py::test_nzblnk_takes_priority_over_labels` |
+| R3.1 | `api/tests/test_parser.py::test_nzblnk_keeps_label_fields_it_does_not_carry` |
+| R3.1 | `api/tests/test_parser.py::test_malformed_nzblnk_falls_back_to_labels` |
+| R3.1 | `api/tests/test_nzblnk.py::test_malformed_uri_is_rejected` |
+| R3.2 | `api/tests/test_parser.py::test_full_inline_example` |
+| R3.2 | `api/tests/test_parser.py::test_multiline_unaccented_variant_matches_inline` |
+| R3.2 | `api/tests/test_parser.py::test_ocr_damaged_accents_in_labels` |
+| R3.2 | `api/tests/test_parser.py::test_label_word_inside_value_is_not_a_label` |
+| R3.2 | `api/tests/test_parser.py::test_label_with_glued_words_is_recognized` |
+| R3.2 | `api/tests/test_parser.py::test_glued_subject_label_does_not_become_groups_label` |
+| R3.3 | `api/tests/test_parser.py::test_copy_icon_artifacts_are_trimmed` |
+| R3.3 | `api/tests/test_parser.py::test_a_value_stops_at_a_tab` |
+| R3.3 | `api/tests/test_parser.py::test_a_value_in_the_cell_after_empty_tab_cells_is_found` |
+| R3.3 | `api/tests/test_parser.py::test_a_tab_separated_value_raises_no_invalid_field_warning` |
+| R3.3 | `api/tests/test_parser.py::test_tab_separated_groups_are_all_kept` |
+| R3.3 | `api/tests/test_parser.py::test_brackets_inside_subject_are_kept` |
+| R3.4 | `api/tests/test_parser.py::test_multiline_groups_are_deduped_until_next_label` |
+| R3.5 | `api/tests/test_parser.py::test_titre_is_not_confused_with_release` |
+| R3.6 | `api/tests/test_parser.py::test_parser_never_outputs_forum_password` |
+| R3.6 | `api/tests/test_parser.py::test_password_label_ends_previous_value` |
+| R3.6 | `api/tests/test_parser.py::test_parsed_fields_model_has_no_password_field` |
+| R3.6 | `api/tests/test_nzblnk.py::test_password_parameter_is_never_exposed` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_password_parameter_is_read` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_absent_password_parameter_gives_none` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_repeated_password_parameter_is_refused` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_password_with_control_characters_is_refused` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_blank_password_parameter_is_refused` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_pasted_link_fills_the_reference_password` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_prefilled_password_is_flagged_for_proofreading` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_link_without_password_gives_none_and_no_warning` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_unusable_password_is_dropped_with_a_warning` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_malformed_link_gives_no_password` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_password_label_of_the_forum_is_read_only_into_the_reference_password` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_password_is_never_logged` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_screenshot_link_gives_the_password` |
+| R3.6 | `web/tests/components/nzblnk-password.test.tsx::NZBLNK password (ADR 0017) > fills the reference password from a pasted NZBLNK link` |
+| R3.6 | `web/tests/components/nzblnk-password.test.tsx::NZBLNK password (ADR 0017) > asks to proofread the password filled in from the link` |
+| R3.6 | `web/tests/components/nzblnk-password.test.tsx::NZBLNK password (ADR 0017) > fills the password from a screenshot whose text holds a link password` |
+| R3.6 | `web/tests/components/nzblnk-password.test.tsx::NZBLNK password (ADR 0017) > clears an earlier password when the new text has no link password` |
+| R3.6 | `web/tests/components/nzblnk-password.test.tsx::NZBLNK password (ADR 0017) > mentions NZBLNK links in the paste zone` |
+| R3.6 | `api/tests/test_password_label.py::test_the_nzblnk_password_wins_over_the_label` |
+| R3.6 | `api/tests/test_password_label.py::test_no_label_warning_when_the_nzblnk_password_wins` |
+| R3.6 | `api/tests/test_password_label.py::test_the_label_is_used_when_the_nzblnk_has_no_password` |
+| R3.6 | `api/tests/test_password_label.py::test_the_password_label_value_is_never_logged` |
+| R3.6 | `api/tests/test_password_label.py::test_the_password_of_a_screenshot_is_never_logged` |
+| R3.6 | `api/tests/test_password_label.py::test_the_nzblnk_password_of_a_screenshot_wins_over_the_label` |
+| R3.6 | `api/tests/test_parse_nzblnk_password.py::test_screenshot_link_password_is_flagged_for_proofreading` |
+| R3.6 | `web/tests/components/password-label.test.tsx::Search page: password from the label (ADR 0017) > fills the reference password from a pasted text` |
+| R3.6 | `web/tests/components/password-label.test.tsx::Search page: password from the label (ADR 0017) > fills the reference password from a screenshot answer` |
+| R3.6 | `web/tests/components/password-label.test.tsx::Search page: password from the label (ADR 0017) > asks to proofread a password read from a text` |
+| R3.6 | `web/tests/components/password-label.test.tsx::Search page: password from the label (ADR 0017) > warns that the text recognition may misread a password read from a screenshot` |
+| R3.6 | `web/tests/components/password-label.test.tsx::Search page: password from the label (ADR 0017) > explains an unusable password label value` |
+| R3.6 | `web/tests/components/password-label.test.tsx::Search page: password from the label (ADR 0017) > clears an earlier password when the new screenshot has none` |
+| R3.6 | `web/tests/components/password-label.test.tsx::Search page: password from the label (ADR 0017) > words the warnings in French` |
+| R3.6 | `web/tests/components/nzblnk-password.test.tsx::NZBLNK password (ADR 0017) > warns that the text recognition may misread a link password read from a screenshot` |
+| R3.7 | `api/tests/test_parser.py::test_missing_values_stay_unresolved` |
+| R3.7 | `api/tests/test_parser.py::test_overlong_value_is_left_unresolved` |
+| R3.7 | `api/tests/test_parser.py::test_invalid_age_is_kept_raw_with_warning` |
+| R3.8 | `api/tests/test_parser.py::test_a_repeated_label_keeps_its_first_occurrence` |
+| R3.9 | `api/tests/test_parser.py::test_orphan_group_line_before_label_is_attached_first` |
+| R3.9 | `api/tests/test_parser.py::test_orphan_group_line_does_not_change_previous_field` |
+| R3.9 | `api/tests/test_parser.py::test_orphan_group_line_with_copy_artifacts_is_attached` |
+| R3.9 | `api/tests/test_parser.py::test_line_with_a_non_group_token_is_not_attached` |
+| R3.9 | `api/tests/test_parser.py::test_first_line_of_previous_field_is_never_taken_as_group` |
+| R3.9 | `api/tests/test_parser.py::test_orphan_lines_after_ignored_label_are_not_attached` |
+| R3.9 | `api/tests/test_parser.py::test_only_lines_directly_before_the_label_are_attached` |
+| R3.9 | `api/tests/test_parser.py::test_group_lines_without_groups_label_are_ignored` |
+| R3.9 | `api/tests/test_groups.py::test_groups_only_line_rejects_any_other_token` |
+| R3.10 | `api/tests/test_ocr.py::test_dark_theme_is_inverted_to_dark_text_on_light` |
+| R3.10 | `api/tests/test_ocr.py::test_small_screenshot_is_upscaled_by_an_integer_factor` |
+| R3.10 | `api/tests/test_ocr.py::test_upscale_never_exceeds_the_pixel_budget` |
+| R3.10 | `api/tests/test_ocr.py::test_coloured_text_on_dark_theme_is_as_bright_as_white_text` |
+| R3.10 | `api/tests/test_ocr.py::test_rebuild_lines_puts_a_centred_label_on_its_own_line` |
+| R3.10 | `api/tests/test_ocr.py::test_sparse_pass_runs_tesseract_in_sparse_tsv_mode` |
+| R3.10 | `api/tests/test_api_parse.py::test_complete_first_pass_skips_the_sparse_pass` |
+| R3.10 | `api/tests/test_api_parse.py::test_sparse_pass_is_kept_when_it_resolves_more_fields` |
+| R3.10 | `api/tests/test_api_parse.py::test_sparse_pass_is_dropped_when_not_better` |
+| R3.10 | `api/tests/test_ocr.py::test_real_tesseract_reads_dark_forum_screenshot` |
+| R3.11 | `api/tests/test_parser.py::test_subject_with_lowercase_l_is_flagged` |
+| R3.11 | `api/tests/test_parser.py::test_subject_with_uppercase_i_is_flagged` |
+| R3.11 | `api/tests/test_parser.py::test_subject_with_digit_one_only_is_not_flagged` |
+| R3.11 | `api/tests/test_parser.py::test_subject_with_zero_is_flagged` |
+| R3.11 | `api/tests/test_parser.py::test_subject_with_uppercase_o_is_flagged` |
+| R3.11 | `api/tests/test_parser.py::test_subject_with_lowercase_o_is_flagged` |
+| R3.11 | `api/tests/test_parser.py::test_pasted_text_is_never_flagged` |
+| R3.11 | `api/tests/test_api_parse.py::test_screenshot_subject_with_i_or_l_is_flagged` |
+| R3.11 | `api/tests/test_api_parse.py::test_screenshot_subject_without_ambiguous_characters_is_not_flagged` |
+| R3.11 | `web/tests/components/hyperlegible.test.tsx::subject character check (R3.11) > highlights exactly the I, l, 0, O and o positions` |
+| R3.11 | `web/tests/components/hyperlegible.test.tsx::subject character check (R3.11) > names zero and the letters O and o for screen readers` |
+| R3.11 | `api/tests/test_api_parse.py::test_kept_sparse_pass_is_flagged_too` |
+| R3.11 | `api/tests/test_parser.py::test_subject_with_lowercase_i_is_flagged` |
+| R3.11 | `api/tests/test_parser.py::test_subject_with_uppercase_l_is_flagged` |
+| R3.11 | `web/tests/components/character-check-il.test.tsx::character check of i and L (R3.11) > highlights a lowercase i and an uppercase L` |
+| R3.11 | `web/tests/components/character-check-il.test.tsx::character check of i and L (R3.11) > names the lowercase i and the uppercase L for screen readers` |
+| R3.12 | `api/tests/test_password_label.py::test_the_default_password_aliases_are_the_password_labels` |
+| R3.12 | `api/tests/test_password_label.py::test_the_default_aliases_are_the_builtin_dictionary_entry` |
+| R3.12 | `api/tests/test_password_label.py::test_a_password_alias_is_not_in_the_default_ignored_list` |
+| R3.12 | `api/tests/test_password_label.py::test_the_default_ignored_list_keeps_the_other_labels` |
+| R3.12 | `api/tests/test_password_label.py::test_the_password_field_is_optional` |
+| R3.12 | `api/tests/test_parse_labels.py::test_the_default_label_fields_are_the_builtin_aliases` |
+| R3.12 | `api/tests/test_parse_labels.py::test_the_default_ignored_labels_are_the_builtin_ones` |
+| R3.12 | `api/tests/test_parse_labels.py::test_explicit_default_labels_parse_exactly_like_no_labels` |
+| R3.12 | `api/tests/test_parse_labels.py::test_a_custom_alias_is_recognised_for_the_subject` |
+| R3.12 | `api/tests/test_parse_labels.py::test_a_custom_alias_is_recognised_for_the_release` |
+| R3.12 | `api/tests/test_parse_labels.py::test_a_custom_alias_is_recognised_for_the_groups` |
+| R3.12 | `api/tests/test_parse_labels.py::test_a_custom_alias_matches_without_accents_or_case` |
+| R3.12 | `api/tests/test_parse_labels.py::test_a_removed_default_alias_is_no_longer_recognised` |
+| R3.12 | `api/tests/test_parse_labels.py::test_without_its_alias_a_default_label_ends_nothing_and_extracts_nothing` |
+| R3.12 | `api/tests/test_parse_labels.py::test_a_field_without_alias_is_never_extracted` |
+| R3.12 | `api/tests/test_parse_labels.py::test_a_field_keeps_its_value_when_another_field_is_customised` |
+| R3.12 | `api/tests/test_parse_labels.py::test_an_ignored_label_added_stops_the_previous_value` |
+| R3.12 | `api/tests/test_parse_labels.py::test_an_ignored_label_is_never_extracted` |
+| R3.12 | `api/tests/test_parse_labels.py::test_a_removed_ignored_label_no_longer_ends_the_value` |
+| R3.12 | `api/tests/test_parse_labels.py::test_the_label_regex_is_cached_by_content` |
+| R3.12 | `api/tests/test_parse_labels.py::test_other_labels_get_another_regex` |
+| R3.12 | `api/tests/test_api_parsing_settings.py::test_the_saved_labels_drive_the_text_parse` |
+| R3.12 | `api/tests/test_api_parsing_settings.py::test_the_default_labels_no_longer_apply_once_replaced` |
+| R3.12 | `web/tests/lib/parsing-form.test.ts::default labels > hold the ten fields in the order of the server` |
+| R3.12 | `web/tests/lib/parsing-form.test.ts::default labels > start the subject labels with the long forum label and end with Header` |
+| R3.12 | `web/tests/lib/parsing-form.test.ts::default labels > list the eleven ignored labels, the size first (the password labels moved to their own field)` |
+| R3.12 | `web/tests/lib/parsing-form.test.ts::default labels > pass the client validation` |
+| R3.12 | `web/tests/lib/parsing-form.test.ts::default labels > build back exactly the settings they came from` |
+| R3.13 | `api/tests/test_password_label.py::test_the_password_field_accepts_at_most_twenty_aliases` |
+| R3.13 | `api/tests/test_password_label.py::test_a_password_alias_cannot_be_another_field_alias` |
+| R3.13 | `api/tests/test_password_label.py::test_a_password_alias_cannot_be_an_ignored_label` |
+| R3.13 | `api/tests/test_parse_labels.py::test_an_alias_of_80_characters_is_accepted` |
+| R3.13 | `api/tests/test_parse_labels.py::test_an_alias_longer_than_80_characters_is_refused_at_its_place` |
+| R3.13 | `api/tests/test_parse_labels.py::test_an_empty_alias_is_refused` |
+| R3.13 | `api/tests/test_parse_labels.py::test_a_blank_alias_is_refused` |
+| R3.13 | `api/tests/test_parse_labels.py::test_an_alias_with_a_label_separator_is_refused` |
+| R3.13 | `api/tests/test_parse_labels.py::test_an_alias_with_a_control_character_is_refused` |
+| R3.13 | `api/tests/test_parse_labels.py::test_twenty_aliases_per_field_are_accepted` |
+| R3.13 | `api/tests/test_parse_labels.py::test_more_than_twenty_aliases_per_field_are_refused` |
+| R3.13 | `api/tests/test_parse_labels.py::test_more_than_a_hundred_ignored_labels_are_refused` |
+| R3.13 | `api/tests/test_parse_labels.py::test_the_subject_needs_an_alias` |
+| R3.13 | `api/tests/test_parse_labels.py::test_the_groups_need_an_alias` |
+| R3.13 | `api/tests/test_parse_labels.py::test_the_other_fields_may_have_no_alias` |
+| R3.13 | `api/tests/test_parse_labels.py::test_an_alias_used_by_two_fields_is_refused_after_folding` |
+| R3.13 | `api/tests/test_parse_labels.py::test_spaces_do_not_make_two_aliases_different` |
+| R3.13 | `api/tests/test_parse_labels.py::test_an_ignored_label_cannot_be_a_field_alias` |
+| R3.13 | `api/tests/test_parse_labels.py::test_an_alias_spelled_twice_in_one_list_is_accepted` |
+| R3.13 | `api/tests/test_parse_labels.py::test_an_unknown_field_is_refused` |
+| R3.13 | `api/tests/test_api_parsing_settings.py::test_invalid_labels_are_a_422_located_on_the_alias` |
+| R3.13 | `api/tests/test_api_parsing_settings.py::test_a_missing_required_label_is_a_422_located_on_the_field` |
+| R3.13 | `api/tests/test_api_parsing_settings.py::test_a_duplicate_label_is_a_422_located_on_the_second_alias` |
+| R3.13 | `api/tests/test_api_parsing_settings.py::test_labels_without_the_fields_are_refused` |
+| R3.13 | `api/tests/test_api_parsing_settings.py::test_a_422_changes_nothing_and_never_echoes_a_value` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias folding > ignores case, accents and spaces` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias validation > refuses an empty alias` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias validation > refuses a blank alias` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias validation > accepts 80 characters and refuses 81` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias validation > refuses the separator %j` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias validation > refuses a control character` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias validation > refuses an alias already used by another field, after folding` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias validation > refuses an alias already used by an ignored label` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias validation > ignores the spaces when comparing` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias validation > accepts the same alias twice in one list, as the defaults do` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias validation > refuses 21 aliases in a field and accepts 20` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias validation > refuses 101 ignored labels` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias validation > requires an alias for %s` |
+| R3.13 | `web/tests/lib/parsing-form.test.ts::alias validation > lets %s have no alias` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_an_exact_entry_removes_every_occurrence` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_an_exact_entry_ignores_the_case` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_an_exact_entry_is_a_literal_text_not_a_pattern` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_a_regex_entry_removes_every_match` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_a_regex_entry_ignores_the_case` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_entries_apply_in_list_order` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_the_spaces_left_by_a_removal_are_collapsed` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_the_edges_are_trimmed_after_a_removal` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_a_value_left_empty_is_absent` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_a_value_no_entry_touched_is_returned_unchanged` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_without_entries_nothing_changes` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_a_group_left_empty_is_dropped` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_a_group_left_invalid_is_dropped` |
+| R3.14 | `api/tests/test_parse_exclusions.py::test_a_group_left_valid_is_kept` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_the_subject_is_cleaned` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_the_release_is_cleaned` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_the_display_title_is_cleaned` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_the_category_label_is_cleaned` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_a_category_cleaned_still_resolves_its_target` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_each_group_is_cleaned_and_one_left_empty_is_dropped` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_a_group_dropped_leaves_the_others` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_the_languages_are_not_cleaned` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_the_poster_is_not_cleaned` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_the_post_date_is_never_cleaned` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_the_post_age_is_never_cleaned` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_the_nzblnk_values_are_never_cleaned` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_a_subject_emptied_is_absent_and_warned` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_a_release_emptied_falls_back_to_the_subject` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_an_emptied_field_covered_by_an_nzblnk_is_not_reported` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_no_warning_when_the_exclusions_leave_every_value` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_empty_exclusions_give_the_same_parse_as_none` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_the_password_label_still_never_reaches_a_field` |
+| R3.15 | `api/tests/test_parse_exclusions.py::test_exclusions_never_touch_a_value_without_a_match` |
+| R3.15 | `api/tests/test_api_parsing_settings.py::test_the_saved_exclusions_drive_the_text_parse` |
+| R3.16 | `api/tests/test_parse_exclusions.py::test_a_pattern_of_200_characters_is_accepted` |
+| R3.16 | `api/tests/test_parse_exclusions.py::test_a_pattern_longer_than_200_characters_is_refused` |
+| R3.16 | `api/tests/test_parse_exclusions.py::test_an_empty_pattern_is_refused` |
+| R3.16 | `api/tests/test_parse_exclusions.py::test_a_pattern_with_a_control_character_is_refused` |
+| R3.16 | `api/tests/test_parse_exclusions.py::test_a_hundred_entries_are_accepted` |
+| R3.16 | `api/tests/test_parse_exclusions.py::test_more_than_a_hundred_entries_are_refused` |
+| R3.16 | `api/tests/test_parse_exclusions.py::test_an_invalid_regex_is_refused_at_its_place` |
+| R3.16 | `api/tests/test_parse_exclusions.py::test_a_regex_matching_the_empty_text_is_refused` |
+| R3.16 | `api/tests/test_parse_exclusions.py::test_the_same_text_is_valid_as_an_exact_entry` |
+| R3.16 | `api/tests/test_parse_exclusions.py::test_an_unknown_entry_key_is_refused` |
+| R3.16 | `api/tests/test_parse_exclusions.py::test_the_exclusions_are_empty_by_default` |
+| R3.16 | `api/tests/test_api_parsing_settings.py::test_an_invalid_exclusion_is_a_422_located_on_the_pattern` |
+| R3.16 | `api/tests/test_api_parsing_settings.py::test_an_exclusion_matching_the_empty_text_is_a_422` |
+| R3.16 | `web/tests/lib/parsing-form.test.ts::exclusion validation > refuses an empty pattern` |
+| R3.16 | `web/tests/lib/parsing-form.test.ts::exclusion validation > accepts 200 characters and refuses 201` |
+| R3.16 | `web/tests/lib/parsing-form.test.ts::exclusion validation > refuses a control character` |
+| R3.16 | `web/tests/lib/parsing-form.test.ts::exclusion validation > refuses 101 entries and accepts 100` |
+| R3.16 | `web/tests/lib/parsing-form.test.ts::exclusion validation > only hints at an invalid regular expression, without blocking` |
+| R3.16 | `web/tests/lib/parsing-form.test.ts::exclusion validation > only hints at a regular expression matching the empty text` |
+| R3.16 | `web/tests/lib/parsing-form.test.ts::exclusion validation > does not compile an exact entry` |
+| R3.16 | `web/tests/lib/parsing-form.test.ts::exclusion validation > accepts a usable regular expression` |
+| R3.17 | `api/tests/test_password_label.py::test_the_preview_answers_the_password_found_with_the_unsaved_labels` |
+| R3.17 | `api/tests/test_password_label.py::test_the_preview_answers_no_password_when_the_label_is_not_mapped` |
+| R3.17 | `api/tests/test_password_label.py::test_the_preview_flags_the_password_read_from_a_label` |
+| R3.17 | `web/tests/components/password-label.test.tsx::Parsing test box: reference password (ADR 0017) > shows the password found masked` |
+| R3.17 | `web/tests/components/password-label.test.tsx::Parsing test box: reference password (ADR 0017) > does not put the password anywhere in the page while masked` |
+| R3.17 | `web/tests/components/password-label.test.tsx::Parsing test box: reference password (ADR 0017) > reveals the password with the toggle and hides it again` |
+| R3.17 | `web/tests/components/password-label.test.tsx::Parsing test box: reference password (ADR 0017) > shows (empty) when no password was found` |
+| R3.17 | `web/tests/components/password-label.test.tsx::Parsing test box: reference password (ADR 0017) > explains the password warning of the test` |
+| R3.17 | `web/tests/components/password-label.test.tsx::Parsing test box: reference password (ADR 0017) > is translated in French, toggle included` |
+| R3.17 | `api/tests/test_api_parsing_settings.py::test_the_preview_uses_the_saved_values_when_none_are_given` |
+| R3.17 | `api/tests/test_api_parsing_settings.py::test_the_preview_uses_the_unsaved_labels` |
+| R3.17 | `api/tests/test_api_parsing_settings.py::test_the_preview_uses_the_unsaved_exclusions` |
+| R3.17 | `api/tests/test_api_parsing_settings.py::test_an_empty_unsaved_exclusion_list_overrides_the_saved_one` |
+| R3.17 | `api/tests/test_api_parsing_settings.py::test_the_preview_has_the_shape_of_the_text_parse` |
+| R3.17 | `api/tests/test_api_parsing_settings.py::test_the_preview_saves_nothing` |
+| R3.17 | `api/tests/test_api_parsing_settings.py::test_the_preview_reports_the_emptied_fields` |
+| R3.17 | `api/tests/test_api_parsing_settings.py::test_the_preview_returns_the_password_only_as_the_reference_password` |
+| R3.17 | `api/tests/test_api_parsing_settings.py::test_the_preview_refuses_invalid_unsaved_labels_with_their_location` |
+| R3.17 | `api/tests/test_api_parsing_settings.py::test_the_preview_refuses_an_empty_text` |
+| R3.17 | `api/tests/test_api_parsing_settings.py::test_the_preview_never_logs_the_text` |
+| R3.17 | `api/tests/test_api_parsing_settings.py::test_the_preview_requires_a_session` |
+| R3.17 | `api/tests/test_api_parsing_settings.py::test_the_preview_requires_the_csrf_token` |
+| R3.17 | `web/tests/components/parsing-tab.test.tsx::test box > sends the text with the unsaved labels and exclusions` |
+| R3.17 | `web/tests/components/parsing-tab.test.tsx::test box > saves nothing` |
+| R3.17 | `web/tests/components/parsing-tab.test.tsx::test box > shows the resulting fields in a table` |
+| R3.17 | `web/tests/components/parsing-tab.test.tsx::test box > marks a field that was not found as empty` |
+| R3.17 | `web/tests/components/parsing-tab.test.tsx::test box > translates the warnings and names the fields emptied by the exclusions` |
+| R3.17 | `web/tests/components/parsing-tab.test.tsx::test box > says when there is no warning` |
+| R3.17 | `web/tests/components/parsing-tab.test.tsx::test box > asks for a text first` |
+| R3.17 | `web/tests/components/parsing-tab.test.tsx::test box > does not call the server while the form has errors` |
+| R3.17 | `web/tests/components/parsing-tab.test.tsx::test box > shows the server refusal of the test` |
+| R3.18 | `web/tests/components/password-label.test.tsx::Parsing tab: password label field (ADR 0017) > lists the password aliases among the forum fields` |
+| R3.18 | `web/tests/components/password-label.test.tsx::Parsing tab: password label field (ADR 0017) > does not mark the password field as required` |
+| R3.18 | `web/tests/components/password-label.test.tsx::Parsing tab: password label field (ADR 0017) > says that the value fills the reference password and is never logged` |
+| R3.18 | `web/tests/components/password-label.test.tsx::Parsing tab: password label field (ADR 0017) > saves the password aliases with the other labels` |
+| R3.18 | `web/tests/components/password-label.test.tsx::Parsing tab: password label field (ADR 0017) > refuses a password alias already used by another field` |
+| R3.18 | `web/tests/lib/parsing-form.test.ts::update body > trims the aliases` |
+| R3.18 | `web/tests/lib/parsing-form.test.ts::update body > keeps the patterns as typed, spaces included` |
+| R3.18 | `web/tests/lib/parsing-form.test.ts::update body > keeps the order of the exclusions` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::Parsing settings tab > is a settings tab placed before the Indexer tab` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::Parsing settings tab > shows the four sections` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::Parsing settings tab > shows the saved labels of a field, one per line` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::Parsing settings tab > marks the subject and the groups as required, not the poster` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::Parsing settings tab > shows the saved ignored labels` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::Parsing settings tab > keeps Save disabled until something changes` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::forum labels editor > saves an edited label together with the other values` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::forum labels editor > adds a label to a field and puts the focus on it` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::forum labels editor > removes a label` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::forum labels editor > sends an empty list for a field whose labels were all removed` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::forum labels editor > stops adding labels at 20 per field` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::forum labels editor > refuses an empty label without calling the server` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::forum labels editor > refuses a label with a colon` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::forum labels editor > refuses a label already used by another field` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::forum labels editor > refuses a subject without any label` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::forum labels editor > restores the default labels of the fields, and only those` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::ignored labels editor > adds and saves an ignored label` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::ignored labels editor > removes an ignored label` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::ignored labels editor > restores the default ignored labels, and only those` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::exclusions editor > starts empty` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::exclusions editor > saves the entries with their regex flag` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::exclusions editor > moves an entry up and down` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::exclusions editor > cannot move the first entry up nor the last down` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::exclusions editor > removes an entry` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::exclusions editor > refuses an empty pattern` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::exclusions editor > refuses a pattern longer than 200 characters` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::exclusions editor > only hints at a regular expression the browser cannot read, and still sends it` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::exclusions editor > hints at a regular expression matching the empty text` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::exclusions editor > clears the list with its reset button` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::saving > shows the confirmation and disables Save again` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::saving > shows the server refusal located on the entry, in the language of the page` |
+| R3.18 | `web/tests/components/parsing-tab.test.tsx::saving > names the field of a refused label` |
+| R3.18 | `web/tests/i18n/french-parsing.test.tsx::French rendering of the Parsing tab > names the tab Analyse and its sections in French` |
+| R3.18 | `web/tests/i18n/french-parsing.test.tsx::French rendering of the Parsing tab > translates the field names, the required mark and the buttons` |
+| R3.18 | `web/tests/i18n/french-parsing.test.tsx::French rendering of the Parsing tab > keeps the forum labels as they appear on the forum` |
+| R3.18 | `web/tests/i18n/french-parsing.test.tsx::French rendering of the Parsing tab > translates the client validation messages` |
+| R3.18 | `web/tests/i18n/french-parsing.test.tsx::French rendering of the Parsing tab > translates the server refusals` |
+| R3.18 | `web/tests/i18n/french-parsing.test.tsx::French rendering of the Parsing tab > translates the result of the test, its warnings and the emptied fields` |
+| R3.18 | `web/tests/i18n/french-parsing.test.tsx::French rendering of the Parsing tab > confirms a save in French` |
+| R3.19 | `api/tests/test_password_label.py::test_the_value_of_the_password_label_is_found` |
+| R3.19 | `api/tests/test_password_label.py::test_every_default_alias_is_recognised` |
+| R3.19 | `api/tests/test_password_label.py::test_the_label_is_recognised_without_accents_and_case` |
+| R3.19 | `api/tests/test_password_label.py::test_a_custom_alias_is_recognised` |
+| R3.19 | `api/tests/test_password_label.py::test_an_alias_removed_from_the_password_field_is_no_longer_read` |
+| R3.19 | `api/tests/test_password_label.py::test_the_edges_of_the_value_are_trimmed` |
+| R3.19 | `api/tests/test_password_label.py::test_the_inner_spaces_of_the_value_are_kept_as_written` |
+| R3.19 | `api/tests/test_password_label.py::test_the_decoration_of_the_value_is_kept_as_written` |
+| R3.19 | `api/tests/test_password_label.py::test_the_value_stops_at_the_end_of_the_line` |
+| R3.19 | `api/tests/test_password_label.py::test_the_value_on_the_line_after_the_label_is_read` |
+| R3.19 | `api/tests/test_password_label.py::test_the_value_stops_at_the_next_label` |
+| R3.19 | `api/tests/test_password_label.py::test_the_exclusions_are_not_applied_to_the_password` |
+| R3.19 | `api/tests/test_password_label.py::test_the_first_password_label_wins` |
+| R3.19 | `api/tests/test_password_label.py::test_a_second_label_is_not_used_when_the_first_value_is_unusable` |
+| R3.19 | `api/tests/test_password_label.py::test_an_empty_value_gives_nothing_and_no_warning` |
+| R3.19 | `api/tests/test_password_label.py::test_a_text_without_password_label_gives_nothing` |
+| R3.19 | `api/tests/test_password_label.py::test_a_value_longer_than_the_field_limit_is_invalid` |
+| R3.19 | `api/tests/test_password_label.py::test_a_value_of_the_field_limit_is_accepted` |
+| R3.19 | `api/tests/test_password_label.py::test_a_value_with_a_control_character_is_invalid` |
+| R3.19 | `api/tests/test_password_label.py::test_a_text_with_a_password_label_fills_the_reference_password` |
+| R3.19 | `api/tests/test_password_label.py::test_the_password_read_from_a_label_is_flagged_for_proofreading` |
+| R3.19 | `api/tests/test_password_label.py::test_the_forum_password_never_reaches_a_parsed_field` |
+| R3.19 | `api/tests/test_password_label.py::test_a_text_without_password_label_has_no_password_and_no_warning` |
+| R3.19 | `api/tests/test_password_label.py::test_an_unusable_label_value_is_dropped_with_a_warning` |
+| R3.19 | `api/tests/test_password_label.py::test_a_text_with_only_a_password_label_is_not_a_label_source` |
+| R3.19 | `api/tests/test_password_label.py::test_the_labels_saved_in_the_settings_decide_the_password_label` |
+| R3.19 | `api/tests/test_password_label.py::test_a_screenshot_with_a_password_label_fills_the_reference_password` |
+| R3.19 | `api/tests/test_password_label.py::test_the_password_read_from_a_screenshot_is_flagged_for_proofreading` |
+| R3.19 | `api/tests/test_password_label.py::test_a_screenshot_without_password_label_has_no_password` |
+| R3.19 | `api/tests/test_password_label.py::test_an_unusable_label_value_of_a_screenshot_is_dropped_with_a_warning` |
+| R3.19 | `api/tests/test_password_label.py::test_an_inline_slash_separator_is_removed` |
+| R3.19 | `api/tests/test_password_label.py::test_an_inline_pipe_separator_is_removed` |
+| R3.19 | `api/tests/test_password_label.py::test_a_slash_glued_to_the_password_is_kept` |
+| R3.19 | `api/tests/test_password_label.py::test_a_slash_inside_the_password_is_kept` |
+| R3.19 | `api/tests/test_password_label.py::test_a_value_made_only_of_a_separator_gives_nothing` |
+| R3.19 | `api/tests/test_password_label.py::test_the_label_is_used_when_the_nzblnk_password_is_unusable` |
+| R4.1 | `api/tests/test_search_window.py::test_forum_age_format_is_parsed` |
+| R4.1 | `api/tests/test_search_window.py::test_invalid_age_is_none` |
+| R4.1 | `api/tests/test_search_window.py::test_absurd_age_is_none` |
+| R4.2 | `api/tests/test_search_window.py::test_date_dmy_without_time` |
+| R4.2 | `api/tests/test_search_window.py::test_invalid_date_is_none` |
+| R4.2 | `api/tests/test_nzblnk.py::test_date_unix_timestamp_is_accepted` |
+| R4.2 | `api/tests/test_parser.py::test_date_label_with_time_gives_post_time` |
+| R4.2 | `api/tests/test_parser.py::test_date_label_without_time_has_no_post_time` |
+| R4.2 | `api/tests/test_nzblnk.py::test_unix_timestamp_date_is_exposed_exactly` |
+| R4.2 | `api/tests/test_nzblnk.py::test_day_date_has_no_timestamp` |
+| R4.2 | `web/tests/components/post-time-field.test.tsx::post time field (24 h text input) > normalizes 9:05 to 09:05 on blur` |
+| R4.2 | `web/tests/components/post-time-field.test.tsx::post time field (24 h text input) > is a text input, not a native time input` |
+| R4.2 | `web/tests/components/post-time-field.test.tsx::post time field (24 h text input) > accepts 23:45 and sends it as a timestamp` |
+| R4.2 | `web/tests/lib/post-time.test.ts::parsePostTime > rejects out-of-range times` |
+| R4.3 | `api/tests/test_search_window.py::test_age_from_forum_gives_post_day` |
+| R4.3 | `api/tests/test_search_window.py::test_age_crossing_midnight_gives_previous_day` |
+| R4.3 | `api/tests/test_parser.py::test_forum_age_is_converted_to_post_day` |
+| R4.3 | `api/tests/test_parser.py::test_full_example_deduces_post_day_from_age` |
+| R4.3 | `api/tests/test_parser.py::test_date_label_wins_over_age` |
+| R4.3 | `api/tests/test_parser.py::test_nzblnk_date_wins_over_labels` |
+| R4.3 | `api/tests/test_parser.py::test_age_gives_a_post_timestamp` |
+| R4.3 | `api/tests/test_parser.py::test_age_timestamp_is_rounded_down_to_the_minute` |
+| R4.3 | `api/tests/test_parser.py::test_date_label_time_wins_over_age` |
+| R4.3 | `api/tests/test_parser.py::test_nzblnk_unix_date_gives_exact_timestamp_without_warning` |
+| R4.3 | `api/tests/test_parser.py::test_nzblnk_unix_date_fills_the_post_day` |
+| R4.3 | `api/tests/test_parser.py::test_nzblnk_unix_date_wins_over_label_time_and_age` |
+| R4.3 | `api/tests/test_parser.py::test_date_label_with_time_gives_no_timestamp` |
+| R4.3 | `api/tests/test_parser.py::test_no_age_means_no_timestamp_and_no_warning` |
+| R4.4 | `api/tests/test_search_window.py::test_future_post_day_is_rejected` |
+| R4.4 | `api/tests/test_search_window.py::test_tomorrow_is_tolerated_for_time_zones` |
+| R4.4 | `api/tests/test_runner.py::test_prepare_run_rejects_a_future_post_date` |
+| R4.4 | `api/tests/test_parser.py::test_future_date_is_dropped_with_warning` |
+| R4.4 | `api/tests/test_search_window.py::test_timestamp_in_the_future_is_rejected` |
+| R4.4 | `api/tests/test_search_window.py::test_timestamp_within_clock_skew_tolerance_is_accepted` |
+| R4.4 | `api/tests/test_runner.py::test_prepare_run_rejects_a_future_post_timestamp` |
+| R4.4 | `api/tests/test_parser.py::test_nzblnk_unix_date_in_the_future_gives_no_timestamp` |
+| R4.4 | `web/tests/lib/dates.test.ts::isFutureDay (R4.4) > refuses the day after tomorrow` |
+| R4.4 | `api/tests/test_api_queue_launch.py::test_a_post_time_in_the_future_is_a_400` |
+| R4.4 | `api/tests/test_api_queue_launch.py::test_a_post_date_in_the_future_is_a_400` |
+| R4.5 | `api/tests/test_search_window.py::test_post_day_window_has_six_hour_margins` |
+| R4.5 | `api/tests/test_search_window.py::test_date_argument_is_day_month_year` |
+| R4.5 | `api/tests/test_runner.py::test_post_day_is_passed_as_day_date_with_margins` |
+| R4.5 | `api/tests/test_nzbmonkey_config.py::test_window_margins_are_written` |
+| R4.5 | `api/tests/test_search_window.py::test_window_without_timestamp_keeps_day_and_six_hour_margins` |
+| R4.5 | `api/tests/test_queue_manual.py::test_the_post_day_is_the_search_date` |
+| R4.5 | `api/tests/test_queue_manual.py::test_the_post_day_uses_the_day_window_margins` |
+| R4.6 | `api/tests/test_search_window.py::test_window_with_timestamp_uses_one_hour_margins` |
+| R4.6 | `api/tests/test_search_window.py::test_window_with_timestamp_passes_it_as_date_argument` |
+| R4.6 | `api/tests/test_runner.py::test_build_argv_passes_the_timestamp_as_date` |
+| R4.6 | `api/tests/test_runner.py::test_timestamp_run_gets_one_hour_margins_in_the_config` |
+| R4.6 | `api/tests/test_nzbmonkey_config.py::test_timestamp_window_writes_one_hour_margins` |
+| R4.6 | `api/tests/test_schemas.py::test_post_timestamp_is_optional` |
+| R4.6 | `api/tests/test_schemas.py::test_post_timestamp_null_is_accepted` |
+| R4.6 | `api/tests/test_schemas.py::test_post_timestamp_is_accepted` |
+| R4.6 | `api/tests/test_api_queue_launch.py::test_a_post_time_of_the_same_day_is_accepted` |
+| R4.6 | `api/tests/test_queue_manual.py::test_a_post_time_is_the_search_date` |
+| R4.6 | `api/tests/test_queue_manual.py::test_a_post_time_uses_the_timestamp_window_margins` |
+| R4.7 | `api/tests/test_parser.py::test_age_timestamp_comes_with_the_estimate_warning` |
+| R4.7 | `api/tests/test_parser.py::test_label_day_without_time_keeps_its_day_and_takes_the_age_time` |
+| R4.7 | `api/tests/test_parser.py::test_age_timestamp_is_dropped_when_label_day_is_over_a_day_away` |
+| R4.8 | `api/tests/test_search_window.py::test_timestamp_bounds_follow_the_binary_regex` |
+| R4.8 | `api/tests/test_search_window.py::test_timestamp_utc_day_one_day_apart_matches` |
+| R4.8 | `api/tests/test_search_window.py::test_timestamp_utc_day_two_days_apart_does_not_match` |
+| R4.8 | `api/tests/test_schemas.py::test_post_timestamp_out_of_range_is_rejected` |
+| R4.8 | `api/tests/test_schemas.py::test_post_timestamp_must_be_an_integer` |
+| R4.8 | `api/tests/test_schemas.py::test_post_timestamp_two_days_from_the_post_date_is_rejected` |
+| R4.8 | `api/tests/test_schemas.py::test_post_timestamp_one_day_from_the_post_date_is_accepted` |
+| R4.8 | `api/tests/test_api_queue_launch.py::test_a_post_timestamp_of_another_day_is_a_mismatch_located_on_it` |
+| R4.8 | `api/tests/test_api_queue_launch.py::test_a_post_timestamp_out_of_range_has_its_code` |
+| R4.9 | `api/tests/test_settings_models.py::test_search_window_defaults` |
+| R4.9 | `api/tests/test_settings_models.py::test_settings_stored_without_a_search_window_load_with_the_defaults` |
+| R4.9 | `api/tests/test_settings_models.py::test_search_window_survives_a_storage_round_trip` |
+| R4.9 | `api/tests/test_search_window.py::test_window_uses_the_configured_day_margins` |
+| R4.9 | `api/tests/test_search_window.py::test_window_uses_the_configured_timestamp_margins` |
+| R4.9 | `api/tests/test_search_window.py::test_timestamp_margins_do_not_change_a_day_only_window` |
+| R4.9 | `api/tests/test_search_window.py::test_day_margins_do_not_change_a_timestamp_window` |
+| R4.9 | `api/tests/test_runner.py::test_prepare_run_reads_the_margins_from_the_settings_it_is_given` |
+| R4.9 | `api/tests/test_runner.py::test_day_run_writes_the_configured_day_margins` |
+| R4.9 | `api/tests/test_runner.py::test_timestamp_run_writes_the_configured_timestamp_margins` |
+| R4.9 | `api/tests/test_nzbmonkey_config.py::test_configured_margins_are_written_unchanged` |
+| R4.9 | `api/tests/test_nzbmonkey_config.py::test_zero_forward_hours_is_written_as_is` |
+| R4.9 | `api/tests/test_api_settings.py::test_get_returns_the_default_search_window` |
+| R4.9 | `api/tests/test_api_settings.py::test_a_partial_search_window_update_keeps_the_other_values` |
+| R4.9 | `api/tests/test_settings_models.py::test_partial_search_window_update_keeps_the_other_values` |
+| R4.9 | `api/tests/test_settings_models.py::test_search_window_update_leaves_the_other_sections_untouched` |
+| R4.9 | `web/tests/lib/search-window-form.test.ts::search window form > has the documented defaults` |
+| R4.9 | `web/tests/lib/search-window-form.test.ts::search window form > builds a partial update with the changed margins only` |
+| R4.9 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > sends only the changed margins, 0 hours after included` |
+| R4.9 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > restores the defaults in the form without saving` |
+| R4.9 | `web/tests/components/post-time-field.test.tsx::post time hint with the saved search window > uses the saved symmetric timestamp margins` |
+| R4.9 | `web/tests/components/post-time-field.test.tsx::post time hint with the saved search window > uses the saved day margins when no time is set` |
+| R4.9 | `web/tests/components/post-time-field.test.tsx::post time hint with the saved search window > falls back to the defaults when the settings cannot be read` |
+| R4.10 | `api/tests/test_settings_models.py::test_zero_hours_back_is_refused` |
+| R4.10 | `api/tests/test_settings_models.py::test_more_than_168_hours_is_refused` |
+| R4.10 | `api/tests/test_settings_models.py::test_hours_back_bounds_are_accepted` |
+| R4.10 | `api/tests/test_settings_models.py::test_hours_forward_bounds_are_accepted` |
+| R4.10 | `api/tests/test_settings_models.py::test_hours_must_be_whole_non_negative_numbers` |
+| R4.10 | `api/tests/test_api_settings.py::test_invalid_search_window_is_a_422_and_changes_nothing` |
+| R4.10 | `api/tests/test_api_settings.py::test_search_window_error_names_the_field_without_echoing_the_value` |
+| R4.10 | `web/tests/lib/search-window-form.test.ts::search window form > refuses 0 hours before` |
+| R4.10 | `web/tests/lib/search-window-form.test.ts::search window form > accepts 0 hours after` |
+| R4.10 | `web/tests/lib/search-window-form.test.ts::search window form > refuses 169 hours` |
+| R4.10 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > refuses 0 hours before and does not call the API` |
+| R4.10 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > refuses 169 hours after` |
+| R4.11 | `api/tests/test_settings_models.py::test_overview_defaults_are_15_seconds_and_3_retries` |
+| R4.11 | `api/tests/test_settings_models.py::test_settings_stored_without_overview_values_load_with_the_defaults` |
+| R4.11 | `api/tests/test_settings_models.py::test_partial_overview_update_keeps_the_window_margins` |
+| R4.11 | `api/tests/test_settings_models.py::test_public_view_shows_the_overview_values` |
+| R4.11 | `api/tests/test_nzbmonkey_config.py::test_default_overview_values_are_written` |
+| R4.11 | `api/tests/test_nzbmonkey_config.py::test_configured_overview_values_are_written` |
+| R4.11 | `api/tests/test_api_settings.py::test_overview_values_can_be_updated_alone` |
+| R4.11 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > shows the Usenet server requests group with the saved values` |
+| R4.11 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > sends only the changed overview value` |
+| R4.11 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > restores the overview defaults 15 s and 3 retries` |
+| R4.11 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > renders the Usenet server requests group in French` |
+| R4.12 | `api/tests/test_settings_models.py::test_zero_overview_value_is_refused` |
+| R4.12 | `api/tests/test_settings_models.py::test_overview_value_above_the_maximum_is_refused` |
+| R4.12 | `api/tests/test_settings_models.py::test_overview_bounds_are_accepted` |
+| R4.12 | `api/tests/test_settings_models.py::test_overview_timeout_must_be_a_whole_positive_number` |
+| R4.12 | `api/tests/test_api_settings.py::test_invalid_overview_values_are_a_422_and_change_nothing` |
+| R4.12 | `web/tests/lib/search-window-form.test.ts::overview request settings > refuses a timeout of 0 seconds` |
+| R4.12 | `web/tests/lib/search-window-form.test.ts::overview request settings > refuses a timeout above 300 seconds and accepts 300` |
+| R4.12 | `web/tests/lib/search-window-form.test.ts::overview request settings > refuses 0 retries and 11 retries, accepts 1 and 10` |
+| R4.12 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > refuses a timeout of 0 and does not call the API` |
+| R4.12 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > refuses 11 retries` |
+| R5.1 | `api/tests/test_categories.py::test_series_label_maps_to_sonarr` |
+| R5.1 | `api/tests/test_categories.py::test_movies_label_maps_to_radarr` |
+| R5.1 | `api/tests/test_categories.py::test_forum_path_with_series_maps_to_sonarr` |
+| R5.1 | `api/tests/test_categories.py::test_forum_path_with_movies_maps_to_radarr` |
+| R5.2 | `api/tests/test_categories.py::test_matching_ignores_accents_and_case` |
+| R5.2 | `api/tests/test_categories.py::test_prefix_rule_does_not_match_mid_label` |
+| R5.2 | `api/tests/test_categories.py::test_first_matching_rule_wins` |
+| R5.2 | `api/tests/test_categories.py::test_glob_with_many_stars_stays_fast` |
+| R5.3 | `api/tests/test_categories.py::test_unknown_label_is_unresolved` |
+| R5.3 | `api/tests/test_parser.py::test_unknown_category_is_left_for_the_user` |
+| R5.4 | `api/tests/test_categories.py::test_rule_category_overrides_configured_name` |
+| R5.4 | `api/tests/test_categories.py::test_none_target_sends_without_category` |
+| R5.4 | `api/tests/test_categories.py::test_empty_configured_name_means_no_category` |
+| R5.4 | `api/tests/test_runner.py::test_prepare_run_applies_the_matching_rule_category` |
+| R5.4 | `api/tests/test_runner.py::test_prepare_run_ignores_rule_category_when_user_changed_target` |
+| R5.4 | `api/tests/test_runner.py::test_prepare_run_without_label_uses_configured_name` |
+| R5.4 | `web/tests/lib/grab-form.test.ts::run request > sends the forum category label so a rule's NZBGet category applies (R5.4)` |
+| R5.4 | `api/tests/test_queue_manual.py::test_the_target_gives_the_settings_category` |
+| R5.4 | `api/tests/test_queue_manual.py::test_a_forced_nzbget_category_wins` |
+| R6.1 | `api/tests/test_nzbmonkey_config.py::test_only_directsearch_is_enabled` |
+| R6.1 | `api/tests/test_nzbmonkey_config.py::test_generated_sections_and_keys_are_exactly_the_verified_ones` |
+| R6.1 | `api/tests/test_nzbmonkey_config.py::test_wait_times_are_one_second_because_zero_is_ignored` |
+| R6.1 | `api/tests/test_runner.py::test_config_content_is_directsearch_only` |
+| R6.2 | `api/tests/test_nzbmonkey_config.py::test_missing_required_usenet_setting_is_an_error` |
+| R6.2 | `api/tests/test_nzbmonkey_config.py::test_default_settings_are_not_enough_to_generate` |
+| R6.2 | `api/tests/test_runner.py::test_missing_settings_fail_without_starting_anything` |
+| R6.2 | `api/tests/test_api_queue_launch.py::test_an_unconfigured_usenet_provider_is_a_409` |
+| R6.2 | `api/tests/test_queue_worker.py::test_a_missing_usenet_provider_is_usenet_not_configured` |
+| R6.3 | `api/tests/test_nzbmonkey_config.py::test_injection_attempts_in_secrets_are_refused` |
+| R6.3 | `api/tests/test_nzbmonkey_config.py::test_injection_attempt_in_the_save_path_is_refused` |
+| R6.3 | `api/tests/test_nzbmonkey_config.py::test_nzbget_credentials_are_not_in_the_binary_configuration` |
+| R6.3 | `api/tests/test_nzbmonkey_config.py::test_injection_attempt_in_host_is_refused` |
+| R6.4 | `api/tests/test_runner.py::test_argv_is_a_list_with_expected_shape` |
+| R6.4 | `api/tests/test_runner.py::test_build_argv_always_passes_date` |
+| R6.4 | `api/tests/test_runner.py::test_no_category_option_when_none_is_resolved` |
+| R6.4 | `api/tests/test_runner.py::test_poster_is_never_passed` |
+| R6.4 | `api/tests/test_runner.py::test_title_defaults_to_subject_in_argv` |
+| R6.4 | `api/tests/test_runner.py::test_prepare_run_resolves_the_category_from_settings` |
+| R6.4 | `api/tests/test_runner.py::test_prepare_run_rejects_a_future_post_date` |
+| R6.5 | `api/tests/test_runner.py::test_second_concurrent_run_gets_a_busy_error` |
+| R6.5 | `api/tests/test_queue_manual.py::test_entries_are_processed_in_arrival_order` |
+| R6.5 | `api/tests/test_queue_manual.py::test_a_priority_entry_never_interrupts_the_one_in_progress` |
+| R6.6 | `api/tests/test_runner.py::test_process_runs_in_a_minimal_environment_with_private_home` |
+| R6.6 | `api/tests/test_runner.py::test_config_file_and_directory_are_private_while_running` |
+| R6.6 | `api/tests/test_runner.py::test_run_dir_is_not_world_readable_during_run` |
+| R6.6 | `api/tests/test_runner.py::test_tmp_dir_is_created_private_when_missing` |
+| R6.6 | `api/tests/test_runner.py::test_temp_dir_removed_after_success` |
+| R6.6 | `api/tests/test_runner.py::test_temp_dir_removed_after_failure` |
+| R6.6 | `api/tests/test_runner.py::test_temp_dir_removed_after_timeout_and_process_is_stopped` |
+| R6.6 | `api/tests/test_runner.py::test_temp_dir_removed_after_cancel` |
+| R6.6 | `api/tests/test_runner.py::test_temp_dir_removed_when_the_binary_cannot_start` |
+| R6.7 | `api/tests/test_runner.py::test_exit_code_zero_is_success_and_one_is_failure` |
+| R6.7 | `api/tests/test_runner.py::test_temp_dir_removed_after_timeout_and_process_is_stopped` |
+| R6.7 | `api/tests/test_runner.py::test_sigterm_ignoring_process_is_killed_after_the_grace_period` |
+| R6.7 | `api/tests/test_runner.py::test_runner_config_from_env` |
+| R6.7 | `api/tests/test_runner.py::test_runner_config_defaults` |
+| R6.7 | `api/tests/test_queue_worker.py::test_a_run_over_the_time_limit_is_search_timeout` |
+| R6.7 | `api/tests/test_api_queue.py::test_cancel_of_a_searching_item_stops_its_run_then_cancels` |
+| R6.8 | `api/tests/test_api_queue_launch.py::test_no_route_reads_or_follows_a_run` |
+| R6.8 | `api/tests/test_queue_manual.py::test_a_sent_entry_has_its_times_and_run` |
+| R6.9 | `api/tests/test_queue_worker.py::test_error_code_of_a_timeout` |
+| R6.9 | `api/tests/test_queue_worker.py::test_error_code_of_a_cancelled_run_is_interrupted` |
+| R6.10 | `api/tests/test_runner.py::test_each_group_is_a_separate_argument` |
+| R6.10 | `api/tests/test_runner.py::test_no_argument_holds_several_groups` |
+| R6.10 | `api/tests/test_runner.py::test_group_list_is_followed_by_an_option` |
+| R6.11 | `api/tests/test_nzbmonkey_config.py::test_the_binary_only_retrieves_the_nzb` |
+| R6.11 | `api/tests/test_nzbmonkey_config.py::test_execute_section_saves_into_the_given_directory_without_side_effects` |
+| R6.11 | `api/tests/test_nzbmonkey_config.py::test_the_password_never_goes_to_the_file_name` |
+| R6.11 | `api/tests/test_nzbmonkey_config.py::test_nzbget_credentials_are_not_in_the_binary_configuration` |
+| R6.11 | `api/tests/test_nzbmonkey_config.py::test_the_reference_password_is_never_in_the_configuration` |
+| R6.11 | `api/tests/test_nzbmonkey_config.py::test_a_relative_save_path_is_refused` |
+| R6.11 | `api/tests/test_nzbmonkey_config.py::test_injection_attempt_in_the_save_path_is_refused` |
+| R6.11 | `api/tests/test_nzbmonkey_config.py::test_generated_sections_and_keys_are_exactly_the_verified_ones` |
+| R6.11 | `api/tests/test_runner.py::test_the_binary_gets_an_existing_private_save_directory_inside_the_run_directory` |
+| R6.11 | `api/tests/test_runner.py::test_the_nzbget_credentials_are_not_given_to_the_binary` |
+| R6.11 | `api/tests/test_runner.py::test_the_password_is_not_in_the_name_of_the_saved_file` |
+| R6.12 | `api/tests/test_runner.py::test_the_nzb_is_read_into_memory_and_the_file_is_deleted` |
+| R6.12 | `api/tests/test_runner.py::test_the_nzb_is_deleted_from_disk_before_the_run_directory_is_removed` |
+| R6.12 | `api/tests/test_runner.py::test_a_bad_nzb_directory_content_fails_the_run_and_cleans_up` |
+| R6.12 | `api/tests/test_runner.py::test_a_failed_binary_never_yields_an_nzb` |
+| R6.12 | `api/tests/test_nzb_file.py::test_the_single_nzb_is_returned_and_deleted` |
+| R6.12 | `api/tests/test_nzb_file.py::test_no_file_is_an_error` |
+| R6.12 | `api/tests/test_nzb_file.py::test_two_files_are_refused` |
+| R6.12 | `api/tests/test_nzb_file.py::test_a_symlink_is_refused_and_its_target_is_left_alone` |
+| R6.12 | `api/tests/test_nzb_file.py::test_a_directory_named_like_an_nzb_is_refused` |
+| R6.12 | `api/tests/test_nzb_file.py::test_a_fifo_is_refused_without_blocking` |
+| R6.12 | `api/tests/test_nzb_file.py::test_an_oversized_file_is_refused_and_deleted` |
+| R6.12 | `api/tests/test_nzb_file.py::test_the_size_is_also_enforced_while_reading` |
+| R6.12 | `api/tests/test_nzb_file.py::test_error_messages_never_contain_the_file_name` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_the_namespace_is_optional` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_the_standard_namespace_is_accepted` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_a_foreign_namespace_is_refused` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_the_standard_nzb_doctype_written_by_the_binary_is_accepted` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_a_document_without_doctype_is_accepted` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_another_doctype_is_refused` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_a_doctype_with_an_internal_subset_is_refused` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_an_entity_declaration_is_refused_even_after_the_standard_doctype` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_a_second_doctype_is_refused_even_after_the_standard_one` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_a_lowercase_doctype_is_refused` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_utf16_cannot_hide_a_doctype` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_billion_laughs_is_refused_before_any_expansion` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_malformed_xml_is_refused` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_empty_content_is_refused` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_a_non_nzb_root_is_refused` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_an_nzb_without_file_is_refused` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_a_non_numeric_segment_size_is_refused` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_an_oversized_document_is_refused` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_error_messages_do_not_echo_the_content` |
+| R7.1 | `api/tests/test_redaction.py::test_known_secret_is_masked_anywhere_in_a_line` |
+| R7.1 | `api/tests/test_redaction.py::test_every_secret_is_masked` |
+| R7.1 | `api/tests/test_redaction.py::test_url_encoded_variants_are_masked` |
+| R7.1 | `api/tests/test_redaction.py::test_lowercase_percent_encoding_is_masked` |
+| R7.1 | `api/tests/test_redaction.py::test_password_line_is_masked_even_if_the_value_is_unknown` |
+| R7.1 | `api/tests/test_redaction.py::test_password_line_is_masked_case_insensitively_and_with_equals` |
+| R7.1 | `api/tests/test_redaction.py::test_ansi_sequences_are_stripped` |
+| R7.1 | `api/tests/test_redaction.py::test_secret_split_by_ansi_codes_is_still_masked` |
+| R7.1 | `api/tests/test_redaction.py::test_control_characters_are_removed` |
+| R7.1 | `api/tests/test_redaction.py::test_countdown_lines_are_dropped` |
+| R7.1 | `api/tests/test_redaction.py::test_real_countdown_with_cursor_resets_yields_no_events` |
+| R7.1 | `api/tests/test_redaction.py::test_long_lines_are_capped_after_redaction` |
+| R7.1 | `api/tests/test_redaction.py::test_overlapping_secrets_leave_no_leftover` |
+| R7.1 | `api/tests/test_redaction.py::test_overlong_line_is_cut_without_exposing_a_partial_secret` |
+| R7.1 | `api/tests/test_redaction.py::test_lines_are_classified` |
+| R7.1 | `api/tests/test_runner.py::test_output_never_contains_any_secret` |
+| R7.1 | `api/tests/test_runner.py::test_password_line_is_masked_and_other_lines_are_kept` |
+| R7.1 | `api/tests/test_runner.py::test_countdown_lines_are_not_forwarded` |
+| R7.1 | `api/tests/test_runner.py::test_ansi_codes_are_stripped_from_every_line` |
+| R7.1 | `api/tests/test_runner.py::test_binary_output_is_never_logged_with_the_command_line` |
+| R7.1 | `api/tests/test_queue_logs.py::test_the_reference_password_never_reaches_the_log` |
+| R7.1 | `api/tests/test_queue_logs.py::test_the_usenet_credentials_never_reach_the_log` |
+| R7.1 | `api/tests/test_queue_logs.py::test_the_stored_log_never_holds_a_secret` |
+| R7.2 | `api/tests/test_config_store.py::test_secrets_are_encrypted_at_rest_in_the_database` |
+| R7.2 | `api/tests/test_config_store.py::test_round_trip` |
+| R7.2 | `api/tests/test_config_store.py::test_missing_key_is_a_clear_error` |
+| R7.2 | `api/tests/test_config_store.py::test_invalid_key_is_a_clear_error_that_does_not_echo_it` |
+| R7.2 | `api/tests/test_config_store.py::test_wrong_key_gives_a_clear_error` |
+| R7.2 | `api/tests/test_config_store.py::test_tampered_secret_is_refused` |
+| R7.2 | `api/tests/test_config_store.py::test_from_env_without_key_fails` |
+| R7.2 | `api/tests/test_config_store.py::test_no_key_is_ever_generated_implicitly` |
+| R7.2 | `api/tests/test_api_startup.py::test_missing_secret_key_stops_the_startup_with_a_clear_message` |
+| R7.2 | `api/tests/test_api_startup.py::test_invalid_secret_key_stops_the_startup_without_echoing_it` |
+| R7.2 | `api/tests/test_api_settings.py::test_settings_are_saved_encrypted` |
+| R7.2 | `api/tests/test_api_settings.py::test_unreadable_store_is_a_503_with_a_safe_message` |
+| R7.2 | `api/tests/test_settings_storage.py::test_secrets_are_encrypted_in_their_rows` |
+| R7.2 | `api/tests/test_settings_storage.py::test_no_secret_is_readable_anywhere_on_disk` |
+| R7.2 | `api/tests/test_settings_storage.py::test_a_wrong_key_fails_clearly_when_secrets_are_stored` |
+| R7.2 | `api/tests/test_settings_storage.py::test_a_wrong_key_fails_clearly_with_nothing_secret_stored` |
+| R7.2 | `api/tests/test_settings_storage.py::test_settings_round_trip_through_a_new_store` |
+| R7.2 | `api/tests/test_settings_storage.py::test_a_cleared_secret_has_no_row` |
+| R7.2 | `api/tests/test_settings_storage.py::test_a_partial_update_keeps_the_other_values_and_secrets` |
+| R7.3 | `api/tests/test_config_store.py::test_file_mode_is_0600_and_directory_0700` |
+| R7.3 | `api/tests/test_config_store.py::test_existing_loose_directory_is_tightened` |
+| R7.3 | `api/tests/test_config_store.py::test_the_data_directory_only_holds_the_database_files` |
+| R7.3 | `api/tests/test_config_store.py::test_failed_write_rolls_back_and_keeps_the_previous_settings` |
+| R7.3 | `api/tests/test_config_store.py::test_empty_database_returns_the_defaults` |
+| R7.3 | `api/tests/test_config_store.py::test_from_env_reads_key_and_data_dir` |
+| R7.3 | `api/tests/test_settings_storage.py::test_the_database_file_and_directory_are_private` |
+| R7.3 | `api/tests/test_settings_storage.py::test_missing_sections_load_with_their_defaults` |
+| R7.3 | `api/tests/test_db.py::test_the_file_is_0600_and_the_directory_0700` |
+| R7.3 | `api/tests/test_db.py::test_a_failing_transaction_is_rolled_back` |
+| R7.4 | `api/tests/test_settings_models.py::test_update_without_password_keeps_the_existing_secret` |
+| R7.4 | `api/tests/test_settings_models.py::test_update_with_explicit_none_password_keeps_the_existing_secret` |
+| R7.4 | `api/tests/test_settings_models.py::test_update_with_a_value_replaces_the_secret` |
+| R7.4 | `api/tests/test_settings_models.py::test_update_with_clear_removes_the_secret` |
+| R7.4 | `api/tests/test_settings_models.py::test_password_and_clear_together_are_refused` |
+| R7.4 | `api/tests/test_settings_models.py::test_public_view_replaces_secrets_by_configured_flag` |
+| R7.4 | `api/tests/test_settings_models.py::test_public_view_never_contains_a_secret_value` |
+| R7.4 | `api/tests/test_settings_models.py::test_secrets_are_masked_in_repr_and_default_dump` |
+| R7.4 | `api/tests/test_settings_models.py::test_storage_dump_contains_the_secret_in_clear` |
+| R7.4 | `api/tests/test_config_store.py::test_update_without_password_keeps_the_stored_secret` |
+| R7.4 | `api/tests/test_config_store.py::test_update_replaces_then_clears_the_secret` |
+| R7.4 | `api/tests/test_config_store.py::test_public_view_from_store_has_no_secret_value` |
+| R7.4 | `api/tests/test_api_settings.py::test_get_returns_the_defaults_when_nothing_is_saved` |
+| R7.4 | `api/tests/test_api_settings.py::test_get_never_returns_a_secret_value` |
+| R7.4 | `api/tests/test_api_settings.py::test_put_without_password_keeps_the_stored_secret` |
+| R7.4 | `api/tests/test_api_settings.py::test_put_with_a_password_replaces_it_and_never_echoes_it` |
+| R7.4 | `api/tests/test_api_settings.py::test_put_with_clear_password_removes_the_secret` |
+| R7.4 | `api/tests/test_api_settings.py::test_password_and_clear_password_together_are_a_422` |
+| R7.4 | `web/tests/lib/settings-form.test.ts::secret semantics (R7.4) > keeps the stored secret when the input is empty (no password key)` |
+| R7.4 | `web/tests/lib/settings-form.test.ts::secret semantics (R7.4) > clears the secret on the explicit action` |
+| R7.5 | `api/tests/test_runner.py::test_spec_repr_hides_secrets` |
+| R7.5 | `api/tests/test_schemas.py::test_reference_password_is_masked_in_repr_and_dump` |
+| R7.5 | `api/tests/test_api_queue_launch.py::test_the_response_never_holds_the_password` |
+| R7.5 | `api/tests/test_queue_manual.py::test_the_password_is_stored_encrypted` |
+| R7.5 | `api/tests/test_queue_manual.py::test_the_password_is_nowhere_in_clear_on_disk` |
+| R7.5 | `api/tests/test_queue_manual.py::test_the_password_is_in_no_api_response` |
+| R7.5 | `api/tests/test_queue_manual.py::test_a_manual_entry_repr_hides_the_password` |
+| R7.6 | `api/tests/test_settings_models.py::test_public_view_shows_the_search_window_values` |
+| R7.6 | `api/tests/test_settings_storage.py::test_non_secret_values_are_stored_readable` |
+| R7.7 | `api/tests/test_admin_store.py::test_the_hash_is_not_reversibly_encrypted` |
+| R7.7 | `api/tests/test_admin_store.py::test_a_silent_rehash_keeps_the_password_change_date` |
+| R7.7 | `api/tests/test_api_auth.py::test_stored_hash_is_argon2id_and_the_password_is_never_on_disk` |
+| R8.1 | `api/tests/test_settings_models.py::test_valid_hosts_are_accepted` |
+| R8.1 | `api/tests/test_settings_models.py::test_invalid_hosts_are_rejected` |
+| R8.1 | `api/tests/test_settings_models.py::test_invalid_port_is_rejected` |
+| R8.1 | `api/tests/test_settings_models.py::test_port_bounds_are_accepted` |
+| R8.1 | `api/tests/test_settings_models.py::test_connections_out_of_range_are_rejected` |
+| R8.1 | `api/tests/test_settings_models.py::test_empty_secret_and_control_characters_are_rejected` |
+| R8.1 | `api/tests/test_settings_models.py::test_unknown_field_is_rejected` |
+| R8.1 | `api/tests/test_settings_models.py::test_category_names_must_be_trimmed` |
+| R8.1 | `api/tests/test_api_settings.py::test_invalid_settings_are_a_422_and_change_nothing` |
+| R8.1 | `api/tests/test_api_settings.py::test_only_the_fields_sent_are_modified` |
+| R8.1 | `api/tests/test_api_settings.py::test_categories_can_be_replaced` |
+| R8.2 | `api/tests/test_settings_models.py::test_defaults` |
+| R8.2 | `api/tests/test_settings_models.py::test_update_can_replace_category_rules` |
+| R8.2 | `api/tests/test_settings_models.py::test_update_of_category_names_keeps_the_rules` |
+| R8.2 | `api/tests/test_settings_models.py::test_update_changes_only_explicitly_set_fields` |
+| R8.2 | `api/tests/test_settings_models.py::test_update_with_explicit_none_clears_an_optional_field` |
+| R8.2 | `api/tests/test_settings_models.py::test_update_of_one_section_leaves_the_others_untouched` |
+| R8.3 | `api/tests/test_settings_models.py::test_host_error_never_echoes_the_value` |
+| R8.3 | `api/tests/test_settings_models.py::test_invalid_update_value_is_rejected_without_echo` |
+| R8.4 | `api/tests/test_api_parsing_settings.py::test_the_labels_default_to_the_builtin_ones` |
+| R8.4 | `api/tests/test_api_parsing_settings.py::test_the_exclusions_default_to_an_empty_list` |
+| R8.4 | `api/tests/test_api_parsing_settings.py::test_a_database_without_the_sections_reads_the_defaults` |
+| R8.4 | `api/tests/test_api_parsing_settings.py::test_saved_labels_are_returned_and_stored` |
+| R8.4 | `api/tests/test_api_parsing_settings.py::test_saved_exclusions_are_returned_with_their_order` |
+| R8.4 | `api/tests/test_api_parsing_settings.py::test_an_update_of_another_section_keeps_the_labels` |
+| R9.1 | `api/tests/test_ocr.py::test_allowed_formats_are_accepted` |
+| R9.1 | `api/tests/test_ocr.py::test_oversized_image_is_rejected_before_any_processing` |
+| R9.1 | `api/tests/test_ocr.py::test_image_exactly_at_the_size_limit_passes_the_size_check` |
+| R9.1 | `api/tests/test_ocr.py::test_unsupported_format_is_rejected` |
+| R9.1 | `api/tests/test_ocr.py::test_non_image_data_is_rejected` |
+| R9.1 | `api/tests/test_ocr.py::test_too_many_pixels_is_rejected` |
+| R9.1 | `api/tests/test_ocr.py::test_pixel_limit_is_inclusive` |
+| R9.1 | `api/tests/test_ocr.py::test_truncated_image_is_rejected` |
+| R9.1 | `api/tests/test_ocr.py::test_animated_gif_uses_the_first_frame_only` |
+| R9.1 | `api/tests/test_ocr.py::test_transparency_is_flattened_on_white` |
+| R9.2 | `api/tests/test_ocr.py::test_tesseract_receives_the_image_on_stdin_and_args_are_a_list` |
+| R9.2 | `api/tests/test_ocr.py::test_real_tesseract_recognizes_synthetic_text` |
+| R9.3 | `api/tests/test_ocr.py::test_concurrency_is_limited` |
+| R9.3 | `api/tests/test_ocr.py::test_timeout_kills_the_process` |
+| R9.3 | `api/tests/test_ocr.py::test_tesseract_failure_is_sanitized` |
+| R9.3 | `api/tests/test_ocr.py::test_missing_tesseract_binary_is_reported` |
+| R9.3 | `api/tests/test_ocr.py::test_error_messages_never_contain_input_data` |
+| R9.4 | `api/tests/test_ocr.py::test_ocr_output_is_cleaned_and_capped` |
+| R10.1 | `api/tests/test_api_auth.py::test_environment_password_is_ignored_once_a_hash_is_stored` |
+| R10.1 | `api/tests/test_api_auth.py::test_changed_password_survives_a_restart` |
+| R10.1 | `api/tests/test_api_auth.py::test_stored_hash_is_argon2id_and_the_password_is_never_on_disk` |
+| R10.1 | `api/tests/test_api_auth.py::test_production_hasher_is_argon2id` |
+| R10.1 | `api/tests/test_api_auth.py::test_hash_is_upgraded_when_the_parameters_are_strengthened` |
+| R10.1 | `api/tests/test_api_startup.py::test_first_start_without_admin_password_fails_clearly` |
+| R10.1 | `api/tests/test_api_startup.py::test_weak_initial_admin_password_fails_without_echoing_it` |
+| R10.1 | `api/tests/test_api_startup.py::test_admin_password_is_not_needed_after_the_first_start` |
+| R10.1 | `api/tests/test_api_startup.py::test_the_plaintext_admin_password_is_not_kept_after_startup` |
+| R10.1 | `api/tests/test_api_startup.py::test_default_admin_username_is_admin` |
+| R10.1 | `api/tests/test_api_startup.py::test_admin_username_comes_from_the_environment` |
+| R10.1 | `api/tests/test_api_startup.py::test_invalid_admin_username_is_refused` |
+| R10.1 | `api/tests/test_admin_store.py::test_no_hash_before_the_first_start` |
+| R10.1 | `api/tests/test_admin_store.py::test_hash_round_trip` |
+| R10.1 | `api/tests/test_admin_store.py::test_the_hash_is_stored_as_a_hash_and_the_file_is_private` |
+| R10.1 | `api/tests/test_admin_store.py::test_saving_the_hash_does_not_create_settings` |
+| R10.1 | `api/tests/test_admin_store.py::test_saving_the_settings_keeps_the_hash` |
+| R10.1 | `api/tests/test_admin_store.py::test_replacing_the_hash_keeps_a_single_row_and_the_creation_date` |
+| R10.1 | `api/tests/test_admin_store.py::test_a_wrong_key_is_detected_even_without_any_stored_secret` |
+| R10.1 | `api/tests/test_admin_store.py::test_an_empty_stored_hash_is_reported_as_corrupt` |
+| R10.2 | `api/tests/test_api_auth.py::test_bad_user_and_bad_password_give_identical_responses` |
+| R10.2 | `api/tests/test_api_auth.py::test_failure_message_does_not_reveal_which_part_was_wrong` |
+| R10.2 | `api/tests/test_api_auth.py::test_every_login_attempt_costs_exactly_one_hash_verification` |
+| R10.3 | `api/tests/test_api_auth.py::test_a_failed_login_is_delayed_by_a_fixed_pause` |
+| R10.3 | `api/tests/test_api_auth.py::test_sixth_failed_login_from_an_ip_gets_429_with_retry_after` |
+| R10.3 | `api/tests/test_api_auth.py::test_correct_password_is_refused_while_the_ip_is_blocked` |
+| R10.3 | `api/tests/test_api_auth.py::test_login_works_again_once_the_window_has_passed` |
+| R10.3 | `api/tests/test_api_auth.py::test_successful_login_resets_the_failure_count` |
+| R10.3 | `api/tests/test_api_auth.py::test_global_failure_limit_blocks_other_addresses` |
+| R10.3 | `api/tests/test_api_auth.py::test_wrong_current_passwords_count_toward_the_rate_limit` |
+| R10.3 | `api/tests/test_api_auth.py::test_policy_refusals_do_not_count_toward_the_rate_limit` |
+| R10.3 | `api/tests/test_login_throttle.py::test_fresh_client_is_not_blocked` |
+| R10.3 | `api/tests/test_login_throttle.py::test_ip_is_blocked_after_too_many_failures` |
+| R10.3 | `api/tests/test_login_throttle.py::test_other_ip_is_not_blocked_by_a_single_ip_limit` |
+| R10.3 | `api/tests/test_login_throttle.py::test_global_limit_blocks_every_ip` |
+| R10.3 | `api/tests/test_login_throttle.py::test_block_ends_when_the_window_has_elapsed` |
+| R10.3 | `api/tests/test_login_throttle.py::test_retry_after_shrinks_as_time_passes` |
+| R10.3 | `api/tests/test_login_throttle.py::test_success_clears_the_ip_failures` |
+| R10.3 | `api/tests/test_login_throttle.py::test_forgiven_attempt_does_not_count` |
+| R10.4 | `api/tests/test_api_auth.py::test_login_returns_the_session_state_and_a_csrf_token` |
+| R10.4 | `api/tests/test_api_auth.py::test_session_cookie_is_httponly_samesite_strict_with_root_path` |
+| R10.4 | `api/tests/test_api_auth.py::test_cookie_is_not_secure_over_plain_http_in_auto_mode` |
+| R10.4 | `api/tests/test_api_auth.py::test_cookie_is_secure_over_https_in_auto_mode` |
+| R10.4 | `api/tests/test_api_auth.py::test_cookie_secure_true_forces_the_flag_over_http` |
+| R10.4 | `api/tests/test_api_auth.py::test_cookie_secure_false_never_sets_the_flag_even_over_https` |
+| R10.4 | `api/tests/test_api_auth.py::test_session_endpoint_is_anonymous_without_cookie` |
+| R10.4 | `api/tests/test_api_auth.py::test_session_endpoint_returns_the_csrf_token_of_the_session` |
+| R10.4 | `api/tests/test_api_startup.py::test_cookie_secure_mode_must_be_known` |
+| R10.4 | `api/tests/test_api_startup.py::test_cookie_secure_mode_is_case_insensitive` |
+| R10.4 | `api/tests/test_sessions.py::test_session_tokens_and_csrf_tokens_are_random_and_distinct` |
+| R10.4 | `api/tests/test_sessions.py::test_valid_session_is_found` |
+| R10.4 | `api/tests/test_sessions.py::test_unknown_or_empty_token_is_not_found` |
+| R10.4 | `api/tests/test_sessions.py::test_number_of_sessions_is_bounded` |
+| R10.4 | `api/tests/test_sessions.py::test_tokens_are_not_kept_in_clear_as_keys` |
+| R10.5 | `api/tests/test_api_auth.py::test_session_expires_after_two_idle_hours` |
+| R10.5 | `api/tests/test_api_auth.py::test_activity_keeps_the_session_alive_within_the_idle_timeout` |
+| R10.5 | `api/tests/test_api_auth.py::test_session_expires_after_twelve_hours_even_if_active` |
+| R10.5 | `api/tests/test_api_auth.py::test_login_issues_a_new_session_id_each_time` |
+| R10.5 | `api/tests/test_api_auth.py::test_login_invalidates_the_session_it_replaces` |
+| R10.5 | `api/tests/test_api_auth.py::test_logout_invalidates_the_session_and_clears_the_cookie` |
+| R10.5 | `api/tests/test_api_auth.py::test_password_change_rotates_the_current_session` |
+| R10.5 | `api/tests/test_sessions.py::test_session_expires_after_the_idle_timeout` |
+| R10.5 | `api/tests/test_sessions.py::test_activity_refreshes_the_idle_timer` |
+| R10.5 | `api/tests/test_sessions.py::test_session_expires_after_the_absolute_lifetime_despite_activity` |
+| R10.5 | `api/tests/test_sessions.py::test_rotation_changes_tokens_but_keeps_the_creation_time` |
+| R10.5 | `api/tests/test_sessions.py::test_destroy_invalidates_the_session` |
+| R10.6 | `api/tests/test_api_auth.py::test_password_change_switches_the_password` |
+| R10.6 | `api/tests/test_api_auth.py::test_password_change_invalidates_every_other_session` |
+| R10.6 | `api/tests/test_api_auth.py::test_wrong_current_password_is_refused` |
+| R10.6 | `api/tests/test_api_auth.py::test_new_password_and_confirmation_must_match` |
+| R10.6 | `api/tests/test_api_auth.py::test_new_password_shorter_than_five_characters_is_refused` |
+| R10.6 | `api/tests/test_api_auth.py::test_new_password_of_exactly_five_characters_is_accepted` |
+| R10.6 | `api/tests/test_api_auth.py::test_new_password_longer_than_three_hundred_characters_is_refused` |
+| R10.6 | `api/tests/test_api_auth.py::test_new_password_of_exactly_three_hundred_characters_is_accepted` |
+| R10.6 | `api/tests/test_api_auth.py::test_new_password_must_differ_from_the_current_one` |
+| R10.6 | `api/tests/test_api_auth.py::test_new_password_with_control_characters_is_refused` |
+| R10.6 | `api/tests/test_sessions.py::test_destroy_others_keeps_only_the_given_session` |
+| R10.6 | `web/tests/lib/validation.test.ts::admin password policy (R10.6) > refuses fewer than 5 characters` |
+| R10.6 | `web/tests/components/change-password-dialog.test.tsx::change password from the account menu > opens a Change password dialog from the account menu` |
+| R10.6 | `web/tests/components/change-password-dialog.test.tsx::change password from the account menu > states the 5 to 300 characters policy` |
+| R10.6 | `web/tests/components/change-password-dialog.test.tsx::change password from the account menu > sends the change to the server` |
+| R10.7 | `api/tests/test_api_auth.py::test_password_errors_never_echo_a_password` |
+| R10.7 | `api/tests/test_api_auth.py::test_login_logging_never_contains_credentials` |
+| R10.7 | `api/tests/test_api_startup.py::test_config_repr_hides_the_admin_password` |
+| R10.7 | `api/tests/test_queue_manual.py::test_no_secret_reaches_the_application_logs` |
+| R11.1 | `api/tests/test_api_csrf_origin.py::test_private_route_requires_a_session` |
+| R11.1 | `api/tests/test_api_errors_headers.py::test_health_check_is_public_and_minimal` |
+| R11.1 | `api/tests/test_api_static.py::test_static_pages_do_not_need_authentication` |
+| R11.1 | `web/tests/lib/api-client.test.ts::401 handling (R11.1) > calls the unauthorized handler and clears the token` |
+| R11.1 | `api/tests/test_api_queue_launch.py::test_launching_needs_a_session` |
+| R11.2 | `api/tests/test_api_csrf_origin.py::test_state_changing_route_without_csrf_token_is_refused` |
+| R11.2 | `api/tests/test_api_csrf_origin.py::test_state_changing_route_with_a_wrong_csrf_token_is_refused` |
+| R11.2 | `api/tests/test_api_csrf_origin.py::test_valid_csrf_token_is_accepted` |
+| R11.2 | `api/tests/test_api_csrf_origin.py::test_csrf_token_of_another_session_is_refused` |
+| R11.2 | `api/tests/test_api_csrf_origin.py::test_safe_requests_do_not_need_the_csrf_token` |
+| R11.2 | `api/tests/test_api_csrf_origin.py::test_login_does_not_need_a_csrf_token` |
+| R11.2 | `api/tests/test_api_csrf_origin.py::test_csrf_failure_comes_after_authentication_failure` |
+| R11.2 | `web/tests/lib/api-client.test.ts::CSRF header (R11.2) > is not sent on GET` |
+| R11.2 | `api/tests/test_api_queue_launch.py::test_launching_needs_the_csrf_token` |
+| R11.3 | `api/tests/test_api_csrf_origin.py::test_foreign_origin_is_refused_on_an_authenticated_request` |
+| R11.3 | `api/tests/test_api_csrf_origin.py::test_login_from_a_foreign_origin_is_refused` |
+| R11.3 | `api/tests/test_api_csrf_origin.py::test_origin_must_match_scheme_host_and_port` |
+| R11.3 | `api/tests/test_api_csrf_origin.py::test_unsafe_request_without_origin_and_referer_is_refused` |
+| R11.3 | `api/tests/test_api_csrf_origin.py::test_same_origin_referer_is_accepted_when_origin_is_absent` |
+| R11.3 | `api/tests/test_api_csrf_origin.py::test_foreign_referer_is_refused_when_origin_is_absent` |
+| R11.3 | `api/tests/test_api_csrf_origin.py::test_safe_requests_are_not_subject_to_the_origin_check` |
+| R11.3 | `api/tests/test_api_csrf_origin.py::test_extra_allowed_origin_from_the_environment_is_accepted` |
+| R11.3 | `api/tests/test_api_csrf_origin.py::test_origin_outside_the_allowed_list_is_still_refused` |
+| R11.3 | `api/tests/test_api_csrf_origin.py::test_malformed_allowed_origins_setting_fails_at_startup` |
+| R11.3 | `api/tests/test_security.py::test_origin_is_normalized` |
+| R11.3 | `api/tests/test_security.py::test_invalid_origins_are_refused` |
+| R11.3 | `api/tests/test_security.py::test_request_origin_combines_scheme_and_host_header` |
+| R11.3 | `api/tests/test_security.py::test_matching_origin_is_allowed` |
+| R11.3 | `api/tests/test_security.py::test_other_origin_is_refused` |
+| R11.3 | `api/tests/test_security.py::test_extra_origin_is_allowed` |
+| R11.3 | `api/tests/test_security.py::test_referer_is_used_only_when_origin_is_absent` |
+| R11.3 | `api/tests/test_security.py::test_foreign_referer_is_refused` |
+| R11.3 | `api/tests/test_security.py::test_request_without_origin_nor_referer_is_refused` |
+| R11.4 | `api/tests/test_api_errors_headers.py::test_run_validation_error_never_echoes_the_reference_password` |
+| R11.4 | `api/tests/test_api_errors_headers.py::test_validation_error_details_only_hold_location_type_and_message` |
+| R11.4 | `api/tests/test_api_errors_headers.py::test_malformed_json_never_echoes_its_content` |
+| R11.4 | `api/tests/test_api_errors_headers.py::test_settings_validation_error_does_not_echo_the_value` |
+| R11.4 | `api/tests/test_api_errors_headers.py::test_login_validation_error_does_not_echo_the_password` |
+| R11.4 | `api/tests/test_api_errors_headers.py::test_unexpected_error_gives_a_generic_500_without_details` |
+| R11.4 | `api/tests/test_api_errors_headers.py::test_500_response_still_carries_the_security_headers` |
+| R11.4 | `api/tests/test_api_parse.py::test_parse_text_validation_error_does_not_echo_the_text` |
+| R11.4 | `api/tests/test_api_auth.py::test_login_rejects_unknown_fields_and_missing_fields` |
+| R11.5 | `api/tests/test_api_errors_headers.py::test_security_headers_are_on_every_response` |
+| R11.5 | `api/tests/test_api_errors_headers.py::test_security_headers_are_on_a_refused_origin_response` |
+| R11.5 | `api/tests/test_api_errors_headers.py::test_api_responses_are_never_cached` |
+| R11.5 | `api/tests/test_api_errors_headers.py::test_csp_forbids_framing_and_base_tag_and_foreign_forms` |
+| R11.5 | `api/tests/test_api_errors_headers.py::test_documentation_endpoints_are_not_exposed` |
+| R11.5 | `api/tests/test_security.py::test_csp_has_the_mandatory_directives` |
+| R11.5 | `api/tests/test_security.py::test_csp_refuses_inline_styles` |
+| R11.6 | `api/tests/test_api_errors_headers.py::test_unknown_api_path_is_a_json_404_whatever_the_method` |
+| R11.6 | `api/tests/test_api_errors_headers.py::test_declared_oversized_json_body_is_refused_with_413` |
+| R11.6 | `api/tests/test_api_errors_headers.py::test_chunked_oversized_body_is_cut_at_the_limit` |
+| R11.6 | `api/tests/test_api_errors_headers.py::test_invalid_content_length_is_a_400` |
+| R11.6 | `api/tests/test_api_static.py::test_unknown_api_path_never_returns_the_ui_fallback` |
+| R11.6 | `api/tests/test_api_parse.py::test_huge_request_is_cut_by_the_global_body_limit` |
+| R11.7 | `api/tests/test_api_errors_headers.py::test_access_log_has_method_route_template_status_and_duration_only` |
+| R11.7 | `api/tests/test_api_errors_headers.py::test_access_log_does_not_record_request_bodies` |
+| R11.7 | `api/tests/test_api_parse.py::test_ocr_text_and_pasted_text_are_never_logged` |
+| R11.8 | `api/tests/test_api_queue_launch.py::test_launching_answers_201_with_the_queue_item_shape` |
+| R11.8 | `api/tests/test_api_queue_launch.py::test_no_route_reads_or_follows_a_run` |
+| R11.9 | `api/tests/test_api_parse.py::test_text_is_parsed_into_fields` |
+| R11.9 | `api/tests/test_api_parse.py::test_forum_password_is_answered_only_as_the_reference_password` |
+| R11.9 | `api/tests/test_api_parse.py::test_category_rules_come_from_the_saved_settings` |
+| R11.9 | `api/tests/test_api_parse.py::test_text_request_rejects_empty_and_oversized_text` |
+| R11.9 | `api/tests/test_api_parse.py::test_image_goes_through_ocr_then_parser` |
+| R11.9 | `api/tests/test_api_parse.py::test_ocr_errors_map_to_a_status_and_their_stable_code` |
+| R11.9 | `api/tests/test_api_parse.py::test_image_over_ten_megabytes_is_refused_with_413` |
+| R11.9 | `api/tests/test_api_parse.py::test_image_of_exactly_ten_megabytes_reaches_the_ocr` |
+| R11.9 | `api/tests/test_api_parse.py::test_non_image_data_is_refused_by_the_real_engine` |
+| R11.9 | `api/tests/test_api_parse.py::test_unsupported_image_format_is_refused_with_415` |
+| R11.9 | `api/tests/test_api_parse.py::test_other_content_type_is_refused_with_415` |
+| R11.9 | `api/tests/test_api_parse.py::test_multipart_without_the_image_part_is_a_400` |
+| R11.9 | `api/tests/test_api_parse.py::test_multipart_without_boundary_is_a_400` |
+| R11.9 | `api/tests/test_api_parse.py::test_truncated_multipart_is_a_400_not_a_crash` |
+| R11.9 | `api/tests/test_api_parse.py::test_the_image_is_never_written_to_disk` |
+| R11.10 | `api/tests/test_api_static.py::test_root_serves_index_html` |
+| R11.10 | `api/tests/test_api_static.py::test_existing_file_is_served_with_its_media_type` |
+| R11.10 | `api/tests/test_api_static.py::test_path_falls_back_to_dot_html` |
+| R11.10 | `api/tests/test_api_static.py::test_path_falls_back_to_directory_index` |
+| R11.10 | `api/tests/test_api_static.py::test_unknown_path_serves_404_html_with_status_404` |
+| R11.10 | `api/tests/test_api_static.py::test_unknown_path_without_404_page_is_a_plain_404` |
+| R11.10 | `api/tests/test_api_static.py::test_missing_static_directory_does_not_break_the_api` |
+| R11.10 | `api/tests/test_api_static.py::test_html_is_revalidated_and_hashed_assets_are_immutable` |
+| R11.10 | `api/tests/test_api_static.py::test_head_request_is_supported` |
+| R11.10 | `api/tests/test_api_static.py::test_path_traversal_never_reaches_a_file_outside_the_static_dir` |
+| R11.10 | `api/tests/test_api_static.py::test_resolver_refuses_suspicious_paths` |
+| R11.10 | `api/tests/test_api_static.py::test_dotfiles_are_not_served` |
+| R11.10 | `api/tests/test_api_static.py::test_symlink_escaping_the_static_dir_is_refused` |
+| R11.10 | `api/tests/test_api_static.py::test_symlink_inside_the_static_dir_is_served` |
+| R11.10 | `api/tests/test_api_static.py::test_api_routes_win_over_a_static_file_of_the_same_name` |
+| R11.10 | `api/tests/test_api_static.py::test_decoded_traversal_paths_reaching_the_app_are_refused` |
+| R11.10 | `api/tests/test_api_startup.py::test_static_dir_defaults_to_app_static` |
+| R12.1 | `api/tests/test_api_settings.py::test_usenet_test_receives_the_saved_settings_and_returns_the_sanitized_result` |
+| R12.1 | `api/tests/test_api_settings.py::test_nzbget_test_receives_the_saved_settings` |
+| R12.1 | `api/tests/test_api_settings.py::test_usenet_test_without_saved_settings_says_not_configured` |
+| R12.1 | `api/tests/test_api_settings.py::test_usenet_test_route_against_a_fake_nntp_server` |
+| R12.1 | `api/tests/test_api_settings.py::test_usenet_test_route_reports_a_502` |
+| R12.1 | `api/tests/test_api_settings.py::test_nzbget_test_route_against_a_fake_http_server` |
+| R12.1 | `api/tests/test_api_settings.py::test_nzbget_test_route_maps_401` |
+| R12.1 | `api/tests/test_nntp_check.py::test_server_banner_text_is_never_returned` |
+| R12.1 | `api/tests/test_nntp_check.py::test_result_never_contains_the_credentials` |
+| R12.1 | `api/tests/test_nntp_check.py::test_result_only_has_the_three_documented_keys` |
+| R12.1 | `api/tests/test_nntp_check.py::test_incomplete_settings_are_not_tested` |
+| R12.1 | `api/tests/test_nntp_check.py::test_other_greeting_code_is_reported_by_code_only` |
+| R12.1 | `api/tests/test_nzbget_check.py::test_invalid_json_is_an_invalid_response_and_is_not_echoed` |
+| R12.1 | `api/tests/test_nzbget_check.py::test_unexpected_json_shape_or_version_text_is_refused` |
+| R12.1 | `api/tests/test_nzbget_check.py::test_oversized_response_is_refused` |
+| R12.1 | `api/tests/test_nzbget_check.py::test_credentials_are_never_in_the_result` |
+| R12.1 | `api/tests/test_nzbget_check.py::test_result_has_only_the_documented_keys` |
+| R12.1 | `api/tests/test_nzbget_check.py::test_other_http_status_is_reported_by_code_only` |
+| R12.2 | `api/tests/test_nntp_check.py::test_user_then_password_accepted_is_ok` |
+| R12.2 | `api/tests/test_nntp_check.py::test_user_accepted_without_password_is_ok` |
+| R12.2 | `api/tests/test_nntp_check.py::test_greeting_201_posting_prohibited_is_accepted` |
+| R12.2 | `api/tests/test_nntp_check.py::test_authentication_failure_481` |
+| R12.2 | `api/tests/test_nntp_check.py::test_greeting_502_is_the_too_many_connections_diagnostic` |
+| R12.2 | `api/tests/test_nntp_check.py::test_502_after_authinfo_is_also_too_many_connections` |
+| R12.2 | `api/tests/test_nntp_check.py::test_garbage_greeting_is_a_protocol_error` |
+| R12.2 | `api/tests/test_nntp_check.py::test_empty_greeting_line_is_a_protocol_error` |
+| R12.2 | `api/tests/test_nntp_check.py::test_tls_handshake_with_a_trusted_certificate_succeeds` |
+| R12.2 | `api/tests/test_nntp_check.py::test_untrusted_certificate_is_a_certificate_diagnostic` |
+| R12.2 | `api/tests/test_nntp_check.py::test_certificate_for_another_name_is_refused` |
+| R12.2 | `api/tests/test_nntp_check.py::test_ssl_enabled_against_a_plain_server_is_a_tls_error` |
+| R12.3 | `api/tests/test_nzbget_check.py::test_version_reply_is_ok_and_returns_the_version` |
+| R12.3 | `api/tests/test_nzbget_check.py::test_request_is_a_jsonrpc_version_call_with_basic_auth` |
+| R12.3 | `api/tests/test_nzbget_check.py::test_no_authorization_header_without_credentials` |
+| R12.3 | `api/tests/test_nzbget_check.py::test_401_is_authentication_failed` |
+| R12.3 | `api/tests/test_nzbget_check.py::test_redirects_are_not_followed` |
+| R12.4 | `api/tests/test_nntp_check.py::test_silent_server_gives_a_timeout` |
+| R12.4 | `api/tests/test_nntp_check.py::test_refused_connection` |
+| R12.4 | `api/tests/test_nntp_check.py::test_unresolvable_host_is_host_unreachable` |
+| R12.4 | `api/tests/test_nzbget_check.py::test_slow_server_gives_a_timeout` |
+| R12.4 | `api/tests/test_nzbget_check.py::test_refused_connection` |
+| R12.4 | `api/tests/test_nzbget_check.py::test_https_against_a_plain_server_is_a_tls_error` |
+| R12.4 | `api/tests/test_nzbget_check.py::test_untrusted_certificate_is_a_certificate_diagnostic` |
+| R13.1 | `api/tests/test_nzb_summary.py::test_counters_are_summed` |
+| R13.1 | `api/tests/test_nzb_summary.py::test_groups_are_deduplicated_and_ordered` |
+| R13.1 | `api/tests/test_nzb_summary.py::test_posters_are_deduplicated_in_order` |
+| R13.1 | `api/tests/test_nzb_summary.py::test_posters_are_capped_at_five` |
+| R13.1 | `api/tests/test_nzb_summary.py::test_posted_at_is_the_oldest_file_date_in_utc` |
+| R13.1 | `api/tests/test_nzb_summary.py::test_posted_at_is_none_without_dates` |
+| R13.1 | `api/tests/test_nzb_summary.py::test_largest_file_subject_is_the_one_with_the_most_bytes` |
+| R13.1 | `api/tests/test_nzb_summary.py::test_largest_file_subject_is_truncated_to_300_characters` |
+| R13.1 | `api/tests/test_nzb_summary.py::test_control_characters_are_removed_from_text` |
+| R13.1 | `api/tests/test_nzb_summary.py::test_par2_is_detected_from_a_subject` |
+| R13.1 | `api/tests/test_nzb_summary.py::test_no_par2_when_no_subject_mentions_it` |
+| R13.1 | `api/tests/test_nzb_summary.py::test_the_meta_password_value_is_never_in_the_summary` |
+| R13.1 | `api/tests/test_api_queue_launch.py::test_launching_answers_201_with_the_queue_item_shape` |
+| R13.1 | `api/tests/test_api_queue_launch.py::test_an_unknown_field_is_refused` |
+| R13.1 | `api/tests/test_api_queue_launch.py::test_priority_must_be_a_boolean` |
+| R13.1 | `api/tests/test_api_queue_launch.py::test_a_queued_entry_is_processed_after_the_launch` |
+| R13.2 | `api/tests/test_api_queue_launch.py::test_a_post_date_in_the_future_is_a_400` |
+| R13.2 | `api/tests/test_api_queue_launch.py::test_a_post_time_in_the_future_is_a_400` |
+| R13.2 | `api/tests/test_api_queue_launch.py::test_an_unconfigured_usenet_provider_is_a_409` |
+| R13.2 | `api/tests/test_api_queue_launch.py::test_an_unconfigured_nzbget_is_a_409` |
+| R13.2 | `api/tests/test_api_queue_launch.py::test_a_409_stores_nothing` |
+| R13.2 | `api/tests/test_api_queue_launch.py::test_a_refused_request_stores_nothing` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_the_append_parameters_are_exactly_those_of_nzb_monkey_go` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_no_category_is_an_empty_string` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_without_a_password_the_pp_parameters_are_an_empty_object` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_the_request_repr_hides_the_nzb_and_the_password` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_a_positive_result_is_the_nzbget_id` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_the_call_goes_to_jsonrpc_with_basic_auth` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_a_result_of_zero_or_less_is_rejected` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_an_unexpected_reply_is_an_invalid_response` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_401_is_authentication_failed` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_another_http_status_is_an_http_error` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_a_redirect_is_not_followed` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_a_slow_server_is_a_timeout` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_a_refused_connection_is_reported` |
+| R13.3 | `api/tests/test_api_queue_launch.py::test_a_manual_entry_has_the_manual_source_and_no_feed` |
+| R13.3 | `api/tests/test_api_queue_launch.py::test_a_new_entry_is_queued_at_its_first_attempt` |
+| R13.3 | `api/tests/test_api_queue_launch.py::test_the_entry_holds_what_the_search_needs` |
+| R13.3 | `api/tests/test_api_queue_launch.py::test_priority_is_off_by_default` |
+| R13.3 | `api/tests/test_api_queue_launch.py::test_priority_can_be_asked` |
+| R13.3 | `api/tests/test_api_queue_launch.py::test_a_post_time_is_shown_as_the_publication_date` |
+| R13.3 | `api/tests/test_api_queue_launch.py::test_the_nzbget_category_of_the_request_is_the_entry_category` |
+| R13.3 | `api/tests/test_api_queue_launch.py::test_without_a_forced_category_the_settings_category_of_the_target_is_shown` |
+| R13.3 | `api/tests/test_api_queue_launch.py::test_an_empty_password_means_no_password` |
+| R13.3 | `api/tests/test_queue_manual.py::test_the_password_is_stored_encrypted` |
+| R13.3 | `api/tests/test_db_schema.py::test_new_entries_are_rss_items_without_priority_by_default` |
+| R13.3 | `api/tests/test_db_schema.py::test_a_manual_entry_needs_no_feed` |
+| R13.3 | `api/tests/test_db_schema.py::test_a_manual_entry_cannot_belong_to_a_feed` |
+| R13.3 | `api/tests/test_db_schema.py::test_the_priority_is_zero_or_one` |
+| R13.4 | `api/tests/test_queue_manual.py::test_the_subject_is_the_search_subject` |
+| R13.4 | `api/tests/test_queue_manual.py::test_the_release_is_the_search_title` |
+| R13.4 | `api/tests/test_queue_manual.py::test_the_groups_are_the_search_groups` |
+| R13.4 | `api/tests/test_queue_manual.py::test_the_password_is_the_reference_password` |
+| R13.4 | `api/tests/test_queue_manual.py::test_an_entry_without_password_runs_without_the_option` |
+| R13.4 | `api/tests/test_queue_manual.py::test_the_post_day_is_the_search_date` |
+| R13.4 | `api/tests/test_queue_manual.py::test_a_post_time_is_the_search_date` |
+| R13.4 | `api/tests/test_queue_manual.py::test_the_target_gives_the_settings_category` |
+| R13.4 | `api/tests/test_queue_manual.py::test_a_forced_nzbget_category_wins` |
+| R13.4 | `api/tests/test_queue_manual.py::test_without_target_the_search_has_no_category` |
+| R13.4 | `api/tests/test_queue_manual.py::test_the_found_nzb_is_sent_and_the_nzbget_id_recorded` |
+| R13.4 | `api/tests/test_queue_manual.py::test_nzbget_receives_the_release_category_and_password` |
+| R13.4 | `api/tests/test_queue_manual.py::test_nzbget_receives_no_password_when_there_is_none` |
+| R13.4 | `api/tests/test_queue_manual.py::test_a_search_without_nzb_is_nzb_not_found` |
+| R13.4 | `api/tests/test_queue_manual.py::test_nzbget_refusing_the_nzb_is_nzbget_failed` |
+| R13.5 | `api/tests/test_queue_manual.py::test_a_manual_entry_is_never_listed_by_newznab` |
+| R13.5 | `api/tests/test_queue_manual.py::test_the_trigger_of_a_manual_entry_is_a_404_and_changes_nothing` |
+| R13.5 | `api/tests/test_queue_manual.py::test_manual_entries_are_not_counted_in_the_newznab_total` |
+| R13.6 | `api/tests/test_queue_manual.py::test_a_failed_manual_entry_can_be_retried_and_goes_through` |
+| R13.6 | `api/tests/test_queue_manual.py::test_a_manual_entry_interrupted_by_a_restart_is_requeued_and_sent` |
+| R13.6 | `api/tests/test_queue_manual.py::test_a_cancelled_manual_entry_is_never_searched` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::Jump the queue switch > is off by default` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::Jump the queue switch > explains itself with an accessible hint` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::Jump the queue switch > sends priority false when left off` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::Jump the queue switch > sends priority true when switched on` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::Jump the queue switch > goes back to off after a launch` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::launch > posts the search fields to the queue` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::launch > opens the Queue page on the new entry` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::launch > clears step 1 once the entry is created` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::launch > keeps step 1 and stays on the page when the launch fails` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::launch > shows no search progress, review or download step on the page` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::launch > does not store the reference password in web storage` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::launch refusals > locates a 422 on the fields` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::launch refusals > offers no Settings link for another error` |
+| R13.7 | `web/tests/components/grab-launch.test.tsx::launch refusals > keeps Launch disabled while the form is incomplete` |
+| R13.7 | `web/tests/components/grab-layout.test.tsx::new download page wording > titles the page New download` |
+| R13.7 | `web/tests/components/grab-layout.test.tsx::new download page wording > explains under the title that the request joins the queue and goes to NZBGet` |
+| R13.7 | `web/tests/components/grab-layout.test.tsx::new download page wording > names the two parts Source and Post details` |
+| R13.7 | `web/tests/components/grab-layout.test.tsx::new download page wording > offers the Add to queue action` |
+| R13.7 | `web/tests/components/grab-layout.test.tsx::new download page wording > explains the page in French` |
+| R13.7 | `web/tests/components/grab-layout.test.tsx::new download page layout > numbers the parts 1 and 2` |
+| R13.7 | `web/tests/components/grab-layout.test.tsx::new download page layout > draws the source on a muted panel` |
+| R13.7 | `web/tests/components/grab-layout.test.tsx::new download page layout > draws the post details on a card edged with the primary colour` |
+| R13.7 | `web/tests/components/grab-layout.test.tsx::new download page layout > hides the step numbers from screen readers` |
+| R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > keeps the form values when the search page is left and shown again` |
+| R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > keeps what the user typed by hand` |
+| R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > keeps the raw source text panel` |
+| R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > keeps the forum text typed in the text area` |
+| R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > keeps the parse warnings` |
+| R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > keeps the Jump the queue switch` |
+| R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > does not reset step 1 when New search is clicked on the search page` |
+| R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > writes nothing of step 1 to the browser storage` |
+| R13.8 | `web/tests/components/step-one-kept.test.tsx::step 1 kept across pages > revokes the screenshot preview URL when the whole area goes away, not before` |
+| R13.9 | `web/tests/components/sidebar.test.tsx::search link > is always labelled New search and goes to the search page, whatever the page` |
+| R13.9 | `web/tests/components/sidebar.test.tsx::search link > only shows step 1 when clicked on the search page (no confirmation, no reset)` |
+| R14.1 | `api/tests/test_db.py::test_a_new_database_is_at_the_latest_schema_version` |
+| R14.1 | `api/tests/test_db.py::test_the_database_uses_wal_and_foreign_keys` |
+| R14.1 | `api/tests/test_db.py::test_migrating_twice_changes_nothing` |
+| R14.1 | `api/tests/test_db.py::test_reopening_keeps_the_data` |
+| R14.1 | `api/tests/test_db.py::test_a_database_from_a_newer_version_is_refused` |
+| R14.1 | `api/tests/test_db.py::test_an_unknown_item_status_is_refused` |
+| R14.1 | `api/tests/test_db.py::test_every_documented_item_status_is_accepted` |
+| R14.1 | `api/tests/test_db.py::test_an_item_key_is_unique_per_feed_only` |
+| R14.1 | `api/tests/test_db.py::test_an_item_needs_an_existing_feed` |
+| R14.1 | `api/tests/test_db.py::test_deleting_a_feed_deletes_its_items` |
+| R14.1 | `api/tests/test_db.py::test_the_documented_indexes_exist` |
+| R14.1 | `api/tests/test_db.py::test_concurrent_async_writers_are_serialized_without_loss` |
+| R14.1 | `api/tests/test_db.py::test_run_executes_off_the_event_loop_thread` |
+| R14.1 | `api/tests/test_api_rss_feeds.py::test_feeds_persist_across_a_restart` |
+| R14.1 | `api/tests/test_db_schema.py::test_an_rss_item_needs_a_feed` |
+| R14.2 | `api/tests/test_api_rss_feeds.py::test_create_returns_201_with_the_contract_fields` |
+| R14.2 | `api/tests/test_api_rss_feeds.py::test_media_type_sets_the_default_category_and_target` |
+| R14.2 | `api/tests/test_api_rss_feeds.py::test_without_a_media_type_the_feed_is_other` |
+| R14.2 | `api/tests/test_api_rss_feeds.py::test_explicit_category_and_target_override_the_defaults` |
+| R14.2 | `api/tests/test_api_rss_feeds.py::test_invalid_feeds_are_refused_with_a_422` |
+| R14.2 | `api/tests/test_api_rss_feeds.py::test_name_and_url_are_required_on_creation` |
+| R14.2 | `api/tests/test_api_rss_feeds.py::test_a_partial_update_changes_only_the_given_fields` |
+| R14.2 | `api/tests/test_api_rss_feeds.py::test_an_explicit_null_clears_a_nullable_field` |
+| R14.2 | `api/tests/test_api_rss_feeds.py::test_updating_an_unknown_feed_is_a_404` |
+| R14.2 | `api/tests/test_api_rss_feeds.py::test_the_routes_need_a_session` |
+| R14.2 | `api/tests/test_api_rss_feeds.py::test_writes_need_the_csrf_token` |
+| R14.2 | `api/tests/test_api_rss_feeds.py::test_standard_media_types_set_their_category_and_no_target` |
+| R14.2 | `web/tests/components/feed-form-frames.test.tsx::media types > lists Movies and TV series first, then the other standard types` |
+| R14.2 | `web/tests/components/feed-form-frames.test.tsx::media types > applies the books category 7000 without download target` |
+| R14.2 | `api/tests/test_db_schema.py::test_every_newznab_media_type_is_accepted` |
+| R14.2 | `api/tests/test_db_schema.py::test_an_unknown_media_type_is_refused` |
+| R14.3 | `api/tests/test_api_rss_feeds.py::test_header_values_are_never_returned` |
+| R14.3 | `api/tests/test_api_rss_feeds.py::test_header_values_are_encrypted_in_the_database` |
+| R14.3 | `api/tests/test_api_rss_feeds.py::test_a_null_header_value_keeps_the_stored_one` |
+| R14.3 | `api/tests/test_api_rss_feeds.py::test_a_new_header_value_replaces_the_stored_one` |
+| R14.3 | `api/tests/test_api_rss_feeds.py::test_an_absent_header_name_is_removed` |
+| R14.3 | `api/tests/test_api_rss_feeds.py::test_an_update_without_headers_keeps_them_all` |
+| R14.3 | `api/tests/test_api_rss_feeds.py::test_an_empty_headers_object_removes_them_all` |
+| R14.3 | `api/tests/test_api_rss_feeds.py::test_a_validation_error_never_echoes_a_header_value` |
+| R14.4 | `api/tests/test_rss_parser.py::test_bare_ampersands_in_urls_are_escaped` |
+| R14.4 | `api/tests/test_rss_parser.py::test_existing_entities_are_not_doubled` |
+| R14.4 | `api/tests/test_rss_parser.py::test_numeric_entities_are_left_alone` |
+| R14.4 | `api/tests/test_rss_parser.py::test_ampersands_inside_cdata_are_left_alone` |
+| R14.4 | `api/tests/test_rss_parser.py::test_a_semicolon_after_a_closing_tag_is_dropped` |
+| R14.4 | `api/tests/test_rss_parser.py::test_doctype_and_entities_are_refused` |
+| R14.4 | `api/tests/test_rss_parser.py::test_a_doctype_is_refused_before_any_network_access` |
+| R14.4 | `api/tests/test_rss_parser.py::test_an_oversize_document_is_refused` |
+| R14.4 | `api/tests/test_rss_parser.py::test_a_document_at_the_limit_is_accepted` |
+| R14.4 | `api/tests/test_rss_parser.py::test_a_document_that_is_not_xml_has_an_explicit_code` |
+| R14.4 | `api/tests/test_rss_parser.py::test_a_document_that_is_not_rss_has_an_explicit_code` |
+| R14.4 | `api/tests/test_rss_parser.py::test_an_empty_feed_has_no_item_and_no_error` |
+| R14.4 | `api/tests/test_rss_parser.py::test_a_declared_latin1_encoding_is_honoured` |
+| R14.5 | `api/tests/test_rss_parser.py::test_the_sample_feed_yields_its_two_items` |
+| R14.5 | `api/tests/test_rss_parser.py::test_a_repeated_group_is_deduplicated` |
+| R14.5 | `api/tests/test_rss_parser.py::test_groups_are_normalized_with_the_groups_module` |
+| R14.5 | `api/tests/test_rss_parser.py::test_several_distinct_groups_are_kept_in_order` |
+| R14.5 | `api/tests/test_rss_parser.py::test_an_invalid_group_is_dropped_with_a_warning` |
+| R14.5 | `api/tests/test_rss_parser.py::test_all_the_fields_of_the_sample_are_read` |
+| R14.5 | `api/tests/test_rss_parser.py::test_the_release_falls_back_to_the_title` |
+| R14.5 | `api/tests/test_rss_parser.py::test_the_title_falls_back_to_the_release` |
+| R14.5 | `api/tests/test_rss_parser.py::test_pub_date_is_converted_to_utc` |
+| R14.5 | `api/tests/test_rss_parser.py::test_a_gmt_pub_date_is_read` |
+| R14.5 | `api/tests/test_rss_parser.py::test_an_invalid_date_gives_none_and_a_warning_but_keeps_the_item` |
+| R14.5 | `api/tests/test_rss_parser.py::test_a_missing_date_is_tolerated_without_warning` |
+| R14.5 | `api/tests/test_rss_parser.py::test_missing_optional_fields_are_tolerated` |
+| R14.5 | `api/tests/test_rss_parser.py::test_an_item_without_title_nor_release_is_skipped_with_a_warning` |
+| R14.5 | `api/tests/test_rss_parser.py::test_the_guid_is_the_dedup_key_when_present` |
+| R14.5 | `api/tests/test_rss_parser.py::test_without_a_guid_the_dedup_key_is_a_stable_hash` |
+| R14.5 | `api/tests/test_rss_parser.py::test_a_repeated_item_is_kept_once` |
+| R14.5 | `api/tests/test_rss_parser.py::test_items_beyond_the_limit_are_ignored_with_a_warning` |
+| R14.6 | `api/tests/test_rss_parser.py::test_the_raw_xml_never_holds_the_password_and_is_capped` |
+| R14.6 | `api/tests/test_rss_parser.py::test_the_password_is_not_in_the_repr` |
+| R14.6 | `api/tests/test_rss_refresh.py::test_the_item_password_is_stored_encrypted_and_can_be_revealed` |
+| R14.6 | `api/tests/test_rss_refresh.py::test_an_item_without_a_password_has_none` |
+| R14.6 | `api/tests/test_api_rss_feeds.py::test_the_test_endpoint_never_returns_a_password` |
+| R14.6 | `api/tests/test_queue_manual.py::test_the_password_is_stored_encrypted` |
+| R14.6 | `api/tests/test_queue_manual.py::test_the_password_is_nowhere_in_clear_on_disk` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_a_plain_fetch_returns_the_body` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_the_default_user_agent_names_the_version` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_a_custom_user_agent_replaces_the_default` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_custom_headers_are_sent` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_a_non_http_scheme_is_refused_without_any_request` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_an_error_status_is_reported_with_its_code` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_a_redirect_is_followed` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_too_many_redirects_are_reported` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_a_redirect_to_another_scheme_is_refused` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_custom_headers_do_not_follow_a_redirect_to_another_origin` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_a_body_over_the_limit_is_refused_while_streaming` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_a_declared_length_over_the_limit_is_refused` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_transport_errors_have_stable_codes` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_a_tls_failure_is_classified` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_a_dns_failure_is_classified` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_error_messages_never_contain_the_url_or_secrets` |
+| R14.7 | `api/tests/test_rss_fetch.py::test_header_values_are_not_in_the_source_repr` |
+| R14.7 | `api/tests/test_api_rss_feeds.py::test_a_server_error_is_reported_with_a_code_and_no_secret` |
+| R14.8 | `api/tests/test_rss_fetch.py::test_byparr_is_asked_for_cookies_only` |
+| R14.8 | `api/tests/test_rss_fetch.py::test_byparr_cookies_and_user_agent_are_used_for_the_direct_fetch` |
+| R14.8 | `api/tests/test_rss_fetch.py::test_an_unusable_byparr_answer_is_a_byparr_failure` |
+| R14.8 | `api/tests/test_rss_fetch.py::test_a_byparr_http_error_is_a_byparr_failure` |
+| R14.8 | `api/tests/test_rss_fetch.py::test_an_unreachable_byparr_is_reported_as_such` |
+| R14.8 | `api/tests/test_rss_fetch.py::test_byparr_without_a_url_is_a_byparr_failure` |
+| R14.8 | `api/tests/test_api_rss_feeds.py::test_the_test_endpoint_uses_byparr_cookies` |
+| R14.9 | `api/tests/test_api_rss_feeds.py::test_the_test_endpoint_reports_the_items_without_saving` |
+| R14.9 | `api/tests/test_api_rss_feeds.py::test_the_test_endpoint_returns_at_most_five_items` |
+| R14.9 | `api/tests/test_api_rss_feeds.py::test_the_test_endpoint_sends_the_user_agent_and_headers` |
+| R14.9 | `api/tests/test_api_rss_feeds.py::test_the_test_endpoint_defaults_to_the_monkarr_user_agent` |
+| R14.9 | `api/tests/test_api_rss_feeds.py::test_the_test_endpoint_reuses_the_stored_secrets_of_a_feed` |
+| R14.9 | `api/tests/test_api_rss_feeds.py::test_the_test_endpoint_does_not_touch_the_stored_feed` |
+| R14.9 | `api/tests/test_api_rss_feeds.py::test_an_unknown_feed_id_in_the_test_is_a_422` |
+| R14.9 | `api/tests/test_api_rss_feeds.py::test_a_document_that_is_not_a_feed_has_an_explicit_code` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_a_refresh_stores_the_items_and_the_status` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_items_are_stored_with_their_fields` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_a_second_refresh_does_not_duplicate_items` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_a_refresh_keeps_the_status_and_queue_data_of_known_items` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_a_refresh_updates_last_seen_at` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_a_new_item_in_the_feed_is_added` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_a_fresh_feed_is_not_fetched_again` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_a_stale_feed_is_fetched_again` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_freshness_survives_a_restart_through_last_checked_at` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_concurrent_callers_share_one_fetch` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_a_cancelled_caller_does_not_cancel_the_shared_fetch` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_refresh_feeds_skips_disabled_feeds` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_refresh_feeds_refreshes_each_feed_once` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_a_failure_keeps_the_cached_items_and_records_the_error` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_a_failure_counts_as_a_check_so_the_site_is_not_hammered` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_a_document_that_is_not_rss_is_a_failure_with_a_code` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_a_feed_deleted_during_the_refresh_does_not_break_it` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_search_only_returns_items_of_enabled_feeds` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_search_filters_by_the_feed_category` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_search_query_is_a_case_insensitive_substring_with_wildcards_escaped` |
+| R14.10 | `api/tests/test_rss_refresh.py::test_search_orders_by_publication_date_then_paginates` |
+| R14.11 | `api/tests/test_api_rss_feeds.py::test_delete_removes_the_feed_and_its_items` |
+| R14.11 | `api/tests/test_api_rss_feeds.py::test_deleting_an_unknown_feed_is_a_404` |
+| R14.11 | `api/tests/test_api_rss_feeds.py::test_deleting_a_feed_with_an_item_in_progress_is_a_409` |
+| R14.11 | `api/tests/test_api_rss_feeds.py::test_a_queued_item_does_not_block_the_deletion` |
+| R14.11 | `api/tests/test_rss_refresh.py::test_purge_removes_old_indexed_items_only` |
+| R14.11 | `api/tests/test_rss_refresh.py::test_purge_keeps_recent_indexed_items` |
+| R14.11 | `api/tests/test_rss_refresh.py::test_purge_never_removes_queued_searching_or_sending_items` |
+| R14.11 | `api/tests/test_queue_history.py::test_a_stale_indexed_item_keeps_the_30_days_whatever_the_history` |
+| R14.12 | `api/tests/test_indexer_settings.py::test_a_rotated_key_verifies` |
+| R14.12 | `api/tests/test_indexer_settings.py::test_a_wrong_key_does_not_verify` |
+| R14.12 | `api/tests/test_indexer_settings.py::test_without_a_configured_key_nothing_verifies` |
+| R14.12 | `api/tests/test_indexer_settings.py::test_rotating_invalidates_the_previous_key` |
+| R14.12 | `api/tests/test_indexer_settings.py::test_keys_are_long_random_url_safe_strings` |
+| R14.12 | `api/tests/test_indexer_settings.py::test_the_stored_value_is_the_sha256_of_the_key_never_the_key` |
+| R14.12 | `api/tests/test_indexer_settings.py::test_an_oversized_candidate_never_verifies` |
+| R14.12 | `api/tests/test_indexer_settings.py::test_rotating_keeps_the_other_settings` |
+| R14.12 | `api/tests/test_indexer_settings.py::test_the_public_view_exposes_no_key_or_hash` |
+| R14.12 | `api/tests/test_indexer_settings.py::test_the_key_route_returns_the_key_once_and_replaces_it` |
+| R14.12 | `api/tests/test_indexer_settings.py::test_the_key_route_needs_session_and_csrf` |
+| R14.12 | `api/tests/test_indexer_settings.py::test_the_key_route_needs_the_csrf_token` |
+| R14.12 | `api/tests/test_indexer_settings.py::test_a_put_cannot_set_the_key_hash` |
+| R14.13 | `api/tests/test_indexer_settings.py::test_indexer_defaults` |
+| R14.13 | `api/tests/test_indexer_settings.py::test_a_settings_document_without_indexer_loads_with_the_defaults` |
+| R14.13 | `api/tests/test_indexer_settings.py::test_rss_cache_outside_30_to_86400_is_refused` |
+| R14.13 | `api/tests/test_indexer_settings.py::test_rss_cache_bounds_are_accepted` |
+| R14.13 | `api/tests/test_indexer_settings.py::test_rss_cache_must_be_a_whole_number` |
+| R14.13 | `api/tests/test_indexer_settings.py::test_an_invalid_public_url_is_refused` |
+| R14.13 | `api/tests/test_indexer_settings.py::test_a_valid_public_url_is_normalized` |
+| R14.13 | `api/tests/test_indexer_settings.py::test_the_indexer_section_is_updated_through_put` |
+| R14.13 | `api/tests/test_indexer_settings.py::test_an_invalid_indexer_update_is_a_422_and_changes_nothing` |
+| R14.13 | `api/tests/test_settings_storage.py::test_the_indexer_section_is_updated_partially` |
+| R14.14 | `api/tests/test_rss_mapping.py::test_the_default_mapping_has_every_field_in_order` |
+| R14.14 | `api/tests/test_rss_mapping.py::test_the_default_mapping_is_the_one_of_adr_0019` |
+| R14.14 | `api/tests/test_rss_mapping.py::test_five_fields_are_required` |
+| R14.14 | `api/tests/test_rss_mapping.py::test_the_default_mapping_gives_the_same_items_as_no_mapping` |
+| R14.14 | `api/tests/test_rss_mapping.py::test_the_default_mapping_reads_the_sample_as_before` |
+| R14.14 | `api/tests/test_rss_mapping.py::test_a_stored_value_that_is_not_a_mapping_reads_as_the_defaults` |
+| R14.14 | `api/tests/test_rss_mapping.py::test_a_stored_mapping_missing_a_field_is_completed_with_the_default` |
+| R14.14 | `api/tests/test_rss_mapping.py::test_a_stored_field_with_a_bad_shape_falls_back_to_the_default` |
+| R14.14 | `api/tests/test_rss_mapping.py::test_the_default_mapping_is_valid` |
+| R14.14 | `api/tests/test_rss_mapping.py::test_the_release_falls_back_to_the_title_with_the_default_mapping` |
+| R14.14 | `api/tests/test_rss_mapping_service.py::test_a_feed_created_without_mapping_has_the_default_one` |
+| R14.14 | `api/tests/test_rss_mapping_service.py::test_a_default_mapping_is_stored_as_null` |
+| R14.14 | `api/tests/test_rss_mapping_service.py::test_a_given_mapping_is_stored_and_returned` |
+| R14.14 | `api/tests/test_rss_mapping_service.py::test_an_update_without_mapping_keeps_the_stored_one` |
+| R14.14 | `api/tests/test_rss_mapping_service.py::test_an_update_with_a_mapping_replaces_it_entirely` |
+| R14.14 | `api/tests/test_rss_mapping_service.py::test_a_row_with_an_unreadable_mapping_reads_as_the_defaults` |
+| R14.14 | `api/tests/test_rss_mapping_service.py::test_a_created_feed_without_mapping_returns_the_default_one` |
+| R14.14 | `api/tests/test_rss_mapping_service.py::test_a_created_feed_returns_the_given_mapping` |
+| R14.14 | `api/tests/test_rss_mapping_service.py::test_the_listing_returns_the_mapping` |
+| R14.14 | `api/tests/test_rss_mapping_service.py::test_an_update_with_a_mapping_is_returned` |
+| R14.14 | `api/tests/test_rss_mapping_service.py::test_an_update_without_mapping_keeps_it` |
+| R14.15 | `api/tests/test_rss_mapping.py::test_valid_sources_are_parsed` |
+| R14.15 | `api/tests/test_rss_mapping.py::test_invalid_sources_are_refused` |
+| R14.15 | `api/tests/test_rss_mapping.py::test_a_source_of_exactly_200_characters_is_accepted` |
+| R14.15 | `api/tests/test_rss_mapping.py::test_a_required_field_without_source_is_refused_with_its_location` |
+| R14.15 | `api/tests/test_rss_mapping.py::test_an_optional_field_may_have_no_source` |
+| R14.15 | `api/tests/test_rss_mapping.py::test_more_than_five_sources_are_refused_on_the_field` |
+| R14.15 | `api/tests/test_rss_mapping.py::test_five_sources_are_accepted` |
+| R14.15 | `api/tests/test_rss_mapping.py::test_an_invalid_source_is_located_by_field_and_index` |
+| R14.15 | `api/tests/test_rss_mapping.py::test_an_error_never_echoes_the_source` |
+| R14.15 | `api/tests/test_rss_mapping.py::test_a_missing_field_is_refused` |
+| R14.15 | `api/tests/test_rss_mapping.py::test_an_unknown_field_is_refused_without_echoing_its_name` |
+| R14.15 | `api/tests/test_rss_mapping.py::test_the_available_sources_are_all_valid_sources` |
+| R14.15 | `api/tests/test_rss_mapping_service.py::test_a_required_field_without_source_is_a_422_with_code_and_location` |
+| R14.15 | `api/tests/test_rss_mapping_service.py::test_an_invalid_source_is_a_422_located_by_field_and_index` |
+| R14.15 | `api/tests/test_rss_mapping_service.py::test_too_many_sources_is_a_422` |
+| R14.15 | `api/tests/test_rss_mapping_service.py::test_a_partial_mapping_is_a_422` |
+| R14.15 | `api/tests/test_rss_mapping_service.py::test_a_null_mapping_is_a_422` |
+| R14.15 | `api/tests/test_rss_mapping_service.py::test_an_invalid_mapping_on_update_changes_nothing` |
+| R14.15 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_refuses_an_invalid_mapping` |
+| R14.15 | `web/tests/lib/feed-mapping.test.ts::mapping validation > lets the password have no source, as in a manual search` |
+| R14.15 | `web/tests/components/feed-mapping.test.tsx::suggestions and test panel > never flags an absent password as missing` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_element_names_are_matched_ignoring_case` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_only_direct_children_of_the_item_are_read` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_a_prefixed_source_reads_the_namespaced_element` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_the_prefix_is_resolved_through_the_namespace_uri_of_the_document` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_another_prefix_declared_for_the_same_uri_gives_the_same_result` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_an_unknown_prefix_matches_nothing` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_a_name_without_prefix_does_not_match_a_namespaced_element` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_a_prefixed_source_does_not_match_an_element_without_namespace` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_a_prefix_declared_on_the_channel_is_known` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_an_attribute_source_reads_the_attribute_value` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_an_attribute_source_falls_back_when_the_attribute_is_missing` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_a_filter_selects_the_element_by_attribute_value` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_a_filter_with_no_matching_element_gives_no_value` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_a_filter_value_is_compared_exactly` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_a_filter_without_attribute_reads_the_text` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_an_iso_date_from_a_namespaced_element_is_read` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_a_doctype_is_still_refused_in_a_document_with_namespaces` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_the_available_sources_list_elements_attributes_and_filtered_attributes` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_the_available_sources_use_the_prefix_of_the_document` |
+| R14.16 | `api/tests/test_rss_mapping.py::test_an_element_in_a_default_namespace_is_not_offered` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_a_stored_field_with_a_bad_shape_falls_back_to_the_default` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_the_first_source_with_a_value_wins` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_an_empty_source_falls_back_to_the_next` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_a_missing_source_falls_back_to_the_next` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_the_order_of_the_sources_is_the_order_of_the_fallbacks` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_the_release_falls_back_to_the_title_with_the_default_mapping` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_an_item_without_a_release_value_is_skipped_with_a_warning` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_the_subject_can_come_from_another_element` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_the_display_title_falls_back_to_the_release` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_an_attribute_source_falls_back_when_the_attribute_is_missing` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_every_element_of_the_first_groups_source_is_taken` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_a_later_groups_source_is_used_only_when_the_first_is_empty` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_an_invalid_group_from_a_mapped_source_gives_a_warning` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_the_publication_date_accepts_rfc_822_and_iso_8601` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_an_iso_date_from_a_namespaced_element_is_read` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_an_invalid_date_gives_a_warning_and_no_date` |
+| R14.17 | `api/tests/test_rss_mapping.py::test_the_matched_source_of_the_groups_is_the_one_read` |
+| R14.18 | `api/tests/test_rss_mapping.py::test_the_password_element_is_removed_from_the_raw_xml` |
+| R14.18 | `api/tests/test_rss_mapping.py::test_the_password_attribute_is_removed_from_the_raw_xml` |
+| R14.18 | `api/tests/test_rss_mapping.py::test_a_password_in_a_plain_attribute_is_removed_from_the_raw_xml` |
+| R14.18 | `api/tests/test_rss_mapping.py::test_a_password_in_any_fallback_source_is_removed_from_the_raw_xml` |
+| R14.18 | `api/tests/test_rss_mapping_service.py::test_the_stored_raw_xml_never_holds_a_mapped_password` |
+| R14.19 | `api/tests/test_rss_mapping_service.py::test_a_mapping_change_makes_the_next_refresh_fetch_inside_the_cache_window` |
+| R14.19 | `api/tests/test_rss_mapping_service.py::test_an_unchanged_mapping_keeps_the_cache` |
+| R14.19 | `api/tests/test_rss_mapping_service.py::test_a_mapping_change_forces_the_refresh_after_a_restart_too` |
+| R14.19 | `api/tests/test_rss_mapping_service.py::test_a_mapping_change_re_reads_the_items_and_keeps_their_status` |
+| R14.20 | `api/tests/test_rss_mapping.py::test_element_names_are_matched_ignoring_case` |
+| R14.20 | `api/tests/test_rss_mapping.py::test_the_available_sources_list_elements_attributes_and_filtered_attributes` |
+| R14.20 | `api/tests/test_rss_mapping.py::test_the_available_sources_use_the_prefix_of_the_document` |
+| R14.20 | `api/tests/test_rss_mapping.py::test_the_available_sources_are_sorted_and_without_duplicates` |
+| R14.20 | `api/tests/test_rss_mapping.py::test_the_available_sources_are_all_valid_sources` |
+| R14.20 | `api/tests/test_rss_mapping.py::test_the_available_sources_are_capped_at_100` |
+| R14.20 | `api/tests/test_rss_mapping.py::test_the_matched_source_is_the_one_that_gave_the_value` |
+| R14.20 | `api/tests/test_rss_mapping.py::test_the_matched_source_is_the_fallback_when_the_first_gave_nothing` |
+| R14.20 | `api/tests/test_rss_mapping.py::test_the_matched_source_is_none_when_no_source_gave_a_value` |
+| R14.20 | `api/tests/test_rss_mapping.py::test_the_matched_source_of_the_groups_is_the_one_read` |
+| R14.20 | `api/tests/test_rss_mapping.py::test_every_field_has_a_matched_entry` |
+| R14.20 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_reads_the_feed_with_the_mapping_of_the_form` |
+| R14.20 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_without_mapping_uses_the_defaults` |
+| R14.20 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_without_mapping_uses_the_stored_one_of_the_feed` |
+| R14.20 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_lists_the_available_sources` |
+| R14.20 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_reports_the_missing_required_fields_per_item` |
+| R14.20 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_shows_the_password_only_as_a_boolean` |
+| R14.20 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_never_returns_a_password_from_an_element` |
+| R14.20 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_keeps_the_existing_item_keys` |
+| R14.20 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_refuses_an_invalid_mapping` |
+| R14.20 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_does_not_save_the_mapping` |
+| R14.20 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_reports_the_fallback_source_used` |
+| R14.20 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_reports_null_for_a_field_without_value` |
+| R14.20 | `api/tests/test_rss_mapping_service.py::test_the_test_endpoint_reports_the_password_source_without_its_value` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_the_subject_is_cleaned` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_the_release_is_cleaned` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_the_title_is_cleaned` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_each_group_is_cleaned` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_a_group_left_valid_is_kept_and_the_others_dropped` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_the_category_is_cleaned` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_the_language_is_cleaned` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_the_subtitles_are_cleaned` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_the_password_is_never_cleaned` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_the_link_and_the_guid_are_never_cleaned` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_the_publication_date_is_never_cleaned` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_a_value_emptied_is_absent` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_an_item_whose_release_is_emptied_is_skipped` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_the_identity_of_an_item_does_not_depend_on_the_exclusions` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_without_exclusions_the_values_are_unchanged` |
+| R14.21 | `api/tests/test_rss_exclusions.py::test_empty_exclusions_change_nothing` |
+| R14.22 | `api/tests/test_api_parsing_settings.py::test_changing_the_exclusions_forgets_when_the_feeds_were_checked` |
+| R14.22 | `api/tests/test_api_parsing_settings.py::test_saving_the_same_exclusions_keeps_the_check_dates` |
+| R14.22 | `api/tests/test_api_parsing_settings.py::test_changing_the_labels_keeps_the_check_dates` |
+| R14.22 | `api/tests/test_rss_exclusions.py::test_a_refresh_stores_the_cleaned_values` |
+| R14.22 | `api/tests/test_rss_exclusions.py::test_an_exclusions_change_makes_the_next_refresh_fetch_inside_the_cache_window` |
+| R14.22 | `api/tests/test_rss_exclusions.py::test_unchanged_exclusions_keep_the_cache` |
+| R14.22 | `api/tests/test_rss_exclusions.py::test_an_exclusions_change_re_reads_the_items_and_keeps_their_status` |
+| R15.1 | `api/tests/test_newznab_api.py::test_a_missing_key_is_error_100_with_http_200` |
+| R15.1 | `api/tests/test_newznab_api.py::test_a_wrong_key_is_error_100` |
+| R15.1 | `api/tests/test_newznab_api.py::test_a_wrong_key_is_not_echoed` |
+| R15.1 | `api/tests/test_newznab_api.py::test_the_previous_key_stops_working_after_a_new_one` |
+| R15.1 | `api/tests/test_newznab_api.py::test_a_missing_function_is_error_200` |
+| R15.1 | `api/tests/test_newznab_api.py::test_an_unknown_function_is_error_202` |
+| R15.1 | `api/tests/test_newznab_api.py::test_a_malformed_parameter_is_error_201` |
+| R15.1 | `api/tests/test_newznab_api.py::test_the_key_is_checked_before_the_function` |
+| R15.1 | `api/tests/test_newznab_api.py::test_responses_are_never_cached` |
+| R15.1 | `api/tests/test_newznab_api.py::test_responses_keep_the_security_headers` |
+| R15.1 | `api/tests/test_newznab_api.py::test_the_api_needs_no_session_and_no_origin` |
+| R15.1 | `api/tests/test_newznab_query.py::test_a_bad_parameter_is_refused` |
+| R15.2 | `api/tests/test_newznab_api.py::test_caps_root_server_and_limits` |
+| R15.2 | `api/tests/test_newznab_api.py::test_caps_search_supports_q` |
+| R15.2 | `api/tests/test_newznab_api.py::test_caps_tv_search_supports_season_and_episode` |
+| R15.2 | `api/tests/test_newznab_api.py::test_caps_movie_search_is_available` |
+| R15.2 | `api/tests/test_newznab_api.py::test_caps_lists_the_standard_categories_with_their_subcategories` |
+| R15.2 | `api/tests/test_newznab_api.py::test_caps_adds_the_custom_category_of_an_enabled_feed` |
+| R15.2 | `api/tests/test_newznab_api.py::test_caps_ignores_the_custom_category_of_a_disabled_feed` |
+| R15.2 | `api/tests/test_newznab_query.py::test_only_non_standard_categories_are_custom` |
+| R15.2 | `api/tests/test_newznab_api.py::test_caps_lists_the_standard_parent_categories_in_order` |
+| R15.3 | `api/tests/test_newznab_api.py::test_search_without_a_feed_is_an_empty_rss` |
+| R15.3 | `api/tests/test_newznab_api.py::test_search_refreshes_the_feed_and_lists_its_releases` |
+| R15.3 | `api/tests/test_newznab_api.py::test_search_lists_the_newest_first` |
+| R15.3 | `api/tests/test_newznab_api.py::test_tvsearch_alias_name_works` |
+| R15.3 | `api/tests/test_newznab_api.py::test_movie_alias_name_works` |
+| R15.3 | `api/tests/test_newznab_api.py::test_no_category_searches_every_enabled_feed` |
+| R15.3 | `api/tests/test_newznab_api.py::test_a_parent_category_expands_to_its_subcategories` |
+| R15.3 | `api/tests/test_newznab_api.py::test_a_subcategory_request_reaches_the_feed_of_its_parent` |
+| R15.3 | `api/tests/test_newznab_api.py::test_another_category_does_not_match` |
+| R15.3 | `api/tests/test_newznab_api.py::test_a_search_only_refreshes_the_feeds_of_the_requested_categories` |
+| R15.3 | `api/tests/test_newznab_api.py::test_a_disabled_feed_is_neither_refreshed_nor_listed` |
+| R15.3 | `api/tests/test_newznab_api.py::test_a_fresh_cache_is_not_fetched_again` |
+| R15.3 | `api/tests/test_newznab_query.py::test_an_empty_cat_means_every_category` |
+| R15.3 | `api/tests/test_newznab_query.py::test_categories_are_a_comma_separated_list` |
+| R15.3 | `api/tests/test_newznab_query.py::test_a_parent_expands_to_its_subcategories` |
+| R15.3 | `api/tests/test_newznab_query.py::test_a_subcategory_expands_to_itself_and_its_parent` |
+| R15.3 | `api/tests/test_newznab_query.py::test_a_custom_category_expands_to_itself` |
+| R15.3 | `api/tests/test_newznab_query.py::test_the_expansion_of_several_categories_is_their_union` |
+| R15.4 | `api/tests/test_newznab_api.py::test_response_element_carries_offset_and_total` |
+| R15.4 | `api/tests/test_newznab_api.py::test_limit_and_offset_page_the_results` |
+| R15.4 | `api/tests/test_newznab_api.py::test_limit_is_capped_to_the_advertised_maximum` |
+| R15.4 | `api/tests/test_newznab_api.py::test_q_matches_every_word_in_any_order` |
+| R15.4 | `api/tests/test_newznab_api.py::test_q_ignores_case_and_accents` |
+| R15.4 | `api/tests/test_newznab_api.py::test_q_treats_dots_underscores_dashes_and_spaces_alike` |
+| R15.4 | `api/tests/test_newznab_api.py::test_q_without_a_match_gives_no_item` |
+| R15.4 | `api/tests/test_newznab_api.py::test_tvsearch_season_and_episode_filter_the_release_name` |
+| R15.4 | `api/tests/test_newznab_api.py::test_tvsearch_season_alone_matches_every_episode_of_it` |
+| R15.4 | `api/tests/test_newznab_api.py::test_tvsearch_a_season_without_release_gives_nothing` |
+| R15.4 | `api/tests/test_newznab_api.py::test_tvsearch_episode_one_does_not_match_episode_ten` |
+| R15.4 | `api/tests/test_newznab_api.py::test_a_non_numeric_season_is_ignored` |
+| R15.4 | `api/tests/test_newznab_api.py::test_search_mode_movie_ignores_season_and_episode` |
+| R15.4 | `api/tests/test_newznab_query.py::test_normalize` |
+| R15.4 | `api/tests/test_newznab_query.py::test_the_default_limit_and_offset` |
+| R15.4 | `api/tests/test_newznab_query.py::test_limit_is_capped_to_100` |
+| R15.4 | `api/tests/test_newznab_query.py::test_a_season_and_an_episode_are_read_as_numbers` |
+| R15.4 | `api/tests/test_newznab_query.py::test_a_non_numeric_season_or_episode_is_ignored` |
+| R15.4 | `api/tests/test_newznab_query.py::test_the_words_of_q_must_all_be_present` |
+| R15.4 | `api/tests/test_newznab_query.py::test_q_also_searches_the_forum_title` |
+| R15.4 | `api/tests/test_newznab_query.py::test_an_episode_filter_matches_the_season_and_episode_of_the_release` |
+| R15.4 | `api/tests/test_newznab_query.py::test_an_episode_filter_does_not_match_a_longer_number` |
+| R15.4 | `api/tests/test_newznab_query.py::test_an_episode_filter_accepts_a_separator_between_season_and_episode` |
+| R15.4 | `api/tests/test_newznab_query.py::test_an_episode_alone_matches_in_any_season` |
+| R15.4 | `api/tests/test_newznab_query.py::test_the_episode_filter_is_ignored_outside_a_tv_search` |
+| R15.5 | `api/tests/test_newznab_api.py::test_the_custom_category_is_the_item_category` |
+| R15.5 | `api/tests/test_newznab_api.py::test_enclosure_is_an_absolute_trigger_link_with_the_request_key` |
+| R15.5 | `api/tests/test_newznab_api.py::test_enclosure_type_and_length` |
+| R15.5 | `api/tests/test_newznab_api.py::test_enclosure_uses_the_configured_public_url` |
+| R15.5 | `api/tests/test_newznab_api.py::test_advertised_size_is_zero` |
+| R15.5 | `api/tests/test_newznab_api.py::test_groups_are_exposed_as_attributes` |
+| R15.5 | `api/tests/test_newznab_api.py::test_guid_is_stable_and_not_a_permalink` |
+| R15.5 | `api/tests/test_newznab_api.py::test_link_is_the_forum_link_of_the_item` |
+| R15.5 | `api/tests/test_newznab_api.py::test_pub_date_is_rfc_822` |
+| R15.5 | `api/tests/test_newznab_api.py::test_an_item_without_pub_date_falls_back_to_its_first_sighting` |
+| R15.5 | `api/tests/test_newznab_api.py::test_the_namespace_is_declared_on_the_document` |
+| R15.5 | `api/tests/test_newznab_api.py::test_the_reference_password_never_appears` |
+| R15.5 | `api/tests/test_newznab_api.py::test_special_characters_are_escaped_and_the_document_stays_valid` |
+| R15.5 | `api/tests/test_newznab_api.py::test_the_feed_url_is_not_exposed` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_a_wrong_key_is_a_401` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_a_missing_key_is_a_401` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_a_wrong_key_is_never_echoed` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_a_wrong_key_does_not_queue_the_item` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_an_unknown_item_is_a_404` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_a_malformed_item_id_is_a_404` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_the_trigger_needs_no_session_and_no_origin` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_a_trigger_queues_the_item` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_a_trigger_counts_one_attempt_and_stamps_the_time` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_a_repeated_trigger_does_not_queue_twice` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_two_concurrent_triggers_make_one_queued_job` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_two_items_are_queued_independently` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_a_trigger_leaves_an_item_in_progress_or_sent_alone` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_a_trigger_requeues_a_failed_or_cancelled_item` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_the_trigger_does_no_network_work` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_an_incomplete_item_is_a_404` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_an_incomplete_item_is_marked_item_incomplete` |
+| R15.6 | `api/tests/test_newznab_trigger.py::test_an_incomplete_item_is_not_queued` |
+| R15.6 | `api/tests/test_api_queue.py::test_a_trigger_brings_a_removed_failed_item_back` |
+| R15.6 | `api/tests/test_api_queue.py::test_a_removed_sent_item_stays_out_of_the_queue_after_a_trigger` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_the_placeholder_is_an_nzb_with_a_file` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_the_placeholder_has_exactly_one_file` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_the_placeholder_file_names_its_nature` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_the_placeholder_carries_the_groups_and_one_segment` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_the_placeholder_date_is_the_publication_time` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_the_placeholder_head_titles_the_release` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_the_placeholder_leaks_neither_password_nor_key_nor_real_subject` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_the_content_type_is_nzb` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_the_download_is_an_attachment_named_after_the_release` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_the_trigger_response_is_never_cached_and_keeps_security_headers` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_the_trigger_answers_fast` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_a_hostile_release_name_gives_a_safe_download_name` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_safe_filename` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_safe_filename_is_bounded` |
+| R15.7 | `api/tests/test_newznab_trigger.py::test_content_disposition_ascii_fallback_and_utf8_name` |
+| R16.1 | `api/tests/test_queue_manual.py::test_entries_are_processed_in_arrival_order` |
+| R16.1 | `api/tests/test_queue_manual.py::test_a_priority_entry_goes_before_the_older_waiting_entries` |
+| R16.1 | `api/tests/test_queue_manual.py::test_a_priority_entry_never_interrupts_the_one_in_progress` |
+| R16.1 | `api/tests/test_queue_manual.py::test_a_priority_entry_goes_before_an_older_rss_item` |
+| R16.1 | `api/tests/test_queue_manual.py::test_two_priority_entries_keep_their_arrival_order` |
+| R16.1 | `api/tests/test_queue_manual.py::test_the_next_entry_is_the_priority_one_even_if_it_is_newer` |
+| R16.2 | `api/tests/test_queue_worker.py::test_the_file_name_is_the_search_subject` |
+| R16.2 | `api/tests/test_queue_worker.py::test_the_release_name_is_the_search_title` |
+| R16.2 | `api/tests/test_queue_worker.py::test_the_groups_are_the_search_groups` |
+| R16.2 | `api/tests/test_queue_worker.py::test_the_item_password_is_the_reference_password` |
+| R16.2 | `api/tests/test_queue_worker.py::test_an_item_without_password_runs_without_the_option` |
+| R16.2 | `api/tests/test_queue_worker.py::test_the_publication_time_is_the_search_timestamp` |
+| R16.2 | `api/tests/test_queue_worker.py::test_the_feed_target_gives_the_settings_category` |
+| R16.2 | `api/tests/test_queue_worker.py::test_a_movie_feed_uses_the_radarr_category` |
+| R16.2 | `api/tests/test_queue_worker.py::test_the_feed_nzbget_category_overrides_the_settings_one` |
+| R16.2 | `api/tests/test_queue_worker.py::test_a_feed_without_target_searches_without_category` |
+| R16.2 | `api/tests/test_queue_worker.py::test_no_secret_reaches_the_logs` |
+| R16.2 | `api/tests/test_queue_worker.py::test_the_oldest_queued_item_goes_first` |
+| R16.2 | `api/tests/test_queue_worker.py::test_nothing_happens_when_the_queue_is_empty` |
+| R16.2 | `api/tests/test_queue_store.py::test_claiming_moves_the_item_to_searching` |
+| R16.2 | `api/tests/test_queue_store.py::test_an_item_is_claimed_once` |
+| R16.3 | `api/tests/test_queue_worker.py::test_the_found_nzb_is_sent_to_nzbget_and_recorded` |
+| R16.3 | `api/tests/test_queue_worker.py::test_nzbget_receives_the_nzb_title_category_and_password` |
+| R16.3 | `api/tests/test_queue_worker.py::test_the_sent_item_has_its_run_and_times` |
+| R16.3 | `api/tests/test_queue_worker.py::test_the_item_is_not_sent_before_nzbget_confirmed` |
+| R16.3 | `api/tests/test_queue_worker.py::test_a_failed_item_does_not_block_the_next_one` |
+| R16.3 | `api/tests/test_queue_worker.py::test_two_items_are_processed_one_after_the_other` |
+| R16.3 | `api/tests/test_queue_store.py::test_sent_is_only_recorded_from_sending` |
+| R16.4 | `api/tests/test_queue_worker.py::test_no_nzb_found_is_nzb_not_found` |
+| R16.4 | `api/tests/test_queue_worker.py::test_nzbget_refusal_is_nzbget_failed` |
+| R16.4 | `api/tests/test_queue_worker.py::test_an_unreachable_nzbget_is_nzbget_failed` |
+| R16.4 | `api/tests/test_queue_worker.py::test_an_unconfigured_nzbget_is_nzbget_not_configured` |
+| R16.4 | `api/tests/test_queue_worker.py::test_an_unexpected_failure_is_internal_error_without_its_text` |
+| R16.4 | `api/tests/test_queue_worker.py::test_an_item_without_publication_date_is_no_post_date` |
+| R16.4 | `api/tests/test_queue_worker.py::test_a_future_publication_date_is_post_date_in_future` |
+| R16.4 | `api/tests/test_queue_worker.py::test_a_missing_usenet_provider_is_usenet_not_configured` |
+| R16.4 | `api/tests/test_queue_worker.py::test_a_binary_that_cannot_start_is_search_failed` |
+| R16.4 | `api/tests/test_queue_worker.py::test_a_run_over_the_time_limit_is_search_timeout` |
+| R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_a_timeout` |
+| R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_a_cancelled_run_is_interrupted` |
+| R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_a_run_that_found_nothing` |
+| R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_a_run_that_ended_without_an_nzb_file` |
+| R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_a_failed_binary` |
+| R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_a_binary_that_did_not_start` |
+| R16.4 | `api/tests/test_queue_worker.py::test_every_error_code_the_worker_uses_has_a_fixed_message` |
+| R16.4 | `api/tests/test_queue_store.py::test_an_unknown_error_code_gets_the_internal_error_message` |
+| R16.4 | `api/tests/test_newznab_trigger.py::test_an_incomplete_item_is_marked_item_incomplete` |
+| R16.5 | `api/tests/test_queue_worker.py::test_an_interrupted_item_is_requeued_and_completed_after_a_restart` |
+| R16.5 | `api/tests/test_queue_worker.py::test_recovery_clears_the_previous_run_and_error` |
+| R16.5 | `api/tests/test_queue_worker.py::test_recovery_leaves_finished_and_queued_items_alone` |
+| R16.5 | `api/tests/test_queue_manual.py::test_a_manual_entry_interrupted_by_a_restart_is_requeued_and_sent` |
+| R16.6 | `api/tests/test_api_queue.py::test_every_queue_route_needs_a_session` |
+| R16.6 | `api/tests/test_api_queue.py::test_unsafe_queue_routes_need_the_csrf_token` |
+| R16.6 | `api/tests/test_api_queue.py::test_the_newznab_key_does_not_open_the_queue_api` |
+| R16.6 | `api/tests/test_api_queue.py::test_an_empty_queue` |
+| R16.6 | `api/tests/test_api_queue.py::test_indexed_items_are_not_in_the_queue` |
+| R16.6 | `api/tests/test_api_queue.py::test_a_queue_item_has_exactly_the_contract_shape` |
+| R16.6 | `api/tests/test_api_queue.py::test_a_queue_item_values` |
+| R16.6 | `api/tests/test_api_queue.py::test_the_category_is_the_feed_target_and_the_settings_category` |
+| R16.6 | `api/tests/test_api_queue.py::test_a_tv_feed_shows_the_sonarr_category` |
+| R16.6 | `api/tests/test_api_queue.py::test_the_feed_nzbget_category_is_shown` |
+| R16.6 | `api/tests/test_api_queue.py::test_the_queue_lists_the_most_recently_triggered_first` |
+| R16.6 | `api/tests/test_api_queue.py::test_the_queue_shows_at_most_200_items` |
+| R16.6 | `api/tests/test_api_queue.py::test_the_queue_never_shows_a_password` |
+| R16.6 | `api/tests/test_api_queue.py::test_retry_requeues_a_failed_or_cancelled_item` |
+| R16.6 | `api/tests/test_api_queue.py::test_retry_refuses_the_other_statuses` |
+| R16.6 | `api/tests/test_api_queue.py::test_retry_of_an_unknown_item_is_a_404` |
+| R16.6 | `api/tests/test_api_queue.py::test_retry_of_an_item_outside_the_queue_is_a_404` |
+| R16.6 | `api/tests/test_api_queue.py::test_a_retried_item_is_processed_by_the_worker` |
+| R16.6 | `api/tests/test_api_queue.py::test_cancel_of_a_queued_item` |
+| R16.6 | `api/tests/test_api_queue.py::test_a_cancelled_queued_item_is_never_searched` |
+| R16.6 | `api/tests/test_api_queue.py::test_cancel_of_a_searching_item_stops_its_run_then_cancels` |
+| R16.6 | `api/tests/test_api_queue.py::test_the_worker_moves_on_after_a_cancelled_search` |
+| R16.6 | `api/tests/test_api_queue.py::test_cancel_of_a_sending_item_is_a_409` |
+| R16.6 | `api/tests/test_api_queue.py::test_cancel_of_a_finished_item_is_a_409` |
+| R16.6 | `api/tests/test_api_queue.py::test_cancel_of_an_unknown_item_is_a_404` |
+| R16.6 | `api/tests/test_api_queue.py::test_remove_hides_a_finished_item_from_the_queue` |
+| R16.6 | `api/tests/test_api_queue.py::test_remove_refuses_an_item_in_progress` |
+| R16.6 | `api/tests/test_api_queue.py::test_remove_of_an_unknown_item_is_a_404` |
+| R16.6 | `api/tests/test_api_queue.py::test_removing_twice_is_a_404_the_second_time` |
+| R16.6 | `api/tests/test_api_queue.py::test_the_download_progress_of_a_sent_item` |
+| R16.6 | `api/tests/test_api_queue.py::test_the_progress_reads_the_nzbget_id_of_the_item` |
+| R16.6 | `api/tests/test_api_queue.py::test_the_download_of_an_unsent_item_is_a_404` |
+| R16.6 | `api/tests/test_api_queue.py::test_the_download_of_an_unknown_item_is_a_404` |
+| R16.6 | `api/tests/test_api_queue.py::test_an_unreachable_nzbget_is_a_502` |
+| R16.7 | `api/tests/test_queue_store.py::test_an_item_cancelled_while_searching_cannot_move_to_sending` |
+| R16.7 | `api/tests/test_queue_store.py::test_a_cancelled_item_cannot_be_overwritten_by_an_error` |
+| R16.7 | `api/tests/test_newznab_trigger.py::test_two_concurrent_triggers_make_one_queued_job` |
+| R16.8 | `web/tests/components/queue-entry.test.tsx::source and priority badges > shows a manual entry as Manual` |
+| R16.8 | `web/tests/components/queue-entry.test.tsx::source and priority badges > shows an RSS entry with the name of its feed` |
+| R16.8 | `web/tests/components/queue-entry.test.tsx::source and priority badges > shows the priority badge only on a priority entry` |
+| R16.8 | `web/tests/components/queue-entry.test.tsx::expanding an entry > keeps every entry collapsed without ?item` |
+| R16.8 | `web/tests/components/queue-entry.test.tsx::expanding an entry > expands the entry named by ?item and only that one` |
+| R16.8 | `web/tests/components/queue-entry.test.tsx::expanding an entry > scrolls to the entry named by ?item` |
+| R16.8 | `web/tests/components/queue-entry.test.tsx::expanding an entry > ignores an invalid ?item` |
+| R16.8 | `web/tests/components/queue-entry.test.tsx::expanding an entry > toggles the details with the button` |
+| R16.8 | `api/tests/test_api_queue_launch.py::test_launching_answers_201_with_the_queue_item_shape` |
+| R16.8 | `api/tests/test_api_queue_launch.py::test_the_entry_is_listed_in_the_queue` |
+| R16.8 | `api/tests/test_queue_logs.py::test_the_queue_counts_the_log_lines` |
+| R17.1 | `web/tests/components/queue-entry.test.tsx::stepper > follows a searching entry` |
+| R17.1 | `web/tests/components/queue-entry.test.tsx::stepper > follows a sent entry still downloading in NZBGet` |
+| R17.1 | `web/tests/components/queue-entry.test.tsx::stepper > is done once NZBGet completed the download` |
+| R17.1 | `web/tests/components/queue-entry.test.tsx::stepper > stops at the download step when NZBGet failed` |
+| R17.1 | `web/tests/components/queue-entry.test.tsx::stepper > stops an error at the step where it happened` |
+| R17.1 | `web/tests/components/queue-entry.test.tsx::stepper > stops a cancelled entry at its step` |
+| R17.1 | `web/tests/components/queue-entry.test.tsx::stepper > writes the state of each step for screen readers` |
+| R17.1 | `web/tests/components/queue-entry.test.tsx::stepper > does not ask NZBGet for an entry that was not sent` |
+| R17.1 | `web/tests/components/queue-entry.test.tsx::existing progress panel > shows the NZBGet progress once the entry is sent` |
+| R17.1 | `web/tests/components/queue-entry.test.tsx::existing progress panel > shows no NZBGet progress while the entry is still being searched` |
+| R17.1 | `web/tests/lib/queue-steps.test.ts::entry steps > lists the five steps in order` |
+| R17.1 | `web/tests/lib/queue-steps.test.ts::entry steps > shows a sent entry as downloading while NZBGet is not finished` |
+| R17.1 | `web/tests/lib/queue-steps.test.ts::entry steps > shows a sent entry as downloading before the first NZBGet answer` |
+| R17.1 | `web/tests/lib/queue-steps.test.ts::entry steps > stops an error at the search step when the search failed` |
+| R17.1 | `web/tests/lib/queue-steps.test.ts::entry steps > stops an error of an entry that never started at the queued step` |
+| R17.1 | `web/tests/lib/queue-steps.test.ts::entry steps > stops a cancelled entry where it was` |
+| R17.1 | `web/tests/lib/queue-steps.test.ts::entry steps > ignores the NZBGet phase of an entry that was not sent` |
+| R17.1 | `web/tests/components/queue-step-bar.test.tsx::step bar of the details > opens the log of the step in progress` |
+| R17.1 | `web/tests/components/queue-step-bar.test.tsx::step bar of the details > opens the NZBGet progress of a finished download` |
+| R17.1 | `web/tests/components/queue-step-bar.test.tsx::step bar of the details > shows the log instead when another reached step is clicked` |
+| R17.1 | `web/tests/components/queue-step-bar.test.tsx::step bar of the details > closes the details of a step clicked again and says how to open them` |
+| R17.1 | `web/tests/components/queue-step-bar.test.tsx::step bar of the details > offers no button for a step not reached yet` |
+| R17.2 | `api/tests/test_queue_logs.py::test_the_log_answer_has_exactly_the_contract_keys` |
+| R17.2 | `api/tests/test_queue_logs.py::test_a_log_line_has_exactly_the_contract_keys` |
+| R17.2 | `api/tests/test_queue_logs.py::test_the_sequence_starts_at_one_and_is_contiguous` |
+| R17.2 | `api/tests/test_queue_logs.py::test_the_log_holds_the_search_output` |
+| R17.2 | `api/tests/test_queue_logs.py::test_the_log_ends_with_the_send_to_nzbget` |
+| R17.2 | `api/tests/test_queue_logs.py::test_lines_appear_while_the_entry_is_searching` |
+| R17.2 | `api/tests/test_queue_logs.py::test_a_failed_entry_log_ends_with_its_fixed_error_message` |
+| R17.2 | `api/tests/test_queue_logs.py::test_cancelling_a_searching_entry_closes_its_log` |
+| R17.2 | `api/tests/test_queue_logs.py::test_an_rss_entry_has_a_log_too` |
+| R17.2 | `api/tests/test_queue_logs.py::test_an_entry_that_fails_before_the_search_has_the_reason_in_its_log` |
+| R17.2 | `api/tests/test_queue_logs.py::test_a_queued_entry_has_an_empty_log` |
+| R17.2 | `api/tests/test_queue_logs.py::test_the_sequence_continues_across_attempts` |
+| R17.2 | `api/tests/test_db_schema.py::test_logs_are_deleted_with_their_entry` |
+| R17.2 | `api/tests/test_db_schema.py::test_a_log_line_needs_an_existing_entry` |
+| R17.2 | `api/tests/test_db_schema.py::test_a_log_sequence_number_is_unique_per_entry` |
+| R17.3 | `api/tests/test_queue_logs.py::test_an_attempt_keeps_at_most_the_cap_plus_the_truncation_line` |
+| R17.3 | `api/tests/test_queue_logs.py::test_the_truncation_line_comes_last_and_once` |
+| R17.3 | `api/tests/test_queue_logs.py::test_the_lines_before_the_cap_are_kept_in_order` |
+| R17.3 | `api/tests/test_queue_logs.py::test_a_short_log_is_not_truncated` |
+| R17.3 | `api/tests/test_queue_logs.py::test_each_attempt_has_its_own_cap` |
+| R17.4 | `api/tests/test_queue_logs.py::test_the_first_attempt_has_no_separator` |
+| R17.4 | `api/tests/test_queue_logs.py::test_a_retry_writes_one_attempt_separator` |
+| R17.4 | `api/tests/test_queue_logs.py::test_the_separator_has_the_format_the_interface_recognises` |
+| R17.4 | `api/tests/test_queue_logs.py::test_a_retry_keeps_the_lines_of_the_previous_attempt` |
+| R17.4 | `api/tests/test_queue_logs.py::test_the_sequence_continues_across_attempts` |
+| R17.5 | `api/tests/test_queue_logs.py::test_the_log_answer_has_exactly_the_contract_keys` |
+| R17.5 | `api/tests/test_queue_logs.py::test_the_attempt_is_the_entry_attempt_number` |
+| R17.5 | `api/tests/test_queue_logs.py::test_the_log_reports_the_current_attempt` |
+| R17.5 | `api/tests/test_queue_logs.py::test_the_log_is_not_done_while_the_entry_is_in_progress` |
+| R17.5 | `api/tests/test_queue_logs.py::test_the_log_is_done_with_its_last_line_once_the_entry_is_finished` |
+| R17.5 | `api/tests/test_queue_logs.py::test_after_returns_only_the_later_lines` |
+| R17.5 | `api/tests/test_queue_logs.py::test_after_the_last_line_returns_nothing` |
+| R17.5 | `api/tests/test_queue_logs.py::test_a_negative_after_is_refused` |
+| R17.5 | `api/tests/test_queue_logs.py::test_a_non_numeric_after_is_refused` |
+| R17.5 | `api/tests/test_queue_logs.py::test_the_log_of_an_unknown_entry_is_a_404` |
+| R17.5 | `api/tests/test_queue_logs.py::test_the_log_of_a_removed_entry_is_a_404` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > reads the whole log first, then from the last line` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > does not repeat a line the server sends again` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > polls every 2 s while the entry is active` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > stops polling once the server says the entry is done` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > does not read the log of a collapsed entry` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > stops polling when the entry is collapsed` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > pauses while the document is hidden and reads again when it is shown` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > slows down after repeated failures and reports them` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > reads the log once more when the entry stops being active` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > is a log region that does not announce every line` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > says when there is no line yet` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > styles warning and error lines and names their level for screen readers` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > shows an attempt line as a separator` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > renders a line as text, never as HTML` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > auto-scroll > follows the end of the log while the user stays at the bottom` |
+| R17.6 | `web/tests/components/queue-entry.test.tsx::log > auto-scroll > stays where the user scrolled up` |
+| R17.6 | `web/tests/components/queue-step-bar.test.tsx::step bar of the details > keeps the screen-reader prefixes of the log inside its scroll box` |
+| R17.7 | `web/tests/i18n/french-queue.test.tsx::French rendering of the queue entries > shows the source and priority badges in French` |
+| R17.7 | `web/tests/i18n/french-queue.test.tsx::French rendering of the queue entries > shows the stepper and the log of an expanded entry in French` |
+| R17.7 | `web/tests/i18n/french-queue.test.tsx::French rendering of the queue entries > translates the toggle of the details` |
+| R17.7 | `web/tests/i18n/french-queue.test.tsx::French rendering of the launch and of the Queue settings > renders the Jump the queue switch in French` |
+| R17.7 | `web/tests/i18n/french-queue.test.tsx::French rendering of the launch and of the Queue settings > renders the Settings link of a 409 in French` |
+| R17.7 | `web/tests/i18n/french-queue.test.tsx::French rendering of the launch and of the Queue settings > renders the Queue tab in French` |
+| R18.1 | `web/tests/components/queue-settings-tab.test.tsx::Queue settings tab > is one of the settings tabs` |
+| R18.1 | `web/tests/components/queue-settings-tab.test.tsx::Queue settings tab > shows the saved history duration` |
+| R18.1 | `web/tests/components/queue-settings-tab.test.tsx::Queue settings tab > keeps Save disabled until the value changes` |
+| R18.1 | `web/tests/components/queue-settings-tab.test.tsx::Queue settings tab > saves only the queue section` |
+| R18.1 | `web/tests/components/queue-settings-tab.test.tsx::Queue settings tab > shows the server refusal` |
+| R18.1 | `web/tests/lib/queue-settings-form.test.ts::queue settings form > reads the saved value as text` |
+| R18.1 | `web/tests/lib/queue-settings-form.test.ts::queue settings form > parses a number of days or returns null` |
+| R18.1 | `web/tests/lib/queue-settings-form.test.ts::queue settings form > sends only a changed value` |
+| R18.1 | `api/tests/test_queue_settings.py::test_the_history_lasts_30_days_by_default` |
+| R18.1 | `api/tests/test_queue_settings.py::test_a_settings_document_without_queue_loads_with_the_default` |
+| R18.1 | `api/tests/test_queue_settings.py::test_history_days_within_1_to_365_are_accepted` |
+| R18.1 | `api/tests/test_queue_settings.py::test_history_days_outside_1_to_365_are_refused` |
+| R18.1 | `api/tests/test_queue_settings.py::test_history_days_must_be_a_whole_number` |
+| R18.1 | `api/tests/test_queue_settings.py::test_an_unknown_queue_field_is_refused` |
+| R18.1 | `api/tests/test_queue_settings.py::test_the_value_survives_a_new_store` |
+| R18.1 | `api/tests/test_queue_settings.py::test_a_database_saved_before_the_section_existed_reads_the_default` |
+| R18.1 | `api/tests/test_queue_settings.py::test_the_value_is_stored_in_clear_as_a_non_secret` |
+| R18.1 | `api/tests/test_queue_settings.py::test_another_section_update_keeps_the_history_days` |
+| R18.1 | `api/tests/test_queue_settings.py::test_the_public_view_shows_the_default` |
+| R18.1 | `api/tests/test_queue_settings.py::test_the_value_is_updated_through_put` |
+| R18.1 | `api/tests/test_queue_settings.py::test_an_invalid_value_is_a_422_that_changes_nothing` |
+| R18.1 | `api/tests/test_queue_settings.py::test_an_invalid_value_is_not_echoed` |
+| R18.2 | `api/tests/test_queue_worker.py::test_finished_items_older_than_30_days_are_purged` |
+| R18.2 | `api/tests/test_queue_worker.py::test_a_hidden_old_item_is_purged_too` |
+| R18.2 | `api/tests/test_queue_worker.py::test_recent_finished_items_are_kept` |
+| R18.2 | `api/tests/test_queue_worker.py::test_an_old_queued_item_is_never_purged` |
+| R18.2 | `api/tests/test_queue_worker.py::test_retention_runs_at_most_once_a_day` |
+| R18.2 | `api/tests/test_api_queue.py::test_a_removed_item_is_kept_in_the_database_until_the_purge` |
+| R18.2 | `api/tests/test_queue_history.py::test_a_finished_entry_older_than_the_history_is_purged` |
+| R18.2 | `api/tests/test_queue_history.py::test_a_finished_entry_within_the_history_is_kept` |
+| R18.2 | `api/tests/test_queue_history.py::test_the_history_setting_sets_the_limit` |
+| R18.2 | `api/tests/test_queue_history.py::test_a_longer_history_keeps_what_30_days_would_purge` |
+| R18.2 | `api/tests/test_queue_history.py::test_every_finished_status_is_purged` |
+| R18.2 | `api/tests/test_queue_history.py::test_a_hidden_old_entry_is_purged_too` |
+| R18.2 | `api/tests/test_queue_history.py::test_the_logs_are_purged_with_their_entry` |
+| R18.2 | `api/tests/test_queue_history.py::test_the_logs_of_a_kept_entry_are_kept` |
+| R18.2 | `api/tests/test_queue_history.py::test_an_active_entry_is_never_purged` |
+| R18.2 | `api/tests/test_queue_history.py::test_an_old_rss_item_is_purged_with_the_same_setting` |
+| R18.2 | `api/tests/test_queue_history.py::test_a_stale_indexed_item_keeps_the_30_days_whatever_the_history` |
+| R18.2 | `api/tests/test_queue_history.py::test_a_recent_indexed_item_is_kept_with_a_short_history` |
+| R18.2 | `api/tests/test_queue_history.py::test_the_purge_runs_at_most_once_a_day` |
+| R18.2 | `api/tests/test_queue_history.py::test_a_finished_entry_older_than_the_history_is_purged` |
+| R18.3 | `api/tests/test_queue_manual.py::test_the_password_is_stored_encrypted` |
+| R19.1 | `api/tests/test_api_queue_download.py::test_the_progress_has_exactly_the_contract_shape` |
+| R19.1 | `api/tests/test_api_queue_download.py::test_the_progress_needs_a_session` |
+| R19.1 | `api/tests/test_api_queue_download.py::test_an_unknown_entry_is_a_404` |
+| R19.1 | `api/tests/test_api_queue_download.py::test_an_entry_not_sent_yet_is_a_404_download_not_found` |
+| R19.1 | `api/tests/test_api_queue_download.py::test_the_progress_values_of_a_downloading_nzb` |
+| R19.1 | `api/tests/test_api_queue_download.py::test_a_finished_download_comes_from_the_history` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_a_queued_nzb_costs_one_call_to_listgroups_with_zero_log_entries` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_a_downloading_nzb_also_reads_the_status` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_a_post_processing_nzb_does_not_read_the_status` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_a_finished_nzb_reads_the_history_without_hidden_entries` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_the_log_is_read_only_when_the_entry_has_messages` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_the_log_is_read_with_the_nzbid_and_the_last_50_entries` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_the_log_of_a_history_entry_is_read_too` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_the_queue_is_searched_before_the_history` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_the_nzb_is_found_among_other_entries` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_an_nzb_in_neither_list_is_unknown` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_an_unknown_nzb_has_no_values` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_the_saved_nzbget_settings_are_handed_to_the_transport` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_the_lists_are_read_with_a_larger_response_cap` |
+| R19.2 | `api/tests/test_nzbget_progress.py::test_a_malformed_entry_is_ignored` |
+| R19.2 | `api/tests/test_api_queue_download.py::test_the_rpc_calls_use_the_nzbid_of_the_send_and_the_saved_settings` |
+| R19.2 | `api/tests/test_api_queue_download.py::test_the_real_transport_reads_the_progress_from_a_fake_server` |
+| R19.3 | `api/tests/test_nzbget_progress.py::test_a_queue_status_maps_to_its_phase` |
+| R19.3 | `api/tests/test_nzbget_progress.py::test_a_history_status_maps_to_its_phase` |
+| R19.3 | `api/tests/test_nzbget_progress.py::test_a_queued_nzb_reports_its_phase_and_raw_status` |
+| R19.3 | `api/tests/test_nzbget_progress.py::test_a_history_entry_reports_its_final_status_verbatim` |
+| R19.3 | `api/tests/test_nzbget_progress.py::test_post_processing_reports_stage_progress_and_info` |
+| R19.3 | `api/tests/test_nzbget_progress.py::test_the_post_stage_is_empty_outside_post_processing` |
+| R19.3 | `api/tests/test_nzbget_progress.py::test_the_final_status_is_empty_while_in_the_queue` |
+| R19.3 | `api/tests/test_nzbget_progress.py::test_post_info_is_cleaned_and_capped` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_a_64_bit_value_is_low_plus_high_times_2_to_the_32` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_a_64_bit_value_without_high_part_is_the_low_part` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_a_missing_64_bit_value_is_none` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_sizes_above_4_gib_combine_both_halves` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_percent_is_downloaded_share_with_one_decimal` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_percent_is_zero_when_nothing_is_downloaded_yet` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_percent_is_unknown_when_the_total_is_zero` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_percent_is_one_hundred_in_post_processing` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_percent_is_one_hundred_for_a_final_status` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_eta_is_remaining_over_rate_while_downloading` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_eta_rounds_down_to_whole_seconds` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_there_is_no_eta_when_the_rate_is_zero` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_the_rate_combines_low_and_high_parts` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_the_rate_falls_back_to_the_deprecated_field` |
+| R19.4 | `api/tests/test_nzbget_progress.py::test_the_health_comes_from_the_entry` |
+| R19.5 | `api/tests/test_nzbget_progress.py::test_only_warnings_and_errors_are_kept` |
+| R19.5 | `api/tests/test_nzbget_progress.py::test_messages_are_ordered_oldest_first_newest_last` |
+| R19.5 | `api/tests/test_nzbget_progress.py::test_a_message_time_is_an_utc_datetime` |
+| R19.5 | `api/tests/test_nzbget_progress.py::test_a_long_message_is_cut_to_500_characters` |
+| R19.5 | `api/tests/test_nzbget_progress.py::test_control_characters_are_stripped_from_messages` |
+| R19.5 | `api/tests/test_nzbget_progress.py::test_the_nzbget_password_is_masked_in_messages` |
+| R19.5 | `api/tests/test_nzbget_progress.py::test_the_nzbget_password_is_masked_in_post_info` |
+| R19.5 | `api/tests/test_nzbget_progress.py::test_malformed_log_entries_are_ignored` |
+| R19.5 | `api/tests/test_nzbget_progress.py::test_a_failing_log_call_keeps_the_rest_of_the_answer` |
+| R19.5 | `api/tests/test_nzbget_progress.py::test_a_failing_status_call_keeps_the_rest_of_the_answer` |
+| R19.5 | `api/tests/test_api_queue_download.py::test_messages_are_returned_in_the_contract_shape` |
+| R19.6 | `api/tests/test_nzbget_progress.py::test_an_unreachable_nzbget_is_a_diagnostic` |
+| R19.6 | `api/tests/test_nzbget_progress.py::test_an_authentication_failure_is_a_diagnostic` |
+| R19.6 | `api/tests/test_nzbget_progress.py::test_a_reply_that_is_not_json_is_an_invalid_response` |
+| R19.6 | `api/tests/test_nzbget_progress.py::test_a_reply_without_result_is_an_invalid_response` |
+| R19.6 | `api/tests/test_nzbget_progress.py::test_a_result_that_is_not_a_list_is_an_invalid_response` |
+| R19.6 | `api/tests/test_nzbget_progress.py::test_the_error_carries_only_the_diagnostic_code` |
+| R19.6 | `api/tests/test_api_queue_download.py::test_an_unreachable_nzbget_is_a_502_with_the_diagnostic` |
+| R19.6 | `api/tests/test_api_queue_download.py::test_no_credential_reaches_the_response_or_the_logs` |
+| R19.7 | `api/tests/test_api_queue_download.py::test_two_reads_within_a_second_call_nzbget_once` |
+| R19.7 | `api/tests/test_api_queue_download.py::test_a_read_after_the_cache_delay_asks_nzbget_again` |
+| R19.7 | `api/tests/test_api_queue_download.py::test_the_cache_is_per_entry` |
+| R19.7 | `api/tests/test_api_queue_download.py::test_a_failed_read_is_not_cached` |
+| R20.1 | `api/tests/test_download_tracking.py::test_a_hanging_monitor_never_delays_a_queued_search` |
+| R20.2 | `api/tests/test_download_tracking.py::test_an_entry_sent_just_under_7_days_ago_is_still_followed` |
+| R20.2 | `api/tests/test_download_tracking.py::test_an_entry_sent_more_than_7_days_ago_is_not_followed` |
+| R20.2 | `api/tests/test_download_tracking.py::test_nothing_is_read_when_nzbget_is_not_configured` |
+| R20.2 | `api/tests/test_download_tracking.py::test_a_non_final_phase_is_polled_again` |
+| R20.3 | `api/tests/test_download_tracking.py::test_the_phase_is_stored_while_downloading` |
+| R20.3 | `api/tests/test_download_tracking.py::test_the_snapshot_is_the_whole_progress_with_the_nzbget_messages` |
+| R20.3 | `api/tests/test_download_tracking.py::test_the_last_check_time_is_stored` |
+| R20.3 | `api/tests/test_download_tracking.py::test_the_phase_follows_nzbget_from_one_round_to_the_next` |
+| R20.3 | `api/tests/test_download_snapshot.py::test_the_snapshot_keeps_the_messages_and_the_other_fields` |
+| R20.3 | `api/tests/test_download_snapshot.py::test_a_snapshot_over_64_kib_is_capped` |
+| R20.3 | `api/tests/test_download_snapshot.py::test_the_cap_drops_the_oldest_messages_first` |
+| R20.3 | `api/tests/test_download_snapshot.py::test_a_small_snapshot_is_not_trimmed` |
+| R20.3 | `api/tests/test_download_snapshot.py::test_a_corrupt_snapshot_is_ignored` |
+| R20.3 | `api/tests/test_download_snapshot.py::test_the_encoded_snapshot_is_never_flagged_saved` |
+| R20.4 | `api/tests/test_download_tracking.py::test_a_final_phase_settles_the_entry_and_stops_the_polling` |
+| R20.5 | `api/tests/test_download_tracking.py::test_an_nzb_nzbget_forgot_is_settled_as_gone` |
+| R20.5 | `api/tests/test_download_tracking.py::test_a_gone_entry_keeps_its_last_phase` |
+| R20.5 | `api/tests/test_download_tracking.py::test_a_gone_entry_keeps_its_last_snapshot` |
+| R20.5 | `api/tests/test_download_tracking.py::test_a_gone_entry_is_not_polled_any_more` |
+| R20.5 | `api/tests/test_download_tracking.py::test_an_nzb_never_seen_and_already_forgotten_is_gone_without_a_phase` |
+| R20.5 | `api/tests/test_download_tracking.py::test_an_nzbget_error_is_not_taken_for_a_forgotten_download` |
+| R20.6 | `api/tests/test_download_tracking.py::test_an_nzbget_error_keeps_the_state` |
+| R20.6 | `api/tests/test_download_tracking.py::test_the_entry_is_read_again_after_an_error` |
+| R20.7 | `api/tests/test_download_tracking.py::test_an_entry_never_polled_has_no_phase` |
+| R20.7 | `api/tests/test_download_snapshot.py::test_a_live_progress_is_not_saved_by_default` |
+| R20.7 | `api/tests/test_download_snapshot.py::test_a_decoded_snapshot_is_flagged_saved` |
+| R20.7 | `api/tests/test_api_queue.py::test_a_queue_item_has_exactly_the_contract_shape` |
+| R20.7 | `api/tests/test_api_queue_download.py::test_the_progress_has_exactly_the_contract_shape` |
+| R20.8 | `api/tests/test_download_tracking.py::test_the_download_endpoint_answers_live_when_nzbget_knows_the_nzb` |
+| R20.8 | `api/tests/test_download_tracking.py::test_a_live_answer_is_stored_too` |
+| R20.8 | `api/tests/test_download_tracking.py::test_the_stored_snapshot_is_answered_when_nzbget_forgot_the_nzb` |
+| R20.8 | `api/tests/test_download_tracking.py::test_the_saved_answer_keeps_the_time_of_the_last_live_read` |
+| R20.8 | `api/tests/test_download_tracking.py::test_the_saved_answer_is_given_after_the_entry_was_settled_as_gone` |
+| R20.8 | `api/tests/test_download_tracking.py::test_a_forgotten_nzb_without_any_snapshot_is_a_404` |
+| R20.8 | `api/tests/test_download_tracking.py::test_an_unreadable_nzbget_is_still_a_502_even_with_a_snapshot` |
+| R20.9 | `api/tests/test_queue_clear.py::test_clear_hides_a_finished_entry` |
+| R20.9 | `api/tests/test_queue_clear.py::test_clear_keeps_an_unfinished_entry` |
+| R20.9 | `api/tests/test_queue_clear.py::test_clear_answers_the_number_of_entries_hidden` |
+| R20.9 | `api/tests/test_queue_clear.py::test_clear_hides_exactly_the_finished_entries` |
+| R20.9 | `api/tests/test_queue_clear.py::test_clear_with_nothing_to_clear_removes_nothing` |
+| R20.9 | `api/tests/test_queue_clear.py::test_clearing_twice_removes_nothing_the_second_time` |
+| R20.9 | `api/tests/test_queue_clear.py::test_a_cleared_entry_is_kept_until_the_purge` |
+| R20.9 | `api/tests/test_queue_clear.py::test_clear_requires_the_csrf_token` |
+| R20.9 | `api/tests/test_queue_clear.py::test_clear_refuses_a_wrong_csrf_token` |
+| R20.9 | `api/tests/test_queue_clear.py::test_clear_requires_a_session` |
+| R20.10 | `web/tests/lib/queue-status.test.ts::status badge of a sent entry > shows the download phase %s` |
+| R20.10 | `web/tests/lib/queue-status.test.ts::status badge of a sent entry > keeps Sent to NZBGet for the phase %s` |
+| R20.10 | `web/tests/lib/queue-status.test.ts::status badge of a sent entry > ignores the download phase of an entry that is not sent` |
+| R20.10 | `web/tests/components/queue-tracking.test.tsx::status badge from the download phase > mentions that NZBGet no longer has a gone entry, next to its last phase` |
+| R20.10 | `web/tests/components/queue-tracking.test.tsx::stepper from the list > is done for the phase %s without any NZBGet answer` |
+| R20.10 | `web/tests/components/queue-tracking.test.tsx::stepper from the list > stops at the download step for the phase %s` |
+| R20.10 | `web/tests/components/queue-tracking.test.tsx::French rendering of the download tracking > translates the clear flow` |
+| R20.11 | `web/tests/components/queue-tracking.test.tsx::details of a sent entry > shows the last known state notice when the answer is a saved snapshot` |
+| R20.11 | `web/tests/components/queue-tracking.test.tsx::polling of a saved snapshot > stops polling once the answer is a saved snapshot` |
+| R20.12 | `web/tests/components/queue-tracking.test.tsx::details of a sent entry > shows the groups in the details, not in the table` |
+| R20.12 | `web/tests/components/queue-tracking.test.tsx::details of a sent entry > styles the details row with its own background and a left accent border` |
+| R20.12 | `web/tests/components/queue-tracking.test.tsx::details of a sent entry > lightens the open row and edges it with the same accent as its details` |
+| R20.12 | `web/tests/components/queue-tracking.test.tsx::times cell > puts each time label on its own line above its date` |
+| R20.12 | `web/tests/components/queue-tracking.test.tsx::row click > opens the details on a click on the row and closes them on another` |
+| R20.12 | `web/tests/components/queue-tracking.test.tsx::row click > does not toggle the details when an action button of the row is clicked` |
+| R20.13 | `web/tests/lib/queue-status.test.ts::finished entries cleared by Clear finished > counts a sent entry that NZBGet no longer knows` |
+| R20.13 | `web/tests/lib/queue-status.test.ts::finished entries cleared by Clear finished > keeps a sent entry in the phase %s` |
+| R20.13 | `web/tests/components/queue-tracking.test.tsx::Clear finished > is disabled while nothing is finished` |
+| R20.13 | `web/tests/components/queue-tracking.test.tsx::Clear finished > clears, reloads the list and reports the number of removed entries` |
+| R20.13 | `web/tests/components/queue-tracking.test.tsx::Clear finished > does nothing when the confirmation is declined` |
+| R21.1 | `api/tests/test_version.py::test_config_reads_both_versions` |
+| R21.1 | `api/tests/test_version.py::test_malformed_version_stops_startup` |
+| R21.1 | `api/tests/test_version.py::test_dev_placeholder_is_shown_as_dev` |
+| R21.1 | `api/tests/test_version.py::test_release_version_is_shown_as_written` |
+| R21.1 | `api/tests/test_version.py::test_missing_pyproject_means_dev` |
+| R21.1 | `api/tests/test_version.py::test_unreadable_pyproject_stops_startup` |
+| R21.1 | `api/tests/test_api_about.py::test_about_returns_the_injected_versions` |
+| R21.2 | `api/tests/test_version.py::test_author_joins_the_names_of_the_authors_table` |
+| R21.2 | `api/tests/test_version.py::test_missing_authors_give_no_author` |
+| R21.2 | `api/tests/test_version.py::test_repository_pyproject_holds_the_dev_placeholder_and_the_author` |
+| R21.2 | `web/tests/components/about.test.tsx::about dialog > shows the author when the server declares one` |
+| R21.2 | `web/tests/components/about.test.tsx::about dialog > shows no author row when the server declares none` |
+| R21.2 | `web/tests/scripts/set-version.test.ts::repository manifests (ADR 0009) > declares nyxko-dev as author and the dev placeholder in package.json` |
+| R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > writes the tag into pyproject.toml` |
+| R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > writes the tag into package.json` |
+| R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > drops a leading v from the tag` |
+| R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > keeps the other fields, the author included` |
+| R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > refuses a tag that is not a version and changes nothing` |

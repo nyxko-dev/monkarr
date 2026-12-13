@@ -1,0 +1,215 @@
+"""Queue routes (session + CSRF): launch a manual search, list, retry, cancel, remove, log and
+download progress (ADRs 0012, 0013)."""
+
+import logging
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Request, Response
+
+from app.deps import ServicesDep, SessionDep, client_ip, load_settings
+from app.download_models import DownloadProgress
+from app.download_snapshot import decode_snapshot, encode_snapshot
+from app.errors import ApiError
+from app.nzbget_progress import NzbgetProgressError
+from app.nzbget_send import nzbget_configured
+from app.nzbmonkey_config import ConfigGenerationError, check_config
+from app.queue_logs import MAX_PAGE_LINES
+from app.queue_models import (
+    ClearResult,
+    QueueItem,
+    QueueList,
+    QueueLogLine,
+    QueueLogs,
+    to_queue_item,
+)
+from app.queue_store import IN_PROGRESS
+from app.rss_items import ManualEntry
+from app.run_spec import prepare_run
+from app.schemas import QueueRequest
+from app.services import Services
+
+router = APIRouter(prefix="/api/queue", tags=["queue"])
+_audit = logging.getLogger("monkarr.audit")
+
+
+def _not_found() -> ApiError:
+    return ApiError(404, "queue_item_not_found", "Queue item not found")
+
+
+async def _visible(services: Services, item_id: int) -> QueueItem:
+    entry = await services.queue.get_visible(item_id)
+    if entry is None:
+        raise _not_found()
+    return to_queue_item(entry, load_settings(services))
+
+
+@router.post("", status_code=201, response_model=QueueItem)
+async def launch_search(
+    body: QueueRequest, request: Request, services: ServicesDep, _: SessionDep
+) -> QueueItem:
+    """Queue a manual search (ADR 0013): it is searched and sent to NZBGet without review.
+
+    Same validation as every search request (422 located on the fields); refused before anything
+    is stored when the post date is in the future (400), or when the Usenet provider (409
+    `usenet_not_configured`) or NZBGet (409 `nzbget_not_configured`) is not configured. The
+    reference password is stored encrypted until the entry is purged, never returned.
+    """
+    settings = load_settings(services)
+    now = services.now()
+    try:
+        spec = prepare_run(body, settings, now)
+    except ValueError:
+        raise ApiError(
+            400, "post_date_in_future", "The post date cannot be later than today."
+        ) from None
+    try:
+        check_config(spec.settings, spec.window)  # fail early, clearly
+    except ConfigGenerationError as error:
+        raise ApiError(409, "usenet_not_configured", f"Cannot start the search: {error}.") from None
+    finally:
+        del spec
+    if not nzbget_configured(settings.nzbget):
+        raise ApiError(409, "nzbget_not_configured", "NZBGet is not configured (Settings).")
+    password = body.reference_password.get_secret_value() if body.reference_password else None
+    entry = ManualEntry(
+        subject=body.subject,
+        release=body.title or body.subject,
+        groups=tuple(body.groups),
+        password=password,
+        post_date=body.post_date,
+        post_timestamp=body.post_timestamp,
+        category_target=body.category_target,
+        category_label=body.category_label,
+        nzbget_category=body.nzbget_category,
+        priority=body.priority,
+    )
+    del password
+    item_id = await services.items.add_manual(entry, now)
+    services.worker.wake()
+    _audit.info("manual search queued as item %d ip=%s", item_id, client_ip(request))
+    return await _visible(services, item_id)
+
+
+@router.get("", response_model=QueueList)
+async def list_queue(services: ServicesDep, _: SessionDep) -> QueueList:
+    settings = load_settings(services)
+    entries = await services.queue.list_visible()
+    return QueueList(items=[to_queue_item(entry, settings) for entry in entries])
+
+
+@router.post("/clear", response_model=ClearResult)
+async def clear_finished(request: Request, services: ServicesDep, _: SessionDep) -> ClearResult:
+    """Hide every finished entry (error, cancelled, sent with a settled download), ADR 0014."""
+    removed = await services.queue.clear_finished(services.now())
+    _audit.info("queue cleared: %d entries hidden ip=%s", removed, client_ip(request))
+    return ClearResult(removed=removed)
+
+
+@router.post("/{item_id}/retry", response_model=QueueItem)
+async def retry_item(item_id: int, services: ServicesDep, _: SessionDep) -> QueueItem:
+    """`error` or `cancelled` -> `queued`."""
+    outcome = await services.queue.retry(item_id, services.now())
+    if outcome == "not_found":
+        raise _not_found()
+    if outcome == "refused":
+        raise ApiError(
+            409, "queue_item_not_retryable", "Only a failed or cancelled item can be retried"
+        )
+    services.worker.wake()
+    return await _visible(services, item_id)
+
+
+@router.post("/{item_id}/cancel", response_model=QueueItem)
+async def cancel_item(item_id: int, services: ServicesDep, _: SessionDep) -> QueueItem:
+    """`queued` -> `cancelled`; `searching` -> its run is stopped, then `cancelled`."""
+    result = await services.queue.cancel(item_id, services.now())
+    if result.outcome == "not_found":
+        raise _not_found()
+    if result.outcome == "refused":
+        raise ApiError(
+            409,
+            "queue_item_not_cancellable",
+            "Only a queued or searching item can be cancelled",
+        )
+    if result.run_id is not None:  # the status is written first: the worker sees it cancelled
+        await services.worker.cancel_run(result.run_id)  # a no-op if the run already ended
+    return await _visible(services, item_id)
+
+
+@router.delete("/{item_id}", status_code=204)
+async def remove_item(item_id: int, services: ServicesDep, _: SessionDep) -> Response:
+    """Remove a finished item (sent, error, cancelled) from the queue view."""
+    outcome = await services.queue.hide(item_id, services.now())
+    if outcome == "not_found":
+        raise _not_found()
+    if outcome == "refused":
+        raise ApiError(
+            409, "queue_item_not_removable", "Only a finished item can be removed from the queue"
+        )
+    return Response(status_code=204)
+
+
+@router.get("/{item_id}/logs", response_model=QueueLogs)
+async def get_item_logs(
+    item_id: int,
+    services: ServicesDep,
+    _: SessionDep,
+    after: Annotated[int, Query(ge=0)] = 0,
+) -> QueueLogs:
+    """The redacted nzb-monkey-go log of an entry: the lines with `seq` > `after`, oldest first.
+
+    `done` is true once the entry is not queued, searching or sending, the worker is finished
+    with it, and no line remains after the ones returned: the client can stop polling.
+    """
+    entry = await services.queue.get_visible(item_id)
+    if entry is None:
+        raise _not_found()
+    lines = await services.queue_logs.read(item_id, after)
+    item = entry.item
+    done = item.status not in IN_PROGRESS and not services.worker.is_active(item_id)
+    if done and len(lines) == MAX_PAGE_LINES:
+        done = not await services.queue_logs.has_more(item_id, lines[-1].seq)
+    return QueueLogs(
+        lines=[
+            QueueLogLine(seq=ln.seq, at=ln.at, level=ln.level, message=ln.message) for ln in lines
+        ],
+        attempt=item.attempts,
+        done=done,
+    )
+
+
+@router.get("/{item_id}/download", response_model=DownloadProgress)
+async def get_item_download(item_id: int, services: ServicesDep, _: SessionDep) -> DownloadProgress:
+    """Where the item's NZB stands: live from NZBGet (and stored), else the last stored state.
+
+    The live answer has `saved: false`; when NZBGet no longer has the NZB the stored snapshot is
+    returned with `saved: true`; 404 `download_not_found` if the entry was not sent or nothing was
+    ever stored. 502 `nzbget_failed` if NZBGet cannot be read.
+    """
+    entry = await services.queue.get_visible(item_id)
+    if entry is None:
+        raise _not_found()
+    item = entry.item
+    if item.status != "sent_to_nzbget" or item.nzbget_id is None:
+        raise ApiError(404, "download_not_found", "No download to follow for this item")
+    settings = load_settings(services)
+    try:
+        live = await services.downloads.get(f"queue-{item.id}", settings.nzbget, item.nzbget_id)
+    except NzbgetProgressError as error:
+        raise ApiError(
+            502,
+            "nzbget_failed",
+            "NZBGet could not be reached to read the download progress.",
+            details={"diagnostic": error.diagnostic},
+        ) from None
+    if live is not None:
+        await services.queue.store_download(
+            item.id, item.nzbget_id, live.phase, encode_snapshot(live), services.now()
+        )
+        return live
+    text = await services.queue.download_snapshot(item.id)
+    saved = decode_snapshot(text) if text else None
+    if saved is None:
+        raise ApiError(404, "download_not_found", "No download to follow for this item")
+    await services.queue.mark_download_gone(item.id, item.nzbget_id, services.now())
+    return saved

@@ -1,0 +1,74 @@
+/**
+ * Steps of a queue entry as the UI shows them (ADR 0013 §6):
+ * queued, searching, sending, downloading in NZBGet, done; an entry that failed or was
+ * cancelled stops at the step where it was.
+ */
+import type { DownloadPhase, QueueItem } from "@/lib/api/types";
+
+export const STEP_IDS = ["queued", "searching", "sending", "downloading", "done"] as const;
+export type StepId = (typeof STEP_IDS)[number];
+
+export type StepState = "done" | "current" | "upcoming" | "error" | "cancelled";
+
+export interface EntryStep {
+  id: StepId;
+  state: StepState;
+}
+
+/** Error codes raised while sending the NZB (the rest of the failures happen while searching). */
+const SENDING_ERRORS: readonly string[] = ["nzbget_failed", "nzbget_not_configured"];
+
+/** Final NZBGet phases of a download that did not end well. */
+const FAILED_PHASES: readonly DownloadPhase[] = ["failed", "deleted"];
+/** Final NZBGet phases after which the download is over and fine ("warning" is a done download). */
+const FINISHED_PHASES: readonly DownloadPhase[] = ["completed", "warning"];
+
+/** Index (in `STEP_IDS`) of the step an entry that is not running any more stopped at. */
+function stoppedAt(item: Pick<QueueItem, "started_at" | "error_code">): number {
+  if (item.error_code !== null && SENDING_ERRORS.includes(item.error_code)) return STEP_IDS.indexOf("sending");
+  if (item.started_at === null) return STEP_IDS.indexOf("queued");
+  return STEP_IDS.indexOf("searching");
+}
+
+/**
+ * The five steps of an entry. `phase` is the NZBGet phase of a sent entry (null while unknown or
+ * not sent): it tells downloading from done, or a failed download.
+ */
+export function deriveSteps(
+  item: Pick<QueueItem, "status" | "started_at" | "error_code">,
+  phase: DownloadPhase | null,
+): EntryStep[] {
+  let index: number;
+  let stopped: "error" | "cancelled" | null = null;
+  switch (item.status) {
+    case "queued":
+      index = 0;
+      break;
+    case "searching":
+      index = 1;
+      break;
+    case "sending":
+      index = 2;
+      break;
+    case "sent_to_nzbget":
+      if (phase !== null && FINISHED_PHASES.includes(phase)) index = STEP_IDS.length; // everything done
+      else {
+        index = 3;
+        if (phase !== null && FAILED_PHASES.includes(phase)) stopped = "error";
+      }
+      break;
+    case "error":
+      index = stoppedAt(item);
+      stopped = "error";
+      break;
+    case "cancelled":
+      index = stoppedAt(item);
+      stopped = "cancelled";
+      break;
+  }
+  return STEP_IDS.map((id, position) => {
+    if (position < index) return { id, state: "done" };
+    if (position === index) return { id, state: stopped ?? "current" };
+    return { id, state: "upcoming" };
+  });
+}

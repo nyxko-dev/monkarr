@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+
+import type { DownloadPhase, QueueItem } from "@/lib/api/types";
+import { deriveSteps } from "@/lib/queue/steps";
+
+type Input = Pick<QueueItem, "status" | "started_at" | "error_code">;
+const entry = (patch: Partial<Input>): Input => ({ status: "queued", started_at: null, error_code: null, ...patch });
+const states = (item: Input, phase: DownloadPhase | null = null) => deriveSteps(item, phase).map((s) => s.state);
+
+describe("entry steps", () => {
+  it("lists the five steps in order", () => {
+    expect(deriveSteps(entry({}), null).map((s) => s.id)).toEqual(["queued", "searching", "sending", "downloading", "done"]);
+  });
+
+  it.each([
+    ["queued", ["current", "upcoming", "upcoming", "upcoming", "upcoming"]],
+    ["searching", ["done", "current", "upcoming", "upcoming", "upcoming"]],
+    ["sending", ["done", "done", "current", "upcoming", "upcoming"]],
+  ] as const)("shows the %s status at its own step", (status, expected) => {
+    expect(states(entry({ status }))).toEqual(expected);
+  });
+
+  it("shows a sent entry as downloading while NZBGet is not finished", () => {
+    expect(states(entry({ status: "sent_to_nzbget" }), "downloading")).toEqual(["done", "done", "done", "current", "upcoming"]);
+  });
+
+  it("shows a sent entry as downloading before the first NZBGet answer", () => {
+    expect(states(entry({ status: "sent_to_nzbget" }), null)).toEqual(["done", "done", "done", "current", "upcoming"]);
+  });
+
+  it.each(["queued", "paused", "post_processing", "unknown"] as const)("keeps downloading for the NZBGet phase %s", (phase) => {
+    expect(states(entry({ status: "sent_to_nzbget" }), phase)[3]).toBe("current");
+  });
+
+  it.each(["completed", "warning"] as const)("shows every step done for the final NZBGet phase %s", (phase) => {
+    expect(states(entry({ status: "sent_to_nzbget" }), phase)).toEqual(["done", "done", "done", "done", "done"]);
+  });
+
+  it.each(["failed", "deleted"] as const)("stops at the download step for the NZBGet phase %s", (phase) => {
+    expect(states(entry({ status: "sent_to_nzbget" }), phase)).toEqual(["done", "done", "done", "error", "upcoming"]);
+  });
+
+  it("stops an error at the search step when the search failed", () => {
+    expect(states(entry({ status: "error", started_at: "2026-12-10T08:00:00Z", error_code: "nzb_not_found" }))).toEqual([
+      "done", "error", "upcoming", "upcoming", "upcoming",
+    ]);
+  });
+
+  it.each(["nzbget_failed", "nzbget_not_configured"])("stops the error %s at the sending step", (error_code) => {
+    expect(states(entry({ status: "error", started_at: "2026-12-10T08:00:00Z", error_code }))).toEqual([
+      "done", "done", "error", "upcoming", "upcoming",
+    ]);
+  });
+
+  it("stops an error of an entry that never started at the queued step", () => {
+    expect(states(entry({ status: "error", error_code: "item_invalid" }))[0]).toBe("error");
+  });
+
+  it("stops a cancelled entry where it was", () => {
+    expect(states(entry({ status: "cancelled", started_at: "2026-12-10T08:00:00Z" }))).toEqual([
+      "done", "cancelled", "upcoming", "upcoming", "upcoming",
+    ]);
+    expect(states(entry({ status: "cancelled" }))[0]).toBe("cancelled");
+  });
+
+  it("ignores the NZBGet phase of an entry that was not sent", () => {
+    expect(states(entry({ status: "searching" }), "completed")).toEqual(["done", "current", "upcoming", "upcoming", "upcoming"]);
+  });
+});

@@ -1,0 +1,252 @@
+"""Feed models: stored feed, HTTP output (`Feed`), input (`FeedWrite`, `FeedTestRequest`)."""
+
+import re
+from dataclasses import dataclass, field
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+
+from app.rss_fetch import FeedSource, is_http_url
+from app.rss_mapping import Mapping, default_mapping
+from app.settings_models import CategoryName
+from app.validation import check_field, has_control_chars
+
+MediaType = Literal["movie", "tv", "console", "audio", "pc", "xxx", "books", "other"]
+CategoryTarget = Literal["sonarr", "radarr", "none"]
+
+MEDIA_DEFAULTS: dict[str, tuple[int, str]] = {
+    "movie": (2000, "radarr"),
+    "tv": (5000, "sonarr"),
+    "console": (1000, "none"),
+    "audio": (3000, "none"),
+    "pc": (4000, "none"),
+    "xxx": (6000, "none"),
+    "books": (7000, "none"),
+    "other": (8000, "none"),
+}
+MAX_HEADERS = 20
+MAX_HEADER_VALUE_LENGTH = 2000
+MAX_URL_LENGTH = 2000
+_HEADER_NAME_RE = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$")
+FORBIDDEN_HEADERS = frozenset(
+    {"host", "content-length", "transfer-encoding", "connection", "user-agent"}
+)
+"""`User-Agent` has its own field; the others are managed by the HTTP client."""
+
+_INPUT = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+
+def _url(value: str) -> str:
+    if len(value) > MAX_URL_LENGTH or has_control_chars(value) or value != value.strip():
+        raise ValueError("url must be a single-line http(s) URL")
+    if not is_http_url(value):
+        raise ValueError("url must be an http or https URL")
+    parts = urlsplit(value)
+    if parts.username is not None or parts.password is not None:
+        raise ValueError("url must not contain credentials: use a header")
+    return value
+
+
+def _name(value: str) -> str:
+    check_field(value, "name")
+    if not value.strip() or value != value.strip():
+        raise ValueError("name must not be empty or padded with spaces")
+    return value
+
+
+def _user_agent(value: str) -> str:
+    check_field(value, "user_agent")
+    if not value.strip() or value != value.strip():
+        raise ValueError("user_agent must not be empty or padded with spaces")
+    return value
+
+
+Url = Annotated[str, Field(min_length=1), AfterValidator(_url)]
+FeedName = Annotated[str, Field(min_length=1, max_length=100), AfterValidator(_name)]
+UserAgent = Annotated[str, Field(min_length=1, max_length=300), AfterValidator(_user_agent)]
+NewznabCategory = Annotated[int, Field(strict=True, ge=1, le=999_999)]
+
+
+def check_header(name: str, value: str | None) -> None:
+    """Raise ValueError (never echoing the value) for an unusable header."""
+    if not _HEADER_NAME_RE.fullmatch(name):
+        raise ValueError("header names must be HTTP tokens")
+    if name.lower() in FORBIDDEN_HEADERS:
+        raise ValueError("this header is managed by Monkarr")
+    if value is not None and (
+        len(value) > MAX_HEADER_VALUE_LENGTH or has_control_chars(value) or not value.strip()
+    ):
+        raise ValueError("header values must be single-line, non-empty text")
+
+
+class HeaderInfo(BaseModel):
+    name: str
+    configured: Literal[True] = True
+
+
+class FeedStatus(BaseModel):
+    ok: bool
+    http_status: int | None = None
+    item_count: int | None = None
+    error_code: str | None = None
+    message: str | None = None
+
+
+class Feed(BaseModel):
+    """What the API returns: header values are never included."""
+
+    id: int
+    name: str
+    url: str
+    media_type: MediaType
+    newznab_category: int
+    category_target: CategoryTarget
+    nzbget_category: str | None
+    user_agent: str | None
+    headers: list[HeaderInfo]
+    use_byparr: bool
+    byparr_url: str | None
+    enabled: bool
+    mapping: Mapping
+    """Effective field mapping: `{field: [source, ...]}` with every field (ADR 0015)."""
+    last_checked_at: str | None
+    last_status: FeedStatus | None
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class FeedSpec:
+    """Validated, complete configuration of a feed (what is written to the database)."""
+
+    name: str
+    url: str
+    media_type: str
+    newznab_category: int
+    category_target: str
+    nzbget_category: str | None
+    user_agent: str | None
+    headers: dict[str, str] = field(repr=False)
+    use_byparr: bool
+    byparr_url: str | None
+    enabled: bool
+    mapping: Mapping = field(default_factory=default_mapping)
+
+    def source(self) -> FeedSource:
+        return FeedSource(
+            self.url, self.user_agent, dict(self.headers), self.use_byparr, self.byparr_url
+        )
+
+
+@dataclass(frozen=True)
+class StoredFeed(FeedSpec):
+    id: int = 0
+    last_checked_at: str | None = None
+    last_status: FeedStatus | None = None
+    created_at: str = ""
+    updated_at: str = ""
+
+    def to_public(self) -> Feed:
+        return Feed(
+            id=self.id,
+            name=self.name,
+            url=self.url,
+            media_type=self.media_type,
+            newznab_category=self.newznab_category,
+            category_target=self.category_target,
+            nzbget_category=self.nzbget_category,
+            user_agent=self.user_agent,
+            headers=[HeaderInfo(name=n) for n in sorted(self.headers, key=str.lower)],
+            use_byparr=self.use_byparr,
+            byparr_url=self.byparr_url,
+            enabled=self.enabled,
+            mapping=self.mapping,
+            last_checked_at=self.last_checked_at,
+            last_status=self.last_status,
+            created_at=self.created_at,
+            updated_at=self.updated_at,
+        )
+
+
+class FeedWrite(BaseModel):
+    """Create/update input. Absent = keep (update) or default (create); null clears the
+    nullable fields. `headers`: `{name: value|null}`, null keeps the stored value, a name that
+    is absent is removed, an absent `headers` keeps all."""
+
+    model_config = _INPUT
+
+    name: FeedName | None = None
+    url: Url | None = None
+    media_type: MediaType | None = None
+    newznab_category: NewznabCategory | None = None
+    category_target: CategoryTarget | None = None
+    nzbget_category: CategoryName | None = None
+    user_agent: UserAgent | None = None
+    headers: dict[str, str | None] | None = None
+    use_byparr: bool | None = None
+    byparr_url: Url | None = None
+    enabled: bool | None = None
+    mapping: dict[str, list[str]] | None = None
+    """Full mapping (every field); its content is checked by `resolve_spec` (ADR 0015)."""
+
+    @model_validator(mode="after")
+    def _checks(self) -> FeedWrite:
+        required = (
+            "name",
+            "url",
+            "media_type",
+            "newznab_category",
+            "category_target",
+            "use_byparr",
+            "enabled",
+            "headers",
+            "mapping",
+        )
+        for name in required:
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} must not be null")
+        if self.headers is not None:
+            if len(self.headers) > MAX_HEADERS:
+                raise ValueError(f"at most {MAX_HEADERS} headers are allowed")
+            lowered = [n.lower() for n in self.headers]
+            if len(set(lowered)) != len(lowered):
+                raise ValueError("header names must be unique")
+            for header_name, header_value in self.headers.items():
+                check_header(header_name, header_value)
+        if self.nzbget_category == "":
+            raise ValueError("nzbget_category must not be empty")
+        return self
+
+
+class FeedTestRequest(FeedWrite):
+    """Same fields as a write, plus the stored feed whose secrets are reused."""
+
+    feed_id: int | None = None
+
+
+class FeedTestItem(BaseModel):
+    release_name: str
+    filename: str | None
+    groups: list[str]
+    password_set: bool
+    pub_date: str | None
+    category_label: str | None
+    fields: dict[str, str | list[str] | bool | None]
+    """Value found for each mapped field (password: only whether one was found)."""
+    matched: dict[str, str | None]
+    """Mapping source that produced each value (None when none did); never a value."""
+    missing: list[str]
+    """Required fields with no value for this item."""
+
+
+class FeedTestResult(BaseModel):
+    ok: bool
+    http_status: int | None
+    error_code: str | None
+    message: str | None
+    byparr_used: bool
+    item_count: int
+    items: list[FeedTestItem]
+    available_sources: list[str] = Field(default_factory=list)
+    """Candidate sources seen in the first items of the feed."""

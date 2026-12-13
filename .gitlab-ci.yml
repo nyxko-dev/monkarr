@@ -1,0 +1,51 @@
+build:
+    tags:
+      - docker
+    stage: build
+    only:
+      - tags
+    image: docker:29
+    services:
+      - name: docker:29-dind
+    variables:
+      # Docker Hub repository (ADR 0008)
+      IMAGE_NAME: "nyxkodev/monkarr"
+      # GitHub mirror, pushed after the image for a tag without '-rc' (ADR 0008)
+      GITHUB_REPO: "github.com/nyxko-dev/monkarr.git"
+      # Full history: GitHub refuses a push from a shallow clone
+      GIT_DEPTH: "0"
+    before_script:
+      - docker --version
+      - docker buildx version
+      - echo "$DOCKER_HUB_PASSWORD" | docker login -u "$DOCKER_HUB_USER" --password-stdin
+      - echo "$IMAGE_NAME:$CI_COMMIT_TAG"
+      # Fetch the official nzb-monkey-go release and verify its pinned SHA-256 (vendor/ is not versioned)
+      - apk add --no-cache curl unzip git
+      - ./scripts/fetch-nzb-monkey.sh amd64 | tee fetch.log
+      - export NZBMONKEY_VERSION="$(sed -n 's/^NZBMONKEY_VERSION=//p' fetch.log)"
+      - export NZBMONKEY_SHA256="$(sed -n 's/^NZBMONKEY_SHA256=//p' fetch.log)"
+      - test -n "$NZBMONKEY_VERSION" && test -n "$NZBMONKEY_SHA256"
+      # Write the tag into api/pyproject.toml and web/package.json (read by the About dialog, ADR 0009)
+      - ./scripts/set-version.sh "$CI_COMMIT_TAG"
+    script:
+      - |-
+          docker buildx create --use
+          docker buildx ls
+          BUILD_ARGS="--build-arg NZBMONKEY_VERSION=$NZBMONKEY_VERSION --build-arg NZBMONKEY_SHA256=$NZBMONKEY_SHA256"
+          # No tag latest for '-rc' tags
+          if echo "$CI_COMMIT_TAG" | grep -q -- "-rc"; then
+            docker buildx build --provenance=false --push $BUILD_ARGS -t "$IMAGE_NAME:$CI_COMMIT_TAG" --platform linux/amd64 .
+          else
+            docker buildx build --provenance=false --push $BUILD_ARGS -t "$IMAGE_NAME:latest" -t "$IMAGE_NAME:$CI_COMMIT_TAG" --platform linux/amd64 .
+          fi
+      # Mirror the tagged commit (as main, forced) and the tag to GitHub, after the image push,
+      # for a tag without '-rc' only. The PAT goes in a header, never in the URL nor the git config.
+      - |-
+          if ! echo "$CI_COMMIT_TAG" | grep -q -- "-rc"; then
+            test -n "$GITHUB_TOKEN"
+            GITHUB_AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
+            git -c http.extraHeader="Authorization: Basic $GITHUB_AUTH" push --force "https://$GITHUB_REPO" \
+              "$CI_COMMIT_SHA:refs/heads/main" "refs/tags/$CI_COMMIT_TAG:refs/tags/$CI_COMMIT_TAG"
+          fi
+    after_script:
+      - docker buildx stop

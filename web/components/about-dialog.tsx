@@ -1,0 +1,91 @@
+"use client";
+
+import * as React from "react";
+
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { getAbout } from "@/lib/api/endpoints";
+import type { AboutInfo } from "@/lib/api/types";
+import { useT } from "@/lib/i18n/provider";
+
+type AboutState = { kind: "loading" } | { kind: "ready"; info: AboutInfo } | { kind: "error" };
+
+interface AboutDialogProps {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  /** Element that gets the focus back on close (the dialog has no trigger of its own). */
+  restoreFocusTo?: React.RefObject<HTMLElement | null>;
+}
+
+/**
+ * "About" dialog: shows the application version and author read by the server from
+ * pyproject.toml (the CI writes the git tag into it, ADR 0009) and the nzb-monkey-go version.
+ * Controlled and trigger-less: it is opened from the account menu, and lives outside of it so
+ * the closing menu cannot unmount it nor fight over the focus.
+ */
+export function AboutDialog({ open, onOpenChange: setOpen, restoreFocusTo }: AboutDialogProps) {
+  const t = useT();
+  const [state, setState] = React.useState<AboutState>({ kind: "loading" });
+
+  const onOpenChange = (next: boolean) => {
+    if (next) setState({ kind: "loading" });
+    setOpen(next);
+  };
+
+  React.useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    getAbout(controller.signal)
+      .then((info) => setState({ kind: "ready", info }))
+      .catch(() => {
+        if (!controller.signal.aborted) setState({ kind: "error" });
+      });
+    return () => controller.abort();
+  }, [open]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          if (restoreFocusTo?.current) {
+            event.preventDefault();
+            restoreFocusTo.current.focus();
+          }
+        }}
+      >
+        <div className="flex items-center gap-3">
+          {/* Decorative: the name is written next to it. Plain <img>: static export, no optimizer. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/logo-256.webp" alt="" width={48} height={48} className="rounded-lg" />
+          <DialogTitle>
+            Monk<span className="text-primary">arr</span>
+          </DialogTitle>
+        </div>
+        <DialogDescription>
+          {t("about.description")}
+        </DialogDescription>
+        <div aria-live="polite">
+          {state.kind === "loading" ? <p className="text-sm text-muted-foreground">{t("common.loading")}</p> : null}
+          {state.kind === "error" ? (
+            <p className="text-sm text-destructive">{t("about.error")}</p>
+          ) : null}
+          {state.kind === "ready" ? (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              <dt className="text-muted-foreground">{t("about.version")}</dt>
+              <dd className="font-mono" data-testid="app-version">
+                {state.info.version}
+              </dd>
+              {state.info.author ? (
+                <>
+                  <dt className="text-muted-foreground">{t("about.author")}</dt>
+                  <dd data-testid="app-author">{state.info.author}</dd>
+                </>
+              ) : null}
+              <dt className="text-muted-foreground">nzb-monkey-go</dt>
+              <dd className="font-mono">{state.info.nzb_monkey_go_version}</dd>
+            </dl>
+          ) : null}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

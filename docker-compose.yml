@@ -1,0 +1,57 @@
+services:
+  monkarr:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NZBMONKEY_VERSION: "${NZBMONKEY_VERSION:?Set NZBMONKEY_VERSION in .env}"
+        NZBMONKEY_SHA256: "${NZBMONKEY_SHA256:?Set NZBMONKEY_SHA256 in .env}"
+    image: monkarr:local
+    container_name: monkarr
+    ports:
+      - "127.0.0.1:8484:8484"
+    env_file:
+      - .env
+    environment:
+      MONKARR_DATA_DIR: /data
+      MONKARR_TMP_DIR: /tmp
+      # Owner of ./data and user the application runs as (never 0).
+      PUID: "${PUID:-10001}"
+      PGID: "${PGID:-10001}"
+      # Time zone of logs only; searches always use UTC (rule R4).
+      TZ: "${TZ:-UTC}"
+    volumes:
+      - ./data:/data
+    networks:
+      - arr
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
+    cap_drop:
+      - ALL
+    # Startup only: the entrypoint (root) gives ./data to PUID:PGID, then the
+    # application runs as PUID:PGID with no capability left (ADR 0008).
+    cap_add:
+      - CHOWN
+      - DAC_READ_SEARCH
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    pids_limit: 128
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8484/healthz', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+networks:
+  arr:
+    external: true

@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  buildSearchWindowUpdate,
+  DEFAULT_SEARCH_WINDOW,
+  hasSearchWindowErrors,
+  searchWindowFormFrom,
+  validateSearchWindow,
+} from "@/lib/settings/form";
+
+const defaults = () => searchWindowFormFrom(DEFAULT_SEARCH_WINDOW);
+
+describe("search window form", () => {
+  it("has the documented defaults", () => {
+    expect(DEFAULT_SEARCH_WINDOW).toEqual({
+      timestamp_hours_back: 1,
+      timestamp_hours_forward: 1,
+      day_hours_back: 6,
+      day_hours_forward: 6,
+      overview_timeout: 15,
+      overview_retries: 3,
+    });
+  });
+
+  it("accepts the default values", () => {
+    expect(hasSearchWindowErrors(validateSearchWindow(defaults()))).toBe(false);
+  });
+
+  it("refuses 0 hours before", () => {
+    expect(validateSearchWindow({ ...defaults(), day_hours_back: "0" }).day_hours_back).toBe(
+      "invalid_hours_back",
+    );
+  });
+
+  it("accepts 0 hours after", () => {
+    expect(validateSearchWindow({ ...defaults(), day_hours_forward: "0" })).toEqual({});
+  });
+
+  it("accepts the upper bound 168", () => {
+    expect(validateSearchWindow({ ...defaults(), timestamp_hours_back: "168" })).toEqual({});
+  });
+
+  it("refuses 169 hours", () => {
+    const errors = validateSearchWindow({ ...defaults(), timestamp_hours_forward: "169" });
+    expect(errors.timestamp_hours_forward).toBe("invalid_hours_forward");
+  });
+
+  it.each(["", "1.5", "-1", "abc"])("refuses the value %j", (bad) => {
+    expect(validateSearchWindow({ ...defaults(), day_hours_back: bad }).day_hours_back).toBe(
+      "invalid_hours_back",
+    );
+  });
+
+  it("builds a partial update with the changed margins only", () => {
+    const values = { ...defaults(), day_hours_back: "12", day_hours_forward: "0" };
+    expect(buildSearchWindowUpdate(values, DEFAULT_SEARCH_WINDOW)).toEqual({
+      day_hours_back: 12,
+      day_hours_forward: 0,
+    });
+  });
+
+  it("builds an empty update when nothing changed", () => {
+    expect(buildSearchWindowUpdate(defaults(), DEFAULT_SEARCH_WINDOW)).toEqual({});
+  });
+});
+
+describe("overview request settings", () => {
+  it("refuses a timeout of 0 seconds", () => {
+    expect(validateSearchWindow({ ...defaults(), overview_timeout: "0" }).overview_timeout).toBe(
+      "invalid_overview_timeout",
+    );
+  });
+
+  it("refuses a timeout above 300 seconds and accepts 300", () => {
+    expect(validateSearchWindow({ ...defaults(), overview_timeout: "301" }).overview_timeout).toBe(
+      "invalid_overview_timeout",
+    );
+    expect(validateSearchWindow({ ...defaults(), overview_timeout: "300" })).toEqual({});
+  });
+
+  it("refuses 0 retries and 11 retries, accepts 1 and 10", () => {
+    for (const bad of ["0", "11"]) {
+      expect(validateSearchWindow({ ...defaults(), overview_retries: bad }).overview_retries).toBe(
+        "invalid_overview_retries",
+      );
+    }
+    for (const good of ["1", "10"]) {
+      expect(validateSearchWindow({ ...defaults(), overview_retries: good })).toEqual({});
+    }
+  });
+
+  it("refuses an empty or decimal timeout", () => {
+    for (const bad of ["", "1.5"]) {
+      expect(validateSearchWindow({ ...defaults(), overview_timeout: bad }).overview_timeout).toBe(
+        "invalid_overview_timeout",
+      );
+    }
+  });
+
+  it("includes only the changed overview values in the partial update", () => {
+    const values = { ...defaults(), overview_timeout: "60" };
+    expect(buildSearchWindowUpdate(values, DEFAULT_SEARCH_WINDOW)).toEqual({ overview_timeout: 60 });
+  });
+});

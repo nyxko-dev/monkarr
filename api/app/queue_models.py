@@ -1,0 +1,106 @@
+"""Queue API output models (ADR 0012, extended by ADR 0013): no password, no raw feed XML."""
+
+from typing import Literal
+
+from pydantic import BaseModel
+
+from app.categories import CategoryTarget
+from app.download_models import DownloadPhase
+from app.queue_store import QueueEntry
+from app.run_spec import resolve_category
+from app.settings_models import AppSettings
+
+QueueStatus = Literal["queued", "searching", "sending", "sent_to_nzbget", "error", "cancelled"]
+QueueSource = Literal["rss", "manual"]
+
+
+class QueueItem(BaseModel):
+    id: int
+    source: QueueSource
+    priority: bool
+    feed_id: int | None
+    feed_name: str | None
+    release_name: str
+    filename: str
+    groups: list[str]
+    pub_date: str | None
+    post_date: str | None
+    category_label: str | None
+    category_target: CategoryTarget
+    nzbget_category: str | None
+    status: QueueStatus
+    triggered_at: str | None
+    started_at: str | None
+    finished_at: str | None
+    attempts: int
+    error_code: str | None
+    error_message: str | None
+    nzbget_id: int | None
+    run_id: str | None
+    log_lines: int
+    download_phase: DownloadPhase | None = None
+    download_gone: bool = False
+
+
+class QueueLogLine(BaseModel):
+    seq: int
+    at: str
+    level: Literal["info", "warning", "error"]
+    message: str
+
+
+class QueueLogs(BaseModel):
+    """Lines after `seq`, the current attempt number, and `done`: nothing more will come."""
+
+    lines: list[QueueLogLine]
+    attempt: int
+    done: bool
+
+
+class ClearResult(BaseModel):
+    """Number of finished entries `POST /api/queue/clear` hid."""
+
+    removed: int
+
+
+class QueueList(BaseModel):
+    items: list[QueueItem]
+
+
+def to_queue_item(entry: QueueEntry, settings: AppSettings) -> QueueItem:
+    """Public shape of an entry; the NZBGet category is the one a search would use."""
+    item = entry.item
+    target: CategoryTarget = {"sonarr": "sonarr", "radarr": "radarr"}.get(
+        entry.category_target, "none"
+    )  # type: ignore[assignment]
+    manual = item.source == "manual"
+    category = entry.feed_nzbget_category or resolve_category(
+        settings, target, item.category_label if manual else None
+    )
+    return QueueItem(
+        id=item.id,
+        source="manual" if manual else "rss",
+        priority=bool(item.priority),
+        feed_id=item.feed_id,
+        feed_name=entry.feed_name,
+        release_name=item.release_name,
+        filename=item.filename or "",
+        groups=list(item.groups),
+        pub_date=item.pub_date,
+        post_date=item.post_date,
+        category_label=item.category_label,
+        category_target=target,
+        nzbget_category=category,
+        status=item.status,
+        triggered_at=item.triggered_at,
+        started_at=item.started_at,
+        finished_at=item.finished_at,
+        attempts=item.attempts,
+        error_code=item.error_code,
+        error_message=item.error_message,
+        nzbget_id=item.nzbget_id,
+        run_id=item.run_id,
+        log_lines=entry.log_lines,
+        download_phase=item.download_phase,
+        download_gone=item.download_gone_at is not None,
+    )

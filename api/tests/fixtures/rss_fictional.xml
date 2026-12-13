@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Forum fictif - newsgroups</title>
+    <link>https://forum.example.invalid/</link>
+    <description>Flux de test fictif</description>
+    <item>
+      <title>La Fable Lunaire (2026)</title>
+      <link>https://forum.example.invalid/?page=newsgroups&post_id=100001</link>
+      <guid isPermaLink="true">https://forum.example.invalid/?page=newsgroups&post_id=100001</guid>
+      <pubDate>Sat, 10 Jan 2026 12:30:00 +0100</pubDate>
+      <category>Films HD</category>
+      <filename>FICTIFSUBJ01</filename>
+      <release>La.Fable.Lunaire.2026.FICTIF.1080p</release>
+      <password>pw-fictif</password>
+      <language>Francais</language>
+      <subtitles>Aucun</subtitles>
+      <group>alt.binaries.fictif</group>;<group>alt.binaries.fictif</group>
+    </item>
+    <item>
+      <title>Les Dunes &amp; Autres Contes (2025)</title>
+      <link>https://forum.example.invalid/?page=newsgroups&amp;post_id=100002</link>
+      <guid>https://forum.example.invalid/?page=newsgroups&amp;post_id=100002</guid>
+      <pubDate>Sun, 11 Jan 2026 08:00:00 GMT</pubDate>
+      <category>Series</category>
+      <filename>FICTIFSUBJ02</filename>
+      <release>Les.Dunes.Autres.Contes.2025.FICTIF.720p</release>
+      <group>a.b.fictif</group>
+    </item>
+  </channel>
+</rss>

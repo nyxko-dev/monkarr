@@ -1,0 +1,1026 @@
+{
+  "common": {
+    "loading": "Chargement…",
+    "close": "Fermer",
+    "tryAgain": "Réessayer",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "categoryNone": "Aucune"
+  },
+  "language": {
+    "label": "Langue"
+  },
+  "notFound": {
+    "heading": "Page introuvable",
+    "message": "Cette page n’existe pas.",
+    "back": "Retour à l’application"
+  },
+  "shell": {
+    "skip": "Aller au contenu",
+    "navAria": "Navigation principale",
+    "navGrab": "Nouveau téléchargement",
+    "navSettings": "Paramètres",
+    "signOut": "Se déconnecter",
+    "account": "Menu du compte : {name}",
+    "navFeeds": "Flux RSS",
+    "navQueue": "File d’attente",
+    "navQueueActive": "File d’attente, {count, number} en cours",
+    "menuOpen": "Ouvrir le menu",
+    "menuClose": "Fermer le menu",
+    "sidebarAria": "Menu latéral"
+  },
+  "about": {
+    "button": "À propos",
+    "description": "Recherche Usenet directe à partir d’une capture ou d’un texte de forum, envoyée à NZBGet.",
+    "error": "Impossible de récupérer la version.",
+    "version": "Version",
+    "author": "Auteur"
+  },
+  "auth": {
+    "unreachable": "Impossible de joindre le serveur Monkarr."
+  },
+  "login": {
+    "logoAlt": "Logo Monkarr",
+    "description": "Connexion à l’espace d’administration.",
+    "username": "Identifiant",
+    "password": "Mot de passe",
+    "submit": "Se connecter",
+    "submitting": "Connexion…"
+  },
+  "grab": {
+    "title": "Nouveau téléchargement",
+    "intro": "Donnez à Monkarr les informations d’un post du forum. La demande rejoint la file d’attente : Monkarr cherche le post en direct, dans les groupes Usenet de votre fournisseur, puis envoie le NZB à NZBGet dans la catégorie choisie, sans autre validation.",
+    "searchHeading": "Détails du post",
+    "searchIntro": "Vérifiez et complétez les champs ; vous pouvez aussi les remplir directement, sans source.",
+    "form": {
+      "aria": "Détails du post",
+      "warningsAria": "Avertissements de lecture",
+      "warningsTitle": "À vérifier",
+      "subject": {
+        "label": "Nom à chercher dans les groupes",
+        "hint": "Le sujet exact du post recherché dans les groupes Usenet."
+      },
+      "title": {
+        "label": "Release",
+        "hint": "Titre transmis avec le NZB. Laissé vide, il reprend le nom à chercher."
+      },
+      "postDate": {
+        "label": "Date du post",
+        "hint": "Jour de publication du post, au format JJ.MM.AAAA.",
+        "placeholder": "JJ.MM.AAAA"
+      },
+      "postTime": {
+        "label": "Heure du post",
+        "placeholder": "HH:MM",
+        "hintWith": "Recherche de {from} à {to} ({range}, {zone}, {offset}).",
+        "hintWide": "Recherche {range} ({zone}, {offset}).",
+        "rangeSym": "heure ± {hours, number} h",
+        "rangeAsym": "heure − {back, number} h à + {forward, number} h",
+        "hintWithout": "Pas d’heure : la journée entière est recherchée ({range})."
+      },
+      "day": {
+        "rangeSym": "± {hours, number} h",
+        "rangeAsym": "− {back, number} h à + {forward, number} h"
+      },
+      "postAge": "Âge du post : {age}",
+      "postAgeDate": "Âge du post : {age} → {date}",
+      "category": {
+        "label": "Catégorie de téléchargement",
+        "hintForum": "Catégorie du forum : {label}",
+        "hint": "Destination dans NZBGet : Sonarr, Radarr ou aucune."
+      },
+      "poster": "Posteur : <value>{poster}</value> <note>(affiché seulement : il n’est pas utilisé pour la recherche)</note>",
+      "launch": "Ajouter à la file",
+      "launching": "Ajout…",
+      "help": {
+        "blocked": "Lecture de la source en cours…",
+        "ready": "Tout est prêt. La demande rejoint la file d’attente et son NZB est envoyé à NZBGet sans relecture : vérifiez les champs et le mot de passe de référencement avant de l’ajouter.",
+        "missing": "À compléter ou corriger : {fields}."
+      },
+      "missing": {
+        "subject": "nom à chercher",
+        "groups": "groupes",
+        "title": "release",
+        "postDate": "date du post",
+        "postTime": "heure du post",
+        "categoryLabel": "catégorie du forum",
+        "referencePassword": "mot de passe de référencement"
+      },
+      "priority": {
+        "label": "Passer devant la file",
+        "hint": "La demande est traitée juste après celle en cours, avant les autres entrées en attente. Désactivé : traitée dans l’ordre d’arrivée."
+      },
+      "openSettings": "Ouvrir les paramètres"
+    },
+    "groups": {
+      "label": "Groupe(s)",
+      "hint": "Un groupe par ligne. Le raccourci a.b.exemple devient alt.binaries.exemple.",
+      "recognizedAria": "Groupes reconnus",
+      "invalid": "(invalide)"
+    },
+    "password": {
+      "title": "Mot de passe de référencement (facultatif)",
+      "note": "<strong>Facultatif : à renseigner seulement si le post en a un, et à relire avant d’ajouter à la file.</strong> Il peut être prérempli depuis un lien NZBLNK ou le libellé de mot de passe du texte ou de la capture, reste chiffré jusqu’à la purge de l’entrée de la file, et une faute de frappe fait échouer l’extraction.",
+      "hide": "Masquer le mot de passe",
+      "show": "Afficher le mot de passe pour le relire"
+    },
+    "charCheck": {
+      "label": "Vérification des caractères",
+      "upperI": "I i majuscule",
+      "lowerL": "l L minuscule",
+      "lowerI": "i i minuscule",
+      "upperL": "L L majuscule",
+      "zero": "0 zéro",
+      "upperO": "O o majuscule",
+      "lowerO": "o o minuscule"
+    }
+  },
+  "source": {
+    "title": "Source",
+    "intro": "Facultatif : une capture d’écran, le texte du forum ou un lien NZBLNK remplit les détails du post ci-dessous.",
+    "pasteZoneAria": "Zone de collage",
+    "pasteTitle": "Collez ici une capture d’écran, le texte du forum ou un lien NZBLNK",
+    "pasteHelp": "Cliquez dans cette zone puis faites <kbd>Ctrl</kbd>+<kbd>V</kbd>. Le texte est analysé directement ; une image passe par la reconnaissance de texte (OCR) locale.",
+    "chooseImage": "Choisir une image",
+    "textLabel": "Ou collez / saisissez le texte du forum ou un lien NZBLNK",
+    "textPlaceholder": "Collez ici le texte du forum, par exemple {example}, ou un lien nzblnk:?t=…&h=…&g=…",
+    "textTooLong": "Texte trop long : {max} caractères maximum.",
+    "textControlChars": "Le texte contient des caractères de contrôle non autorisés.",
+    "parseText": "Analyser le texte",
+    "parsingImage": "Reconnaissance du texte de l’image en cours (OCR)…",
+    "parsingText": "Analyse du texte en cours…",
+    "doneImage": "Image lue. Vérifiez les champs ci-dessous avec le texte reconnu.",
+    "doneText": "Texte analysé. Vérifiez les champs ci-dessous.",
+    "notImage": "Ce fichier n’est pas une image (PNG, JPEG, WebP, BMP ou GIF)."
+  },
+  "sourcePanel": {
+    "titleImage": "Texte reconnu (OCR)",
+    "titleText": "Texte source",
+    "previewAlt": "Capture collée",
+    "rawAria": "Texte brut de la source",
+    "empty": "Le texte reconnu ou collé apparaîtra ici pour être comparé aux champs. Il n’est jamais enregistré."
+  },
+  "download": {
+    "sentTitle": "Téléchargement dans NZBGet",
+    "recap": {
+      "target": "Cible"
+    },
+    "progress": {
+      "title": "Progression du téléchargement",
+      "loading": "Interrogation de NZBGet…",
+      "unavailable": "La progression n’est pas encore disponible.",
+      "aria": "Progression du téléchargement",
+      "pollFailed": "Impossible d’actualiser la progression : {reason} Nouvelle tentative automatique."
+    },
+    "phase": {
+      "label": "État :",
+      "queued": "En file d’attente",
+      "downloading": "Téléchargement en cours",
+      "paused": "En pause",
+      "post_processing": "Post-traitement",
+      "completed": "Terminé",
+      "warning": "Terminé avec un avertissement",
+      "failed": "Échec",
+      "deleted": "Supprimé",
+      "unknown": "Inconnu"
+    },
+    "stat": {
+      "downloaded": "Téléchargé",
+      "downloadedOf": "{done} sur {total}",
+      "speed": "Vitesse",
+      "eta": "Temps restant",
+      "health": "Santé",
+      "stage": "Traitement :"
+    },
+    "stage": {
+      "progressAria": "Progression du post-traitement",
+      "QUEUED": "En attente de post-traitement",
+      "LOADING_PARS": "Chargement des fichiers PAR2",
+      "VERIFYING_SOURCES": "Vérification des fichiers",
+      "REPAIRING": "Réparation",
+      "VERIFYING_REPAIRED": "Vérification des fichiers réparés",
+      "RENAMING": "Renommage",
+      "UNPACKING": "Décompression",
+      "MOVING": "Déplacement des fichiers",
+      "EXECUTING_SCRIPT": "Exécution d’un script",
+      "FINISHED": "Terminé"
+    },
+    "outcome": {
+      "completed": "Téléchargement terminé.",
+      "warning": "NZBGet a terminé avec un avertissement.",
+      "failed": "Le téléchargement a échoué.",
+      "deleted": "Le téléchargement a été retiré de NZBGet."
+    },
+    "final": {
+      "successGeneric": "Terminé avec succès.",
+      "SUCCESS/ALL": "Tout a été téléchargé, vérifié et décompressé avec succès.",
+      "WARNING/PASSWORD": "Mot de passe d’archive erroné ou manquant.",
+      "WARNING/DAMAGED": "Des fichiers sont endommagés et n’ont pas pu être réparés.",
+      "WARNING/SPACE": "Espace disque insuffisant.",
+      "WARNING/HEALTH": "Trop d’articles manquent : les fichiers sont incomplets.",
+      "WARNING/REPAIRABLE": "Les fichiers étaient endommagés mais ont pu être réparés.",
+      "WARNING/SCRIPT": "Un script de post-traitement a signalé un problème.",
+      "FAILURE/PAR": "La réparation PAR2 a échoué.",
+      "FAILURE/UNPACK": "La décompression a échoué.",
+      "FAILURE/MOVE": "Le déplacement des fichiers vers leur destination a échoué.",
+      "FAILURE/HEALTH": "Trop d’articles manquent : le téléchargement ne peut pas aboutir.",
+      "FAILURE/BAD": "NZBGet a marqué le téléchargement comme défectueux.",
+      "FAILURE/SCAN": "Le NZB n’a pas pu être analysé.",
+      "DELETED/MANUAL": "Supprimé manuellement dans NZBGet.",
+      "DELETED/DUPE": "Supprimé comme doublon.",
+      "DELETED/COPY": "Supprimé car une copie existe déjà.",
+      "DELETED/GOOD": "Supprimé après le téléchargement d’une meilleure copie."
+    },
+    "messages": {
+      "title": "Messages de NZBGet",
+      "error": "Erreur",
+      "warning": "Avertissement"
+    },
+    "saved": "Dernier état connu : NZBGet n'a plus ce téléchargement."
+  },
+  "error": {
+    "code": {
+      "download_not_found": "NZBGet ne connaît pas (encore) ce téléchargement.",
+      "nzbget_failed": "L’envoi à NZBGet a échoué.",
+      "network_error": "Impossible de joindre le serveur. Vérifiez la connexion et réessayez.",
+      "not_authenticated": "Votre session a expiré. Reconnectez-vous.",
+      "invalid_credentials": "Identifiant ou mot de passe incorrect.",
+      "csrf_invalid": "Le jeton de sécurité n’est plus valide. Rechargez la page puis réessayez.",
+      "origin_not_allowed": "Requête refusée : l’adresse d’accès ne correspond pas à celle du serveur (voir MONKARR_ALLOWED_ORIGINS).",
+      "validation_error": "Certaines valeurs sont invalides.",
+      "bad_request": "Requête invalide.",
+      "not_found": "Ressource introuvable.",
+      "payload_too_large": "Les données envoyées sont trop volumineuses.",
+      "internal_error": "Erreur interne du serveur. Réessayez dans un instant.",
+      "image_too_large": "L’image dépasse 10 Mo.",
+      "image_too_many_pixels": "L’image a trop de pixels (25 millions maximum).",
+      "image_invalid": "L’image est illisible.",
+      "image_format_unsupported": "Format d’image non pris en charge (PNG, JPEG, WebP, BMP ou GIF).",
+      "image_missing": "Aucune image n’a été envoyée.",
+      "bad_multipart": "L’envoi de l’image est mal formé. Réessayez.",
+      "unsupported_media_type": "Type de contenu non pris en charge.",
+      "ocr_busy": "Le moteur OCR est occupé. Réessayez dans quelques secondes.",
+      "ocr_timeout": "La reconnaissance du texte a pris trop de temps.",
+      "ocr_unavailable": "Le moteur OCR n’est pas disponible sur le serveur.",
+      "ocr_failed": "La reconnaissance du texte a échoué. Collez le texte ou saisissez les champs.",
+      "post_date_in_future": "La date du post ne peut pas être postérieure à aujourd’hui.",
+      "settings_incomplete": "Les paramètres sont incomplets : renseignez le fournisseur Usenet dans Paramètres.",
+      "settings_unavailable": "Les paramètres sont illisibles côté serveur (vérifiez MONKARR_SECRET_KEY).",
+      "password_mismatch": "Le nouveau mot de passe et sa confirmation ne correspondent pas.",
+      "password_too_short": "Le nouveau mot de passe est trop court (5 caractères minimum).",
+      "password_too_long": "Le nouveau mot de passe est trop long (300 caractères maximum).",
+      "password_invalid_characters": "Le nouveau mot de passe contient des caractères de contrôle.",
+      "password_unchanged": "Le nouveau mot de passe doit être différent de l’actuel.",
+      "current_password_incorrect": "Le mot de passe actuel est incorrect.",
+      "feed_busy": "Des éléments de ce flux sont en cours de recherche ou d’envoi. Réessayez quand ils sont terminés, ou annulez-les dans la file d’attente.",
+      "feed_not_found": "Ce flux n’existe plus.",
+      "queue_item_not_found": "Cet élément de la file n’existe plus.",
+      "queue_item_not_retryable": "Cet élément ne peut pas être relancé dans son état actuel.",
+      "queue_item_not_cancellable": "Cet élément ne peut plus être annulé.",
+      "queue_item_not_removable": "Seuls les éléments terminés peuvent être retirés.",
+      "usenet_not_configured": "Le fournisseur Usenet n’est pas configuré : renseignez-le dans Paramètres, puis réessayez.",
+      "nzbget_not_configured": "NZBGet n’est pas configuré : renseignez-le dans Paramètres, puis réessayez."
+    },
+    "unexpected": "Une erreur inattendue est survenue.",
+    "tooManyAttempts": "Trop de tentatives échouées. Réessayez plus tard.",
+    "tooManyAttemptsWait": "Trop de tentatives échouées. Réessayez dans {wait}.",
+    "generic": "Une erreur est survenue (code : {code}).",
+    "http": {
+      "413": "Les données envoyées sont trop volumineuses.",
+      "502": "Le serveur est injoignable (passerelle).",
+      "503": "Service momentanément indisponible.",
+      "504": "Le serveur met trop de temps à répondre."
+    },
+    "detail": "{label} : {message}.",
+    "detailRejected": "{label} : valeur refusée par le serveur ({hint}).",
+    "field": {
+      "unknown": "Champ",
+      "subject": "Nom à chercher dans les groupes",
+      "groups": "Groupe(s)",
+      "reference_password": "Mot de passe de référencement",
+      "title": "Release",
+      "poster": "Posteur",
+      "post_date": "Date du post",
+      "post_timestamp": "Heure du post",
+      "category_target": "Catégorie de téléchargement",
+      "category_label": "Catégorie du forum",
+      "text": "Texte",
+      "host": "Hôte",
+      "port": "Port",
+      "ssl": "SSL",
+      "username": "Utilisateur",
+      "password": "Mot de passe",
+      "connections": "Nombre de connexions",
+      "sonarr_category": "Catégorie Sonarr",
+      "radarr_category": "Catégorie Radarr",
+      "rules": "Règles",
+      "pattern": "Motif",
+      "nzbget_category": "Catégorie NZBGet",
+      "target": "Cible",
+      "current_password": "Mot de passe actuel",
+      "new_password": "Nouveau mot de passe",
+      "confirm_password": "Confirmation",
+      "name": "Nom",
+      "url": "URL du flux",
+      "media_type": "Type de média",
+      "newznab_category": "Catégorie Newznab",
+      "user_agent": "User-Agent",
+      "headers": "En-têtes personnalisés",
+      "use_byparr": "Byparr",
+      "byparr_url": "URL de Byparr",
+      "enabled": "Activé",
+      "public_url": "URL publique",
+      "rss_cache_seconds": "Durée du cache RSS",
+      "titre": "Titre",
+      "release": "Nom de la release",
+      "category": "Catégorie",
+      "languages": "Langues",
+      "post_age": "Âge du post",
+      "ignored": "Libellés ignorés",
+      "entries": "Exclusions"
+    },
+    "type": {
+      "post_timestamp_mismatch": "ne correspond pas à la date du post (vérifiez la date et l’heure)",
+      "post_timestamp_out_of_range": "doit être une heure valide",
+      "missing": "obligatoire",
+      "string_too_short": "vide ou trop court",
+      "string_too_long": "trop long (300 caractères maximum)",
+      "too_short": "au moins un élément est requis",
+      "too_long": "trop d’éléments",
+      "extra_forbidden": "champ inattendu",
+      "int_parsing": "nombre invalide",
+      "greater_than_equal": "valeur trop petite",
+      "less_than_equal": "valeur trop grande",
+      "bool_type": "valeur invalide",
+      "mapping_required": "au moins une source est requise",
+      "mapping_invalid_source": "source invalide",
+      "mapping_too_many_sources": "trop de sources",
+      "labels_required": "au moins un libellé est requis",
+      "labels_duplicate": "déjà utilisé par un autre champ ou libellé ignoré",
+      "labels_separator": "ne doit contenir ni deux-points ni point-virgule",
+      "labels_blank": "ne doit pas être vide",
+      "labels_control_character": "les caractères de contrôle sont interdits",
+      "exclusion_control_character": "les caractères de contrôle sont interdits",
+      "exclusion_invalid_regex": "expression régulière invalide",
+      "exclusion_empty_match": "correspond au texte vide"
+    }
+  },
+  "diagnostic": {
+    "rejected": "NZBGet a rejeté le fichier (NZB invalide ou refusé).",
+    "unknown": "Diagnostic inconnu.",
+    "ok": "Connexion réussie.",
+    "not_configured": "Paramètres incomplets : renseignez l’hôte (et l’utilisateur) puis enregistrez.",
+    "timeout": "Délai dépassé : le serveur ne répond pas.",
+    "connection_refused": "Connexion refusée : vérifiez l’hôte et le port.",
+    "host_unreachable": "Hôte introuvable ou injoignable : vérifiez le nom et le réseau.",
+    "tls_certificate": "Le certificat TLS du serveur n’est pas valide pour cet hôte.",
+    "tls_error": "Échec de la connexion sécurisée (TLS) : vérifiez le port et l’option SSL.",
+    "connection_closed": "Le serveur a fermé la connexion de façon inattendue.",
+    "unexpected_greeting": "Le serveur n’a pas répondu comme un serveur Usenet : vérifiez le port.",
+    "too_many_connections": "502 too many connections : le quota de connexions du compte est atteint. Fermez les autres clients (NZBGet…) ou réduisez le nombre de connexions.",
+    "auth_failed": "Authentification refusée : vérifiez l’utilisateur et le mot de passe.",
+    "protocol_error": "Réponse inattendue du serveur (erreur de protocole).",
+    "http_error": "Le serveur a répondu par une erreur HTTP : vérifiez l’hôte, le port et SSL.",
+    "invalid_response": "Réponse invalide du serveur : est-ce bien un serveur NZBGet ?"
+  },
+  "warning": {
+    "nzblnk_invalid": "Un lien NZBLNK a été ignoré car il est mal formé.",
+    "password_from_nzblnk": "Le mot de passe de référencement a été rempli à partir du lien NZBLNK : relisez-le avant d’ajouter à la file.",
+    "password_from_nzblnk_ocr": "Le mot de passe de référencement a été lu dans le lien NZBLNK de la capture : comparez-le avec le forum avant d’ajouter à la file, la reconnaissance de texte peut se tromper de caractère.",
+    "nzblnk_password_invalid": "Le mot de passe du lien NZBLNK a été ignoré car il est inutilisable (vide, répété, trop long ou avec des caractères de contrôle).",
+    "password_from_label": "Le mot de passe de référencement a été rempli à partir du libellé de mot de passe du texte : relisez-le avant d’ajouter à la file.",
+    "password_from_label_ocr": "Le mot de passe de référencement a été lu sur la capture : comparez-le avec le forum avant d’ajouter à la file, la reconnaissance de texte peut se tromper de caractère.",
+    "password_label_invalid": "La valeur du libellé de mot de passe a été ignorée car elle est inutilisable (trop longue ou avec des caractères de contrôle).",
+    "groups_partially_invalid": "Certains groupes n’ont pas pu être lus : vérifiez la liste.",
+    "post_age_invalid": "L’âge du post n’a pas pu être lu : saisissez la date du post.",
+    "post_date_invalid": "La date du post n’a pas pu être lue : saisissez-la au format JJ.MM.AAAA.",
+    "post_date_in_future": "La date du post détectée est dans le futur : corrigez-la.",
+    "post_time_from_age": "L’heure du post a été estimée à partir de l’âge du post au moment de l’analyse : vérifiez-la. La recherche ne couvre que ± 1 h autour de cette heure.",
+    "category_unresolved": "Catégorie du forum inconnue : choisissez la destination à la main.",
+    "subject_ambiguous_characters": "Le sujet lu sur la capture contient I ou i, L ou l, 0 (zéro), O ou o, que la reconnaissance de texte confond : comparez-le avec le forum avant d’ajouter à la file.",
+    "field_invalid": "Une valeur lue est invalide (trop longue ou illisible) : vérifiez les champs.",
+    "field_emptied_by_exclusions": "Les exclusions ont retiré toute la valeur d’un champ : vérifiez-les dans Réglages > Analyse."
+  },
+  "issue": {
+    "required": "Ce champ est obligatoire.",
+    "too_long": "Trop long : 300 caractères maximum.",
+    "control_chars": "Les caractères de contrôle ne sont pas autorisés.",
+    "invalid_group": "Groupe invalide : utilisez des noms comme alt.binaries.exemple (ou a.b.exemple), un par ligne.",
+    "too_many_groups": "10 groupes au maximum.",
+    "invalid_date": "Date invalide : utilisez JJ.MM.AAAA (par exemple 05.12.2025).",
+    "invalid_time": "Heure invalide : utilisez HH:MM, format 24 h (par exemple 14:30).",
+    "future_date": "La date du post ne peut pas être dans le futur.",
+    "invalid_host": "Hôte invalide : nom d’hôte ou adresse IP, sans « https:// », port ni espace.",
+    "invalid_port": "Port invalide : un nombre entre 1 et 65535.",
+    "invalid_connections": "Nombre de connexions invalide : entre 1 et 50.",
+    "invalid_hours_back": "Nombre d’heures invalide : un nombre entier entre 1 et 168.",
+    "invalid_hours_forward": "Nombre d’heures invalide : un nombre entier entre 0 et 168.",
+    "invalid_overview_timeout": "Délai invalide : un nombre entier de secondes entre 1 et 300.",
+    "invalid_overview_retries": "Nombre d’essais invalide : un nombre entier entre 1 et 10.",
+    "edge_spaces": "Pas d’espace au début ni à la fin.",
+    "pattern_empty": "Le motif doit contenir du texte en plus de « * ».",
+    "too_many_rules": "50 règles au maximum.",
+    "password_conflict": "Saisissez un nouveau mot de passe ou choisissez de l’effacer, pas les deux.",
+    "too_short": "Trop court : 5 caractères minimum.",
+    "mismatch": "La confirmation ne correspond pas au nouveau mot de passe.",
+    "unchanged": "Le nouveau mot de passe doit être différent de l’actuel.",
+    "invalid_url": "URL invalide : saisissez une adresse complète en http:// ou https://.",
+    "invalid_category": "Catégorie invalide : un nombre entier entre 1 et 99999.",
+    "invalid_header_name": "Nom d’en-tête invalide : lettres, chiffres et - _ . uniquement, sans espace.",
+    "duplicate_header": "Ce nom d’en-tête est déjà utilisé.",
+    "header_value_required": "Saisissez la valeur de cet en-tête.",
+    "too_many_headers": "20 en-têtes maximum.",
+    "invalid_cache_seconds": "Durée invalide : un nombre entier de secondes entre 30 et 86400.",
+    "mapping_required": "Au moins une source est requise pour ce champ.",
+    "mapping_invalid_source": "Source invalide : utilisez nom, préfixe:nom, nom@attribut ou nom[attribut=valeur].",
+    "mapping_too_many_sources": "5 sources au maximum.",
+    "invalid_history_days": "Durée invalide : un nombre entier de jours entre 1 et 365.",
+    "alias_too_long": "Trop long : 80 caractères maximum.",
+    "alias_separator": "Un libellé ne peut pas contenir de deux-points ni de point-virgule.",
+    "alias_duplicate": "Ce libellé est déjà utilisé par un autre champ ou libellé ignoré.",
+    "aliases_required": "Au moins un libellé est requis pour ce champ.",
+    "too_many_aliases": "20 libellés maximum par champ.",
+    "too_many_ignored": "100 libellés ignorés maximum.",
+    "pattern_too_long": "Trop long : 200 caractères maximum.",
+    "too_many_exclusions": "Maximum de 100 exclusions."
+  },
+  "settings": {
+    "title": "Paramètres",
+    "loadError": "Impossible de charger les paramètres : {error}",
+    "loading": "Chargement des paramètres…",
+    "sectionsAria": "Sections des paramètres",
+    "tab": {
+      "usenet": "Fournisseur Usenet",
+      "nzbget": "Client NZBGet",
+      "categories": "Catégories",
+      "searchWindow": "nzb-monkey-go",
+      "indexer": "Indexeur",
+      "queue": "File d’attente",
+      "parsing": "Analyse"
+    }
+  },
+  "provider": {
+    "quotaTitle": "Quota de connexions partagé",
+    "quotaBody": "Les connexions configurées ici partagent le quota de votre compte avec NZBGet. Trop de connexions provoquent l’erreur <strong>« 502 too many connections »</strong> : ne surallouez pas, gardez le total Monkarr + NZBGet sous la limite de votre abonnement.",
+    "nzbgetIntro": "Client qui reçoit le NZB (par défaut NZBGet sur le réseau Docker interne, nzbget:6789).",
+    "host": {
+      "label": "Hôte",
+      "hint": "Nom d’hôte ou adresse IP, sans https:// ni port."
+    },
+    "port": {
+      "label": "Port"
+    },
+    "ssl": {
+      "label": "Connexion sécurisée (SSL/TLS)"
+    },
+    "username": {
+      "label": "Utilisateur"
+    },
+    "password": {
+      "label": "Mot de passe"
+    },
+    "connections": {
+      "label": "Nombre de connexions",
+      "hint": "Entre 1 et 50. Par défaut 4."
+    },
+    "saved": "Paramètres enregistrés.",
+    "version": "Version : {version}",
+    "code": "Code : {code}",
+    "testing": "Test en cours…",
+    "saveAndTest": "Enregistrer et tester",
+    "testConnection": "Tester la connexion",
+    "test": "Tester",
+    "testNote": "Le test utilise les paramètres <strong>enregistrés</strong>.",
+    "testNoteDirty": "Le test utilise les paramètres <strong>enregistrés</strong> : vos modifications seront enregistrées avant le test."
+  },
+  "secret": {
+    "configured": "••••• configuré",
+    "hintKeep": "Laissez vide pour conserver le mot de passe actuel.",
+    "hintClear": "Le mot de passe sera effacé à l’enregistrement.",
+    "hintReplace": "Le mot de passe sera remplacé à l’enregistrement.",
+    "hintNone": "Aucun mot de passe enregistré.",
+    "cancelClear": "Annuler l’effacement",
+    "clear": "Effacer",
+    "clearAria": "Effacer le mot de passe"
+  },
+  "categories": {
+    "aria": "Catégories",
+    "sonarr": {
+      "label": "Catégorie NZBGet pour Sonarr",
+      "hint": "Nom exact de la catégorie dans NZBGet."
+    },
+    "radarr": {
+      "label": "Catégorie NZBGet pour Radarr"
+    },
+    "rules": {
+      "legend": "Règles de catégories du forum",
+      "intro": "Le libellé de catégorie lu sur le forum est comparé aux motifs, dans l’ordre : la première règle qui correspond s’applique. <code>*</code> remplace n’importe quel texte ; accents et majuscules sont ignorés. Sans correspondance, la catégorie reste à choisir à la main.",
+      "none": "Aucune règle."
+    },
+    "rule": {
+      "pattern": "Motif de la règle {n, number}",
+      "target": "Cible de la règle {n, number}",
+      "nzbget": "Catégorie NZBGet de la règle {n, number} (facultatif)",
+      "nzbgetPlaceholder": "Par défaut : catégorie Sonarr/Radarr",
+      "up": "Monter la règle {n, number}",
+      "down": "Descendre la règle {n, number}",
+      "delete": "Supprimer la règle {n, number}"
+    },
+    "add": "Ajouter une règle",
+    "restore": "Rétablir les règles par défaut",
+    "saved": "Catégories enregistrées."
+  },
+  "searchWindow": {
+    "aria": "Fenêtre de recherche de nzb-monkey-go",
+    "intro": "Marges de la plage de temps parcourue par la recherche directe Usenet. Elles s’appliquent dès la prochaine recherche.",
+    "back": {
+      "label": "Heures avant",
+      "hint": "Nombre entier de 1 à 168."
+    },
+    "forward": {
+      "label": "Heures après",
+      "hint": "Nombre entier de 0 à 168."
+    },
+    "timestamp": {
+      "legend": "Avec l’heure du post",
+      "range": "Plage parcourue : heure du post − {back, number} h à heure du post + {forward, number} h."
+    },
+    "day": {
+      "legend": "Jour seul",
+      "range": "Plage parcourue : jour 00:00 − {back, number} h à jour 24:00 + {forward, number} h (le binaire ajoute le jour lui-même)."
+    },
+    "overview": {
+      "legend": "Requêtes au serveur Usenet",
+      "intro": "Un délai plus long convient aux serveurs lents et évite les analyses interrompues ; chaque requête expirée est retentée.",
+      "timeout": {
+        "label": "Délai des requêtes d’aperçu (secondes)",
+        "hint": "Nombre entier de 1 à 300."
+      },
+      "retries": {
+        "label": "Nombre d’essais des requêtes d’aperçu",
+        "hint": "Nombre entier de 1 à 10."
+      }
+    },
+    "restore": "Rétablir les valeurs par défaut",
+    "saved": "Fenêtre de recherche enregistrée."
+  },
+  "security": {
+    "aria": "Changer le mot de passe",
+    "intro": "Mot de passe de l’administrateur : de {min} à {max} caractères, différent de l’actuel. Le changement termine les autres sessions.",
+    "current": "Mot de passe actuel",
+    "new": "Nouveau mot de passe",
+    "confirm": "Confirmation du nouveau mot de passe",
+    "done": "Mot de passe modifié. Les autres sessions ont été fermées.",
+    "submit": "Changer le mot de passe",
+    "submitting": "Modification…"
+  },
+  "feeds": {
+    "title": "Flux RSS",
+    "intro": "Flux RSS de forums Usenet exposés à Prowlarr comme un indexeur Newznab. Récupérer un élément depuis Sonarr ou Radarr met en file une recherche qui aboutit dans NZBGet.",
+    "add": "Ajouter un flux",
+    "loadError": "Impossible de charger les flux : {error}",
+    "loading": "Chargement des flux…",
+    "empty": "Aucun flux pour l’instant. Ajoutez-en un pour commencer.",
+    "tableCaption": "Flux RSS configurés",
+    "col": {
+      "name": "Nom",
+      "url": "URL du flux",
+      "type": "Type de média",
+      "category": "Catégorie Newznab",
+      "target": "Destination",
+      "enabled": "Activé",
+      "lastCheck": "Dernière vérification",
+      "actions": "Actions"
+    },
+    "toggleAria": "Activé : {name}",
+    "editAria": "Modifier {name}",
+    "deleteAria": "Supprimer {name}",
+    "edit": "Modifier",
+    "deleteLabel": "Supprimer",
+    "lastCheck": {
+      "never": "Jamais vérifié",
+      "ok": "OK",
+      "okCount": "OK, {count, number} éléments",
+      "error": "Erreur"
+    },
+    "media": {
+      "movie": "Films",
+      "tv": "Séries TV",
+      "console": "Console",
+      "audio": "Audio",
+      "pc": "PC",
+      "xxx": "XXX",
+      "books": "Livres",
+      "other": "Autre"
+    },
+    "delete": {
+      "title": "Supprimer ce flux ?",
+      "body": "Le flux « {name} » et ses éléments indexés seront supprimés. Les éléments déjà téléchargés restent dans NZBGet.",
+      "keep": "Le garder",
+      "confirm": "Supprimer"
+    },
+    "form": {
+      "createTitle": "Nouveau flux",
+      "editTitle": "Modifier le flux",
+      "createAria": "Nouveau flux RSS",
+      "editAria": "Modifier le flux RSS",
+      "cancel": "Fermer"
+    },
+    "field": {
+      "name": "Nom",
+      "url": "URL du flux",
+      "urlHint": "Adresse complète du flux RSS en http:// ou https://.",
+      "mediaType": "Type de média",
+      "mediaTypeHint": "Remet la catégorie et la destination ci-dessous à leurs valeurs par défaut ; elles restent modifiables.",
+      "category": "Catégorie Newznab",
+      "categoryHint": "2000 films, 5000 séries, 8000 autre (standard Newznab : 1000 console, 3000 audio, 4000 PC, 6000 XXX, 7000 livres).",
+      "target": "Destination du téléchargement",
+      "nzbgetCategory": "Catégorie NZBGet",
+      "nzbgetCategoryHint": "Facultatif : remplace la catégorie de la destination définie dans les réglages.",
+      "userAgent": "User-Agent",
+      "userAgentHint": "Facultatif : envoyé à la place de celui par défaut.",
+      "enabled": "Flux activé"
+    },
+    "headers": {
+      "legend": "En-têtes personnalisés",
+      "intro": "Envoyés à chaque requête vers le flux (cookies, jetons…). Les valeurs enregistrées ne sont plus jamais affichées.",
+      "none": "Aucun en-tête personnalisé.",
+      "name": "Nom de l’en-tête",
+      "value": "Valeur de l’en-tête",
+      "hintKeep": "Laissez vide pour garder la valeur enregistrée ; saisissez pour la remplacer.",
+      "hintReplace": "La valeur enregistrée sera remplacée.",
+      "hintRemove": "Cet en-tête sera supprimé à l’enregistrement.",
+      "removeAria": "Retirer l’en-tête {name}",
+      "remove": "Retirer",
+      "add": "Ajouter un en-tête"
+    },
+    "byparr": {
+      "legend": "Protection Cloudflare",
+      "label": "Utiliser Byparr",
+      "help": "Byparr résout le défi anti-bot une fois ; Monkarr récupère ensuite le flux lui-même avec les cookies obtenus.",
+      "url": "URL de Byparr",
+      "urlHint": "Adresse de votre instance Byparr, par exemple http://byparr:8191."
+    },
+    "test": {
+      "button": "Tester / Valider le flux",
+      "running": "Test du flux en cours…",
+      "ok": "Le flux est valide.",
+      "httpStatus": "Statut HTTP {status}",
+      "noHttpStatus": "Aucune réponse HTTP",
+      "itemCount": "{count, number} éléments",
+      "byparrUsed": "via Byparr",
+      "tableCaption": "Premiers éléments du flux",
+      "col": {
+        "release": "Intitulé de la release",
+        "filename": "Nom de fichier",
+        "groups": "Groupes",
+        "password": "Mot de passe",
+        "date": "Date du post",
+        "category": "Catégorie du forum"
+      },
+      "passwordYes": "Oui",
+      "passwordNo": "Non",
+      "useSuggestions": "Utiliser ces suggestions",
+      "useSuggestionsHint": "Le flux expose {count, number} sources candidates pour la correspondance des champs.",
+      "missingSummary": "{count, number} éléments sur {total, number} aperçus n’ont pas une valeur obligatoire : vérifiez la correspondance des champs.",
+      "itemFallback": "Élément {n, number}",
+      "preview": {
+        "title": "Aperçu de la correspondance",
+        "caption": "Valeur trouvée pour chaque champ dans les premiers éléments du flux",
+        "field": "Champ",
+        "source": "Source utilisée (premier élément)",
+        "noSource": "Aucune source n’a correspondu"
+      },
+      "missingBadge": "Manquant",
+      "passwordSet": "Défini",
+      "passwordNotSet": "Non défini"
+    },
+    "failure": {
+      "unknown": "Le flux n’a pas pu être lu.",
+      "timeout": "Le flux n’a pas répondu à temps.",
+      "invalid_url": "L’URL du flux n’est pas valide.",
+      "too_many_redirects": "Le flux redirige trop de fois.",
+      "dns": "Le nom d’hôte du flux n’a pas pu être résolu.",
+      "connect": "Le serveur du flux est injoignable.",
+      "tls": "La connexion sécurisée (TLS) au serveur du flux a échoué.",
+      "network": "Une erreur réseau a interrompu la requête.",
+      "http_status": "Le serveur du flux a répondu par une erreur HTTP.",
+      "too_large": "Le flux dépasse la taille autorisée.",
+      "bad_redirect": "Le serveur du flux a envoyé une redirection inutilisable.",
+      "byparr_unreachable": "Byparr est injoignable : vérifiez son URL.",
+      "invalid_xml": "La réponse n’est pas du XML valide.",
+      "forbidden_xml": "La réponse déclare un DOCTYPE ou une entité, ce qui est refusé.",
+      "not_rss": "La réponse n’est pas un flux RSS 2.0.",
+      "byparr_failed": "Byparr n’a pas pu résoudre le défi."
+    },
+    "mapping": {
+      "legend": "Correspondance des champs",
+      "intro": "Indique à Monkarr quel élément ou attribut de chaque élément RSS contient chaque valeur. Les valeurs par défaut correspondent au premier flux de forum pris en charge.",
+      "syntaxTitle": "Syntaxe d’une source",
+      "syntax": "Une source est le nom d’un enfant direct de l’élément (<code>nom</code>, <code>préfixe:nom</code>), éventuellement suivi de <code>@attribut</code> pour la valeur d’un attribut, ou filtré par <code>[attribut=valeur]</code>. Séparez plusieurs sources par des virgules : elles sont essayées dans l’ordre et la première qui a une valeur l’emporte.",
+      "examples": "Exemples",
+      "required": "Les champs obligatoires demandent au moins une source ; un élément peut quand même ne pas avoir la valeur.",
+      "placeholder": "ex. : release, title",
+      "requiredMark": "obligatoire",
+      "sourceN": "Source {n, number} : {message}",
+      "reset": "Rétablir les valeurs par défaut",
+      "suggestions": "Suggestions du dernier test",
+      "suggestionsHelp": "Cliquez sur une source pour l’ajouter au champ « {field} ».",
+      "addSource": "Ajouter {source}",
+      "suggestionsNone": "Testez le flux pour obtenir des suggestions.",
+      "field": {
+        "subject": "Sujet",
+        "release": "Intitulé de la release",
+        "groups": "Groupes",
+        "password": "Mot de passe",
+        "pub_date": "Date de publication",
+        "title": "Titre affiché",
+        "guid": "Identifiant (guid)",
+        "link": "Lien",
+        "category": "Catégorie",
+        "language": "Langue",
+        "subtitles": "Sous-titres"
+      },
+      "hint": {
+        "subject": "Nom recherché dans les groupes Usenet.",
+        "release": "Nom de la release, utilisé comme titre Newznab et NZB.",
+        "groups": "Groupes Usenet : toutes les valeurs de la première source qui en a.",
+        "password": "Mot de passe de référencement (facultatif par élément, jamais affiché).",
+        "pub_date": "Date du post, RFC 822 ou ISO 8601.",
+        "title": "Titre affiché de l’œuvre.",
+        "guid": "Identité utilisée pour éviter les doublons.",
+        "link": "Lien de l’élément (second choix pour les doublons).",
+        "category": "Libellé de catégorie du forum.",
+        "language": "Langue de la release.",
+        "subtitles": "Sous-titres de la release."
+      }
+    }
+  },
+  "queue": {
+    "title": "File d’attente",
+    "intro": "Recherches manuelles et éléments récupérés depuis l’indexeur, recherchés sur Usenet un par un puis envoyés à NZBGet. Ouvrez une entrée pour suivre ses étapes et son journal.",
+    "refresh": "Actualiser",
+    "loadError": "Impossible de charger la file d’attente : {error}",
+    "loading": "Chargement de la file d’attente…",
+    "empty": "La file d’attente est vide.",
+    "tableCaption": "File de téléchargement, du plus récent au plus ancien",
+    "feedDeleted": "Flux supprimé",
+    "col": {
+      "status": "Statut",
+      "release": "Release",
+      "times": "Heures",
+      "attempts": "Tentatives",
+      "error": "Erreur",
+      "actions": "Actions",
+      "source": "Origine"
+    },
+    "time": {
+      "triggered": "Mis en file",
+      "started": "Démarré",
+      "finished": "Terminé"
+    },
+    "status": {
+      "queued": "En attente",
+      "searching": "Recherche",
+      "sending": "Envoi",
+      "sent_to_nzbget": "Envoyé à NZBGet",
+      "error": "Erreur",
+      "cancelled": "Annulé",
+      "download": {
+        "downloading": "Téléchargement",
+        "paused": "En pause",
+        "post_processing": "Post-traitement",
+        "completed": "Téléchargé",
+        "warning": "Téléchargé avec avertissements",
+        "failed": "Téléchargement échoué",
+        "deleted": "Supprimé dans NZBGet"
+      },
+      "gone": "Plus dans NZBGet"
+    },
+    "details": {
+      "groups": "Groupes",
+      "noGroups": "Aucun groupe.",
+      "notSent": "Le NZB n’a pas été envoyé à NZBGet."
+    },
+    "clear": {
+      "button": "Vider les terminés",
+      "title": "Vider les entrées terminées ?",
+      "body": "Chaque entrée terminée (erreur, annulée ou téléchargée dans NZBGet) disparaît de la liste. Les entrées en attente, en cours ou en téléchargement restent.",
+      "keep": "Les garder",
+      "confirm": "Vider la liste",
+      "result": "{count, number} entrées retirées",
+      "resultOne": "1 entrée retirée"
+    },
+    "action": {
+      "retry": "Réessayer",
+      "retryAria": "Réessayer {release}",
+      "cancel": "Annuler",
+      "cancelAria": "Annuler {release}",
+      "remove": "Retirer",
+      "removeAria": "Retirer {release} de la liste",
+      "details": "Détails",
+      "detailsAria": "Afficher le détail de {release}"
+    },
+    "cancel": {
+      "title": "Annuler cet élément ?",
+      "body": "La recherche de « {release} » s’arrête et rien n’est envoyé à NZBGet. Vous pourrez le relancer plus tard.",
+      "keep": "Le garder",
+      "confirm": "Annuler l’élément"
+    },
+    "error": {
+      "unknown": "L’élément a échoué.",
+      "nzb_not_found": "Aucun NZB trouvé sur Usenet pour cet élément.",
+      "search_failed": "La recherche Usenet a échoué.",
+      "search_timeout": "La recherche Usenet a dépassé le délai.",
+      "nzbget_failed": "L’envoi à NZBGet a échoué.",
+      "nzbget_not_configured": "NZBGet n’est pas configuré (Réglages).",
+      "usenet_not_configured": "Le fournisseur Usenet n’est pas configuré (Réglages).",
+      "interrupted": "L’élément a été interrompu.",
+      "internal_error": "Erreur interne.",
+      "item_incomplete": "L’élément du flux n’a pas de nom de fichier à chercher ou pas de groupe.",
+      "no_post_date": "L’élément du flux n’a pas de date de publication : la recherche en a besoin.",
+      "item_invalid": "L’élément du flux contient une valeur invalide (sujet, groupes ou mot de passe).",
+      "post_date_in_future": "La date de publication de l’élément du flux est dans le futur."
+    },
+    "source": {
+      "manual": "Manuel"
+    },
+    "priority": "Prioritaire",
+    "steps": {
+      "aria": "Étapes de l’entrée",
+      "hint": "Cliquez sur une étape pour voir ses détails."
+    },
+    "step": {
+      "queued": "En file",
+      "searching": "Recherche",
+      "sending": "Envoi",
+      "downloading": "Téléchargement",
+      "done": "Terminé",
+      "state": {
+        "done": "terminée",
+        "current": "en cours",
+        "upcoming": "pas encore atteinte",
+        "error": "arrêtée ici : erreur",
+        "cancelled": "arrêtée ici : annulée"
+      }
+    },
+    "log": {
+      "title": "Journal",
+      "aria": "Journal de nzb-monkey-go",
+      "empty": "Aucune ligne de journal pour le moment.",
+      "error": "Impossible de lire le journal : {error}",
+      "level": {
+        "warning": "[avertissement]",
+        "error": "[erreur]"
+      }
+    }
+  },
+  "indexer": {
+    "intro": "Monkarr expose vos flux RSS comme un indexeur Newznab pour Prowlarr.",
+    "url": {
+      "title": "URL Newznab",
+      "help": "Collez cette adresse dans Prowlarr (Generic Newznab) avec la clé d’API.",
+      "aria": "URL Newznab à coller dans Prowlarr"
+    },
+    "copy": "Copier",
+    "copied": "Copié dans le presse-papiers.",
+    "copyFailed": "Échec de la copie : sélectionnez le texte et copiez-le à la main.",
+    "key": {
+      "title": "Clé d’API",
+      "state": "État :",
+      "configured": "••••• configurée",
+      "notConfigured": "Pas encore de clé",
+      "generate": "Générer une nouvelle clé",
+      "generateFirst": "Générer une clé",
+      "generating": "Génération…",
+      "shownOnce": "Copiez cette clé maintenant : elle ne sera plus affichée.",
+      "valueAria": "Nouvelle clé d’API",
+      "hide": "Je l’ai copiée, la masquer"
+    },
+    "regenerate": {
+      "title": "Générer une nouvelle clé ?",
+      "body": "L’ancienne clé cesse de fonctionner immédiatement : mettez-la à jour dans Prowlarr.",
+      "cancel": "Garder la clé actuelle",
+      "confirm": "Générer"
+    },
+    "form": {
+      "aria": "Réglages de l’indexeur"
+    },
+    "publicUrl": {
+      "label": "URL publique",
+      "hint": "Facultatif : adresse de Monkarr telle que Sonarr et Radarr l’atteignent. Vide : l’adresse de cette page est utilisée."
+    },
+    "cache": {
+      "label": "Durée du cache RSS (secondes)",
+      "hint": "Un flux est relu au plus souvent à cet intervalle. Nombre entier de {min} à {max}."
+    },
+    "saved": "Réglages de l’indexeur enregistrés.",
+    "help": {
+      "title": "Mise en place",
+      "prowlarr": "Prowlarr : ajoutez un indexeur de type Generic Newznab, avec l’URL et la clé d’API ci-dessus.",
+      "blackhole": "Sonarr et Radarr : ajoutez un client de téléchargement Usenet Blackhole, utilisé seulement pour le grab. Son dossier NZB ne doit PAS être le NzbDir de NZBGet (NZBGet téléchargerait le NZB factice) ; son dossier de surveillance ne sert pas.",
+      "nzbget": "NZBGet : gardez votre configuration habituelle. Sonarr et Radarr importent le téléchargement via leur client de téléchargement NZBGet (Completed Download Handling), dans la catégorie Sonarr / Radarr avec laquelle Monkarr envoie le NZB."
+    }
+  },
+  "queueSettings": {
+    "intro": "Les entrées terminées (envoyées, en erreur ou annulées) sont conservées avec leur journal pendant cette durée, puis supprimées.",
+    "form": {
+      "aria": "Paramètres de la file d’attente"
+    },
+    "history": {
+      "label": "Durée de l’historique (jours)",
+      "hint": "Nombre entier de jours de {min} à {max}. La modification s’applique au prochain nettoyage quotidien."
+    },
+    "saved": "Paramètres de la file d’attente enregistrés."
+  },
+  "parsing": {
+    "intro": "Comment Monkarr lit un texte de forum collé ou une capture d’écran : les libellés reconnus pour chaque champ, et les mots retirés de ce qu’il lit.",
+    "form": {
+      "aria": "Paramètres d’analyse"
+    },
+    "required": "obligatoire",
+    "labels": {
+      "legend": "Libellés du forum",
+      "intro": "Pour chaque champ, les libellés que le forum écrit avant sa valeur (« Release : »). Les accents, la casse et les espaces sont ignorés ; les deux-points sont ajoutés pour vous. Un libellé par ligne.",
+      "reset": "Rétablir les libellés du forum par défaut"
+    },
+    "field": {
+      "titre": "Titre",
+      "release": "Nom de la release",
+      "subject": "Sujet (nom à chercher)",
+      "category": "Catégorie du forum",
+      "languages": "Langues",
+      "poster": "Posteur",
+      "post_age": "Âge du post",
+      "post_date": "Date du post",
+      "groups": "Groupes",
+      "password": "Mot de passe de référencement"
+    },
+    "passwordNote": "Facultatif. Sa valeur remplit le mot de passe de référencement d’un nouveau téléchargement, pour un texte collé et une capture. Elle n’est jamais journalisée ni mise dans un autre champ.",
+    "alias": {
+      "aria": "{field} : libellé {n, number}",
+      "remove": "Supprimer le libellé {n, number} de {field}",
+      "add": "Ajouter un libellé à {field}",
+      "addShort": "Ajouter un libellé",
+      "none": "Aucun libellé : ce champ n’est jamais lu."
+    },
+    "ignored": {
+      "legend": "Libellés ignorés",
+      "intro": "Libellés dont la valeur n’est jamais lue, comme la taille : ils terminent seulement la valeur qui les précède.",
+      "reset": "Rétablir les libellés ignorés par défaut",
+      "aria": "Libellé ignoré {n, number}",
+      "remove": "Supprimer le libellé ignoré {n, number}",
+      "add": "Ajouter un libellé ignoré",
+      "none": "Aucun libellé ignoré."
+    },
+    "exclusions": {
+      "legend": "Liste d’exclusions",
+      "intro": "Mots, caractères ou motifs retirés des valeurs lues (sujet, release, titre, groupes, catégorie) et des éléments RSS. La casse est ignorée ; les entrées s’appliquent dans l’ordre. Les mots de passe et les dates ne sont jamais modifiés.",
+      "reset": "Rétablir les exclusions par défaut",
+      "none": "Aucune exclusion.",
+      "pattern": "Exclusion {n, number}",
+      "regex": "Expression régulière",
+      "regexOf": "Expression régulière pour l’exclusion {n, number}",
+      "up": "Monter l’exclusion {n, number}",
+      "down": "Descendre l’exclusion {n, number}",
+      "remove": "Supprimer l’exclusion {n, number}",
+      "add": "Ajouter une exclusion",
+      "hintInvalid": "Ce navigateur ne sait pas lire cette expression ; le serveur tranche à l’enregistrement.",
+      "hintEmpty": "Cette expression correspond au texte vide : le serveur la refusera."
+    },
+    "test": {
+      "legend": "Essai sur un texte",
+      "intro": "Collez un texte de forum pour voir ce que donnent les libellés et exclusions ci-dessus, avant d’enregistrer. Rien n’est enregistré ni conservé.",
+      "label": "Texte à essayer",
+      "run": "Essayer le texte",
+      "running": "Essai en cours…",
+      "fix": "Corrigez les erreurs ci-dessus avant d’essayer.",
+      "result": "Champs trouvés",
+      "field": "Champ",
+      "value": "Valeur",
+      "empty": "(vide)",
+      "warnings": "Avertissements",
+      "noWarnings": "Aucun avertissement.",
+      "password": {
+        "show": "Afficher le mot de passe",
+        "hide": "Masquer le mot de passe"
+      },
+      "emptied": "Vidés par les exclusions : {fields}."
+    },
+    "result": {
+      "subject": "Sujet",
+      "title": "Nom de la release",
+      "display_title": "Titre",
+      "groups": "Groupes",
+      "category_label": "Catégorie du forum",
+      "category_target": "Destination",
+      "languages": "Langues",
+      "poster": "Posteur",
+      "post_age": "Âge du post",
+      "post_date": "Date du post",
+      "post_time": "Heure du post",
+      "password": "Mot de passe de référencement"
+    },
+    "saved": "Paramètres d’analyse enregistrés."
+  }
+}

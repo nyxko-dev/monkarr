@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+
+import type { DownloadPhase, QueueItem } from "@/lib/api/types";
+import { isFinished, statusBadge } from "@/lib/queue/status";
+
+type Input = Pick<QueueItem, "status" | "download_phase" | "download_gone">;
+const entry = (patch: Partial<Input>): Input => ({ status: "sent_to_nzbget", download_phase: null, download_gone: false, ...patch });
+
+describe("status badge of a sent entry", () => {
+  it.each([
+    ["downloading", "queue.status.download.downloading"],
+    ["paused", "queue.status.download.paused"],
+    ["post_processing", "queue.status.download.post_processing"],
+    ["completed", "queue.status.download.completed"],
+    ["warning", "queue.status.download.warning"],
+    ["failed", "queue.status.download.failed"],
+    ["deleted", "queue.status.download.deleted"],
+  ] as const)("shows the download phase %s", (phase, key) => {
+    expect(statusBadge(entry({ download_phase: phase })).key).toBe(key);
+  });
+
+  it.each([null, "queued", "unknown"] as const)("keeps Sent to NZBGet for the phase %s", (phase) => {
+    expect(statusBadge(entry({ download_phase: phase as DownloadPhase | null })).key).toBe("queue.status.sent_to_nzbget");
+  });
+
+  it("ignores the download phase of an entry that is not sent", () => {
+    expect(statusBadge(entry({ status: "error", download_phase: "completed" })).key).toBe("queue.status.error");
+  });
+});
+
+describe("finished entries cleared by Clear finished", () => {
+  it.each(["error", "cancelled"] as const)("counts %s as finished", (status) => {
+    expect(isFinished(entry({ status }))).toBe(true);
+  });
+
+  it.each(["queued", "searching", "sending"] as const)("keeps %s", (status) => {
+    expect(isFinished(entry({ status }))).toBe(false);
+  });
+
+  it.each(["completed", "warning", "failed", "deleted"] as const)("counts a sent entry in the final phase %s", (phase) => {
+    expect(isFinished(entry({ download_phase: phase }))).toBe(true);
+  });
+
+  it.each([null, "downloading", "paused", "post_processing", "queued"] as const)("keeps a sent entry in the phase %s", (phase) => {
+    expect(isFinished(entry({ download_phase: phase as DownloadPhase | null }))).toBe(false);
+  });
+
+  it("counts a sent entry that NZBGet no longer knows", () => {
+    expect(isFinished(entry({ download_phase: "downloading", download_gone: true }))).toBe(true);
+  });
+});
