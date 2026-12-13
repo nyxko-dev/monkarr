@@ -27,7 +27,7 @@ from app.config import AppConfig
 from app.db import StorageError
 from app.errors import ApiError, default_code, error_payload
 from app.middleware import SecurityMiddleware
-from app.routes import about, auth, newznab, parse, parsing, queue, rss_feeds, settings
+from app.routes import about, auth, newznab, nzb, parse, parsing, queue, rss_feeds, settings
 from app.secret_box import SecretBoxError
 from app.services import ServiceOptions, build_services
 from app.static_files import router as static_router
@@ -123,7 +123,7 @@ def create_app(
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
-    modules = (about, auth, newznab, parse, parsing, queue, rss_feeds, settings)
+    modules = (about, auth, newznab, nzb, parse, parsing, queue, rss_feeds, settings)
     for module in modules:
         app.include_router(module.router)
 

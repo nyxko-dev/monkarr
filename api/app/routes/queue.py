@@ -1,5 +1,5 @@
-"""Queue routes (session + CSRF): launch a manual search, list, retry, cancel, remove, log and
-download progress (ADRs 0012, 0013)."""
+"""Queue routes (session + CSRF): launch a manual search, add an NZB file, list, retry, cancel,
+remove, log and download progress (ADRs 0012, 0013, 0018)."""
 
 import logging
 from typing import Annotated
@@ -10,6 +10,8 @@ from app.deps import ServicesDep, SessionDep, client_ip, load_settings
 from app.download_models import DownloadProgress
 from app.download_snapshot import decode_snapshot, encode_snapshot
 from app.errors import ApiError
+from app.nzb_models import NzbQueueRequest
+from app.nzb_upload import clean_filename, decode_nzb
 from app.nzbget_progress import NzbgetProgressError
 from app.nzbget_send import nzbget_configured
 from app.nzbmonkey_config import ConfigGenerationError, check_config
@@ -23,10 +25,12 @@ from app.queue_models import (
     to_queue_item,
 )
 from app.queue_store import IN_PROGRESS
-from app.rss_items import ManualEntry
+from app.routes.nzb import prefill
+from app.rss_items import ManualEntry, NzbEntry
 from app.run_spec import prepare_run
 from app.schemas import QueueRequest
 from app.services import Services
+from app.timefmt import to_iso
 
 router = APIRouter(prefix="/api/queue", tags=["queue"])
 _audit = logging.getLogger("monkarr.audit")
@@ -87,6 +91,43 @@ async def launch_search(
     item_id = await services.items.add_manual(entry, now)
     services.worker.wake()
     _audit.info("manual search queued as item %d ip=%s", item_id, client_ip(request))
+    return await _visible(services, item_id)
+
+
+@router.post("/nzb", status_code=201, response_model=QueueItem)
+async def add_nzb(
+    body: NzbQueueRequest, request: Request, services: ServicesDep, _: SessionDep
+) -> QueueItem:
+    """Queue an NZB file provided by the user (ADR 0018): sent to NZBGet without any search.
+
+    The NZB is validated like on inspection (422 `nzb_invalid` / `nzb_forbidden_xml`, 413
+    `nzb_too_large`); 409 `nzbget_not_configured` without NZBGet (the Usenet provider is not
+    needed). The NZB and the password are stored encrypted until the entry is purged.
+    """
+    settings = load_settings(services)
+    found = await prefill(body.nzb, body.filename, settings)
+    if not nzbget_configured(settings.nzbget):
+        raise ApiError(409, "nzbget_not_configured", "NZBGet is not configured (Settings).")
+    summary = found.summary
+    password = body.reference_password.get_secret_value() if body.reference_password else None
+    entry = NzbEntry(
+        release=body.title,
+        filename=clean_filename(body.filename),
+        groups=summary.groups,
+        posted_at=to_iso(summary.posted_at) if summary.posted_at else None,
+        password=password,
+        category_target=body.category_target,
+        category_label=body.category_label,
+        nzbget_category=body.nzbget_category,
+        priority=body.priority,
+        nzb=decode_nzb(body.nzb),
+        sha256=found.sha256,
+    )
+    del password
+    item_id = await services.items.add_nzb(entry, services.now())
+    del entry
+    services.worker.wake()
+    _audit.info("NZB file queued as item %d ip=%s", item_id, client_ip(request))
     return await _visible(services, item_id)
 
 

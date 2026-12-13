@@ -1,14 +1,15 @@
 """The queue worker: one asyncio task that turns `queued` entries into NZBs in NZBGet.
 
-Lifecycle of one entry (ADRs 0012, 0013, R16): claim the next `queued` entry (priority entries
-first, then the oldest; `searching`), run the usual direct search with the runner, then send the
-NZB it found to NZBGet, and record `sent_to_nzbget` with the NZBGet id only after NZBGet
-confirmed. Entries come from RSS items grabbed through Newznab and from manual searches
-launched from the search page. The worker is the only starter of searches (one at a time) and
-never interrupts the one in progress. Once an entry is sent, the download monitor (ADR 0014)
-follows its download in NZBGet in a separate task. Any failure becomes `error` with a safe code (see
-`ERROR_CODES`). Every line of the search output (already redacted) is appended to the entry's
-log while the search runs.
+Lifecycle of a search entry (ADRs 0012, 0013, R16): claim the next `queued` entry (priority
+entries first, then the oldest; `searching`), run the usual direct search with the runner, then
+send the NZB it found to NZBGet, and record `sent_to_nzbget` with the NZBGet id only after
+NZBGet confirmed. An NZB file entry (ADR 0018) skips the search: `searching` -> `sending` at
+once, and its own NZB is sent. Entries come from RSS items grabbed through Newznab, from manual
+searches and from NZB files added on the new download page. The worker is the only starter of
+searches (one at a time) and never interrupts the one in progress. Once an entry is sent, the
+download monitor (ADR 0014) follows its download in NZBGet in a separate task. Any failure
+becomes `error` with a safe code (see `ERROR_CODES`). Every line of the search output (already
+redacted) is appended to the entry's log while the search runs.
 
 Never logs an item name, a password or an exception text: ids and codes only.
 """
@@ -23,6 +24,7 @@ from datetime import datetime, timedelta
 
 from pydantic import SecretStr, ValidationError
 
+from app.categories import CategoryTarget
 from app.config_store import ConfigStore
 from app.download_monitor import DownloadMonitor
 from app.nzb_summary import NzbParseError, summarize_nzb
@@ -33,7 +35,7 @@ from app.queue_store import ERROR_MESSAGES, QueueStore
 from app.redaction import EventLevel
 from app.rss_feeds import FeedService
 from app.rss_items import ItemStore, RssItem
-from app.run_spec import RunSpec, prepare_run
+from app.run_spec import RunSpec, prepare_run, resolve_category
 from app.runner import NzbMonkeyRunner, RunnerBusyError, RunOutcome, RunStatus
 from app.schemas import RunRequest
 from app.timefmt import from_iso, to_iso
@@ -253,6 +255,9 @@ class QueueWorker:
 
     async def _process(self, item: RssItem) -> None:
         await self._logs.start_attempt(item.id, item.attempts, self._now())
+        if item.nzb_sha256 is not None:
+            await self._send_provided(item)
+            return
         spec = await self._build_spec(item)
         writer = LogWriter(self._logs, item.id, item.attempts, self._now)
         writer.start()
@@ -280,6 +285,52 @@ class QueueWorker:
             await writer.close()  # `_active` stays set until the last line is written
             self._active = None
             del spec
+
+    async def _send_provided(self, item: RssItem) -> None:
+        """NZB file entry (ADR 0018): no search, its own NZB goes straight to NZBGet."""
+        if not await self._queue.mark_sending(item.id, self._now()):
+            return  # cancelled meanwhile: nothing is sent
+        await self._note(item, "info", "NZB file provided: no search, sending it to NZBGet")
+        nzb = await self._items.reveal_nzb(item.id)
+        if nzb is None:
+            raise _ItemFailure("item_invalid")
+        password = self._items.reveal_password(item)
+        target: CategoryTarget = {"sonarr": "sonarr", "radarr": "radarr"}.get(
+            item.category_target or "", "none"
+        )  # type: ignore[assignment]
+        category = item.nzbget_category or resolve_category(
+            self._store.load(), target, item.category_label
+        )
+        result = await send_nzb(
+            self._pusher,
+            self._store.load().nzbget,
+            title=item.release_name,
+            nzb=nzb,
+            category=category,
+            password=SecretStr(password) if password else None,
+        )
+        del nzb, password
+        await self._record_send(item, result.nzbget_id, result.diagnostic, None)
+
+    async def _record_send(
+        self,
+        item: RssItem,
+        nzbget_id: int | None,
+        diagnostic: str | None,
+        writer: LogWriter | None,
+    ) -> None:
+        """`sent_to_nzbget` with the NZBGet id, or `error` with the reason the send failed."""
+        if nzbget_id is None:
+            code = "nzbget_not_configured" if diagnostic == "not_configured" else "nzbget_failed"
+            await self._fail(item, code, writer)
+            return
+        line = f"Sent to NZBGet (id {nzbget_id})"
+        if writer is not None:
+            writer.add("info", line)
+        else:
+            await self._note(item, "info", line)
+        await self._queue.mark_sent(item.id, nzbget_id, self._now())
+        log.info("item %d: sent to NZBGet", item.id)
 
     async def _search(
         self, spec: RunSpec, on_line: Callable[[EventLevel, str], None]
@@ -390,11 +441,4 @@ class QueueWorker:
             category=spec.nzbget_category,
             password=spec.reference_password,
         )
-        if result.nzbget_id is None:
-            diagnostic = result.diagnostic
-            code = "nzbget_not_configured" if diagnostic == "not_configured" else "nzbget_failed"
-            await self._fail(item, code, writer)
-            return
-        writer.add("info", f"Sent to NZBGet (id {result.nzbget_id})")
-        await self._queue.mark_sent(item.id, result.nzbget_id, self._now())
-        log.info("item %d: sent to NZBGet", item.id)
+        await self._record_send(item, result.nzbget_id, result.diagnostic, writer)

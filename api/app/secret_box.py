@@ -16,6 +16,18 @@ class SecretBox:
     def seal(self, plain: str) -> str:
         return self._fernet.encrypt(plain.encode("utf-8")).decode("ascii")
 
+    def seal_bytes(self, plain: bytes) -> str:
+        """Encrypt binary data (an NZB file) into a text token."""
+        return self._fernet.encrypt(plain).decode("ascii")
+
+    def open_bytes(self, token: str) -> bytes:
+        try:
+            return self._fernet.decrypt(token.encode("ascii"))
+        except InvalidToken, UnicodeError:
+            raise SecretBoxError(
+                "cannot decrypt a stored secret: wrong MONKARR_SECRET_KEY or damaged data"
+            ) from None
+
     def open(self, token: str) -> str:
         try:
             return self._fernet.decrypt(token.encode("ascii")).decode("utf-8")

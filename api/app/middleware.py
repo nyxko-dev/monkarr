@@ -40,6 +40,11 @@ MAX_UPLOAD_BODY_BYTES = 10 * 1024 * 1024 + 256 * 1024
 
 UPLOAD_PATH = "/api/parse"
 
+MAX_NZB_BODY_BYTES = (16 * 1024 * 1024 * 4) // 3 + 64 * 1024
+"""Cap for the NZB file routes: a 16 MiB NZB in base64 plus the other JSON fields (ADR 0018)."""
+
+NZB_PATHS = frozenset({"/api/nzb/inspect", "/api/queue/nzb"})
+
 
 def _header(scope: Scope, name: bytes) -> str | None:
     for key, value in scope["headers"]:
@@ -133,7 +138,10 @@ class SecurityMiddleware:
 
     @staticmethod
     def _limit(scope: Scope) -> int:
-        return MAX_UPLOAD_BODY_BYTES if scope["path"] == UPLOAD_PATH else MAX_BODY_BYTES
+        path = scope["path"]
+        if path == UPLOAD_PATH:
+            return MAX_UPLOAD_BODY_BYTES
+        return MAX_NZB_BODY_BYTES if path in NZB_PATHS else MAX_BODY_BYTES
 
     def _limited(self, scope: Scope, receive: Receive) -> Receive:
         """Count streamed bytes (chunked uploads have no Content-Length)."""

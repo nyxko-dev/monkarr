@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from app.db import Database
+from app.nzb_upload import pack_nzb, unpack_nzb
 from app.rss_parser import ParsedItem
 from app.secret_box import SecretBox
 from app.timefmt import to_iso
@@ -74,6 +75,9 @@ class RssItem:
     download_checked_at: str | None = None
     download_gone_at: str | None = None
     """Set when NZBGet no longer knew the NZB: the download is settled."""
+    nzb_sha256: str | None = None
+    """NZB file entries (ADR 0018): SHA-256 of the provided NZB; the NZB itself (`nzb_enc`) is
+    read apart (`ItemStore.reveal_nzb`), never with the list."""
 
 
 @dataclass(frozen=True, repr=False)
@@ -93,6 +97,36 @@ class ManualEntry:
 
     def __repr__(self) -> str:
         return "ManualEntry(...)"
+
+
+@dataclass(frozen=True, repr=False)
+class NzbEntry:
+    """A validated NZB file to store in the queue (ADR 0018). Holds the password and the NZB."""
+
+    release: str
+    filename: str | None
+    groups: tuple[str, ...]
+    posted_at: str | None
+    password: str | None
+    category_target: str
+    category_label: str | None
+    nzbget_category: str | None
+    priority: bool
+    nzb: bytes
+    sha256: str
+
+    def __repr__(self) -> str:
+        return "NzbEntry(...)"
+
+
+@dataclass(frozen=True)
+class DuplicateNzb:
+    """An entry still stored that holds the same NZB (same SHA-256)."""
+
+    item_id: int
+    status: str
+    triggered_at: str | None
+    visible: bool
 
 
 def item_from_row(row: sqlite3.Row) -> RssItem:
@@ -191,6 +225,69 @@ class ItemStore:
             )  # fmt: skip
             assert cursor.lastrowid is not None  # noqa: S101 - an INSERT always has a row id
             return cursor.lastrowid
+
+        return await self._db.run(work)
+
+    async def add_nzb(self, entry: NzbEntry, now: datetime) -> int:
+        """Store an NZB file as a `queued` manual entry (attempt 1) and return its id.
+
+        The NZB is compressed then sealed with the secret key, like the password; the entry has
+        no feed, no post day to search and a random dedup key. `filename` keeps the provided
+        file name (display only) and `pub_date` the date of the oldest post of the NZB.
+        """
+        stamp = to_iso(now)
+        sealed = self._box.seal(entry.password) if entry.password else None
+        nzb_enc = self._box.seal_bytes(pack_nzb(entry.nzb))
+
+        def work(conn: sqlite3.Connection) -> int:
+            cursor = conn.execute(
+                "INSERT INTO rss_items (feed_id, source, priority, dedup_key, title, release_name,"
+                " filename, groups, password_enc, category_label, pub_date, category_target,"
+                " nzbget_category, nzb_enc, nzb_sha256, status, attempts, triggered_at,"
+                " created_at, updated_at, last_seen_at)"
+                " VALUES (NULL, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 1,"
+                " ?, ?, ?, ?)",
+                (
+                    int(entry.priority), f"nzb-{secrets.token_hex(12)}", entry.release,
+                    entry.release, entry.filename, json.dumps(list(entry.groups)), sealed,
+                    entry.category_label, entry.posted_at, entry.category_target,
+                    entry.nzbget_category, nzb_enc, entry.sha256, stamp, stamp, stamp, stamp,
+                ),
+            )  # fmt: skip
+            assert cursor.lastrowid is not None  # noqa: S101 - an INSERT always has a row id
+            return cursor.lastrowid
+
+        return await self._db.run(work)
+
+    async def reveal_nzb(self, item_id: int) -> bytes | None:
+        """The NZB of an NZB file entry, decrypted and decompressed (None if it has none)."""
+
+        def work(conn: sqlite3.Connection) -> str | None:
+            row = conn.execute("SELECT nzb_enc FROM rss_items WHERE id = ?", (item_id,)).fetchone()
+            return row["nzb_enc"] if row else None
+
+        token = await self._db.run(work)
+        if token is None:
+            return None
+        return unpack_nzb(self._box.open_bytes(token))
+
+    async def find_nzb(self, sha256: str) -> DuplicateNzb | None:
+        """The most recent stored entry holding this NZB, hidden or not (R22.7)."""
+
+        def work(conn: sqlite3.Connection) -> DuplicateNzb | None:
+            row = conn.execute(
+                "SELECT id, status, triggered_at, hidden_at FROM rss_items WHERE nzb_sha256 = ?"
+                " ORDER BY id DESC LIMIT 1",
+                (sha256,),
+            ).fetchone()
+            if row is None:
+                return None
+            return DuplicateNzb(
+                item_id=row["id"],
+                status=row["status"],
+                triggered_at=row["triggered_at"],
+                visible=row["hidden_at"] is None,
+            )
 
         return await self._db.run(work)
 

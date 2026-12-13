@@ -1,4 +1,4 @@
-"""Queue API output models (ADR 0012, extended by ADR 0013): no password, no raw feed XML."""
+"""Queue API output models (ADRs 0012, 0013, 0018): no password, no raw feed XML, no NZB."""
 
 from typing import Literal
 
@@ -11,7 +11,8 @@ from app.run_spec import resolve_category
 from app.settings_models import AppSettings
 
 QueueStatus = Literal["queued", "searching", "sending", "sent_to_nzbget", "error", "cancelled"]
-QueueSource = Literal["rss", "manual"]
+QueueSource = Literal["rss", "manual", "nzb"]
+"""`nzb`: a manual entry that carries an NZB file provided by the user (ADR 0018)."""
 
 
 class QueueItem(BaseModel):
@@ -79,7 +80,7 @@ def to_queue_item(entry: QueueEntry, settings: AppSettings) -> QueueItem:
     )
     return QueueItem(
         id=item.id,
-        source="manual" if manual else "rss",
+        source=("nzb" if item.nzb_sha256 else "manual") if manual else "rss",
         priority=bool(item.priority),
         feed_id=item.feed_id,
         feed_name=entry.feed_name,

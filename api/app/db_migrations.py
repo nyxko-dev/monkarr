@@ -115,5 +115,15 @@ CREATE TABLE queue_logs (
 );
 """
 
-MIGRATIONS: tuple[str, ...] = (_V1,)
+# v2: NZB files provided by the user (ADR 0018). Such an entry is a manual entry (`source =
+# 'manual'`, no feed) that carries its NZB: it is never searched, only sent to NZBGet.
+# - `rss_items.nzb_enc`: the NZB, zlib-compressed then encrypted with the secret key.
+# - `rss_items.nzb_sha256`: SHA-256 (hex) of the NZB as provided, to flag a duplicate.
+_V2 = """
+ALTER TABLE rss_items ADD COLUMN nzb_enc TEXT;
+ALTER TABLE rss_items ADD COLUMN nzb_sha256 TEXT;
+CREATE INDEX idx_rss_items_nzb_sha256 ON rss_items (nzb_sha256);
+"""
+
+MIGRATIONS: tuple[str, ...] = (_V1, _V2)
 SCHEMA_VERSION = len(MIGRATIONS)

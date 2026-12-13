@@ -10,7 +10,7 @@ its presence.
 """
 
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from xml.parsers import expat
 
@@ -175,6 +175,38 @@ def summarize_nzb(content: bytes) -> NzbSummary:
         largest_file_subject=largest_subject,
         has_par2=has_par2,
     )
+
+
+@dataclass(frozen=True)
+class NzbHead:
+    """The `<head>` metadata of an NZB (first value of each type). Holds a password: never log."""
+
+    name: str | None
+    category: str | None
+    password: str | None = field(repr=False)
+
+
+def read_head(content: bytes) -> NzbHead:
+    """`<meta type="name|title|category|password">` of an NZB. Raises NzbParseError.
+
+    Name and category are cleaned like every summary string; the password is returned as
+    written (edges trimmed), for the user to check: the caller validates it.
+    """
+    root = _parse_root(content)
+    if _local(root.tag) != "nzb" or not _namespace_ok(root.tag):
+        raise NzbParseError("nzb_invalid", "The document is not an NZB")
+    found: dict[str, str] = {}
+    for element in root:
+        if _local(element.tag) != "head":
+            continue
+        for meta in element:
+            kind = (meta.get("type") or "").strip().lower()
+            value = (meta.text or "").strip()
+            if _local(meta.tag) == "meta" and value and kind not in found:
+                found[kind] = value
+    name = _clean(found.get("name") or found.get("title")) or None
+    category = _clean(found.get("category")) or None
+    return NzbHead(name=name, category=category, password=found.get("password") or None)
 
 
 def _to_datetime(timestamp: int) -> datetime | None:
