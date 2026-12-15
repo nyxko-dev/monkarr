@@ -63,11 +63,13 @@ def set_session_cookie(
 ) -> None:
     """HttpOnly, SameSite=Strict, Path=/; Secure per MONKARR_COOKIE_SECURE.
 
-    No Max-Age: a browser-session cookie; the server enforces idle/absolute expiry.
+    Max-Age = the time left before the session's absolute lifetime ends, so the cookie
+    survives a browser restart; the server still enforces the idle and absolute expiry.
     """
     response.set_cookie(
         SESSION_COOKIE,
         session.token,
+        max_age=services.sessions.remaining_seconds(session),
         httponly=True,
         samesite="strict",
         path="/",

@@ -47,7 +47,7 @@ French terms in quotes are the labels as they appear on the forum (parsed data);
 | Session | Server-side, in-memory login state referenced by the `monkarr_session` cookie. | `Session`, `SessionStore` |
 | Session token | Random value in the cookie; renewed at login and at password change. | `Session.token` |
 | CSRF token | Per-session random value sent back in `X-CSRF-Token` on state-changing requests. | `Session.csrf_token`, `CSRF_HEADER` |
-| Idle timeout / absolute lifetime | 2 h without activity / 12 h after login: both end a session. | `DEFAULT_IDLE_SECONDS`, `DEFAULT_ABSOLUTE_SECONDS` |
+| Idle timeout / absolute lifetime | 24 h without activity / 24 h after login: both end a session; the cookie's `Max-Age` is the time left. | `DEFAULT_IDLE_SECONDS`, `DEFAULT_ABSOLUTE_SECONDS`, `SessionStore.remaining_seconds` |
 | Login throttle | Limit on failed authentications (per IP and global, sliding 15 min). | `LoginThrottle` |
 | Origin policy | Rule that an unsafe request must come from the application's own origin or an allowed one. | `origin_allowed`, `MONKARR_ALLOWED_ORIGINS` |
 | Allowed origins | Extra origins accepted behind a reverse proxy. | `AppConfig.allowed_origins` |

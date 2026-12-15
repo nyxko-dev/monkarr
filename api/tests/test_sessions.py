@@ -2,7 +2,12 @@
 
 import pytest
 
-from app.sessions import MAX_SESSIONS, SessionStore
+from app.sessions import (
+    DEFAULT_ABSOLUTE_SECONDS,
+    DEFAULT_IDLE_SECONDS,
+    MAX_SESSIONS,
+    SessionStore,
+)
 from tests.api_support import FakeClock
 
 IDLE = 100.0
@@ -94,3 +99,29 @@ def test_number_of_sessions_is_bounded(store: SessionStore, clock: FakeClock) ->
 def test_tokens_are_not_kept_in_clear_as_keys(store: SessionStore) -> None:
     session = store.create("u")
     assert session.token not in store._sessions
+
+
+def test_a_session_lasts_24_hours_by_default() -> None:
+    assert (DEFAULT_IDLE_SECONDS, DEFAULT_ABSOLUTE_SECONDS) == (24 * 3600.0, 24 * 3600.0)
+
+
+def test_a_new_session_has_its_whole_lifetime_left(store: SessionStore) -> None:
+    assert store.remaining_seconds(store.create("u")) == int(ABSOLUTE)
+
+
+def test_the_time_left_counts_from_the_creation(store: SessionStore, clock: FakeClock) -> None:
+    session = store.create("u")
+    clock.advance(250.5)
+    assert store.remaining_seconds(session) == int(ABSOLUTE - 250.5)
+
+
+def test_a_rotated_session_keeps_the_same_end(store: SessionStore, clock: FakeClock) -> None:
+    session = store.create("u")
+    clock.advance(300)
+    assert store.remaining_seconds(store.rotate(session)) == int(ABSOLUTE - 300)
+
+
+def test_the_time_left_is_never_negative(store: SessionStore, clock: FakeClock) -> None:
+    session = store.create("u")
+    clock.advance(ABSOLUTE + 50)
+    assert store.remaining_seconds(session) == 0

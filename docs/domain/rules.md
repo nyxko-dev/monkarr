@@ -110,8 +110,8 @@ All example data is fictitious; addresses use `.invalid`.
 - **R10.1** A single administrator account. The initial password comes from the environment at the first start only, is hashed with Argon2id and stored as a hash in the encrypted store; the plaintext is never written to disk. Once a hash is stored the environment password is ignored. A first start without a valid initial password (5 to 300 characters) fails with a clear message.
 - **R10.2** A failed login always gives the same answer (same status and message) for a wrong user name and a wrong password, and always costs one hash verification (dummy hash for an unknown user).
 - **R10.3** Failed attempts are throttled: 5 per client IP and 30 globally per sliding 15 minutes; beyond, 429 with `Retry-After`, even for the right password. A failure also costs a fixed 0.5 s pause. A success clears the IP's failures. A wrong current password on a password change counts like a failed login; a policy refusal does not.
-- **R10.4** The session is server-side (in memory), identified by a random token in the `monkarr_session` cookie: `HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` according to `MONKARR_COOKIE_SECURE` (`auto` = https request).
-- **R10.5** A session expires after 2 h without activity or 12 h after its creation. A new token is issued at login (the replaced session is destroyed) and at password change; logout destroys the session.
+- **R10.4** The session is server-side (in memory), identified by a random token in the `monkarr_session` cookie: `HttpOnly`, `SameSite=Strict`, `Path=/`, `Max-Age` = the whole seconds left before the session's absolute lifetime ends (it survives a browser restart, a rotated session keeps the same end), `Secure` according to `MONKARR_COOKIE_SECURE` (`auto` = https request).
+- **R10.5** A session expires after 24 h without activity or 24 h after its creation. A new token is issued at login (the replaced session is destroyed) and at password change; logout destroys the session.
 - **R10.6** New password: confirmation identical, 5 to 300 characters (ADR 0005), no control character, different from the current one, current password verified. A change invalidates every other session. The change is made from the account menu ("Change password" dialog).
 - **R10.7** Logs and error responses never contain a submitted user name or password.
 
@@ -1079,9 +1079,15 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R10.4 | `api/tests/test_sessions.py::test_unknown_or_empty_token_is_not_found` |
 | R10.4 | `api/tests/test_sessions.py::test_number_of_sessions_is_bounded` |
 | R10.4 | `api/tests/test_sessions.py::test_tokens_are_not_kept_in_clear_as_keys` |
-| R10.5 | `api/tests/test_api_auth.py::test_session_expires_after_two_idle_hours` |
-| R10.5 | `api/tests/test_api_auth.py::test_activity_keeps_the_session_alive_within_the_idle_timeout` |
-| R10.5 | `api/tests/test_api_auth.py::test_session_expires_after_twelve_hours_even_if_active` |
+| R10.4 | `api/tests/test_api_auth.py::test_the_session_cookie_lasts_24_hours_after_login` |
+| R10.4 | `api/tests/test_api_auth.py::test_the_rotated_cookie_keeps_the_end_of_the_session` |
+| R10.4 | `api/tests/test_sessions.py::test_a_new_session_has_its_whole_lifetime_left` |
+| R10.4 | `api/tests/test_sessions.py::test_the_time_left_counts_from_the_creation` |
+| R10.4 | `api/tests/test_sessions.py::test_a_rotated_session_keeps_the_same_end` |
+| R10.4 | `api/tests/test_sessions.py::test_the_time_left_is_never_negative` |
+| R10.5 | `api/tests/test_api_auth.py::test_session_expires_after_24_idle_hours` |
+| R10.5 | `api/tests/test_api_auth.py::test_the_session_stays_valid_until_its_24_hours_end` |
+| R10.5 | `api/tests/test_api_auth.py::test_session_expires_after_24_hours_even_if_active` |
 | R10.5 | `api/tests/test_api_auth.py::test_login_issues_a_new_session_id_each_time` |
 | R10.5 | `api/tests/test_api_auth.py::test_login_invalidates_the_session_it_replaces` |
 | R10.5 | `api/tests/test_api_auth.py::test_logout_invalidates_the_session_and_clears_the_cookie` |
@@ -1091,6 +1097,7 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R10.5 | `api/tests/test_sessions.py::test_session_expires_after_the_absolute_lifetime_despite_activity` |
 | R10.5 | `api/tests/test_sessions.py::test_rotation_changes_tokens_but_keeps_the_creation_time` |
 | R10.5 | `api/tests/test_sessions.py::test_destroy_invalidates_the_session` |
+| R10.5 | `api/tests/test_sessions.py::test_a_session_lasts_24_hours_by_default` |
 | R10.6 | `api/tests/test_api_auth.py::test_password_change_switches_the_password` |
 | R10.6 | `api/tests/test_api_auth.py::test_password_change_invalidates_every_other_session` |
 | R10.6 | `api/tests/test_api_auth.py::test_wrong_current_password_is_refused` |

@@ -13,8 +13,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-DEFAULT_IDLE_SECONDS = 2 * 3600.0
-DEFAULT_ABSOLUTE_SECONDS = 12 * 3600.0
+DEFAULT_IDLE_SECONDS = 24 * 3600.0
+DEFAULT_ABSOLUTE_SECONDS = 24 * 3600.0
 MAX_SESSIONS = 50
 
 
@@ -92,6 +92,15 @@ class SessionStore:
         )
         self._sessions[_key(rotated.token)] = rotated
         return rotated
+
+    def remaining_seconds(self, session: Session) -> int:
+        """Whole seconds left before the absolute lifetime ends: the cookie's Max-Age.
+
+        The browser then drops the cookie when the server would refuse it anyway; a rotated
+        session keeps its creation time, so its cookie keeps the same end.
+        """
+        left = self._absolute - (self._clock() - session.created_at)
+        return max(0, int(left))
 
     def destroy(self, token: str | None) -> None:
         if token:

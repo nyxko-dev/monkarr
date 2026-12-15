@@ -26,8 +26,8 @@ from tests.api_support import (
 )
 from tests.db_support import disk_bytes
 
-IDLE = 2 * 3600
-ABSOLUTE = 12 * 3600
+IDLE = 24 * 3600
+ABSOLUTE = 24 * 3600
 Factory = Callable[..., TestClient]
 
 
@@ -67,6 +67,22 @@ def test_session_cookie_is_httponly_samesite_strict_with_root_path(client: TestC
     assert "httponly" in lowered
     assert "samesite=strict" in lowered
     assert "path=/" in lowered
+
+
+def test_the_session_cookie_lasts_24_hours_after_login(client: TestClient) -> None:
+    response = client.post(
+        "/api/auth/login", json={"username": ADMIN_USER, "password": ADMIN_PASSWORD}
+    )
+    assert "max-age=86400" in _set_cookie(response).lower()
+
+
+def test_the_rotated_cookie_keeps_the_end_of_the_session(
+    client: TestClient, clock: FakeClock
+) -> None:
+    csrf = login(client)
+    clock.advance(3600)
+    response = _change(client, csrf)
+    assert "max-age=82800" in _set_cookie(response).lower()
 
 
 def test_cookie_is_not_secure_over_plain_http_in_auto_mode(client: TestClient) -> None:
@@ -255,23 +271,22 @@ def test_logout_invalidates_the_session_and_clears_the_cookie(client: TestClient
     assert client.get("/api/settings").status_code == 401
 
 
-def test_session_expires_after_two_idle_hours(client: TestClient, clock: FakeClock) -> None:
+def test_session_expires_after_24_idle_hours(client: TestClient, clock: FakeClock) -> None:
     login(client)
     clock.advance(IDLE + 1)
     assert client.get("/api/settings").status_code == 401
     assert client.get("/api/auth/session").json()["authenticated"] is False
 
 
-def test_activity_keeps_the_session_alive_within_the_idle_timeout(
+def test_the_session_stays_valid_until_its_24_hours_end(
     client: TestClient, clock: FakeClock
 ) -> None:
     login(client)
-    for _ in range(3):
-        clock.advance(IDLE - 60)
-        assert client.get("/api/settings").status_code == 200
+    clock.advance(IDLE - 60)
+    assert client.get("/api/settings").status_code == 200
 
 
-def test_session_expires_after_twelve_hours_even_if_active(
+def test_session_expires_after_24_hours_even_if_active(
     client: TestClient, clock: FakeClock
 ) -> None:
     login(client)

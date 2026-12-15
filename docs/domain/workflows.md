@@ -71,11 +71,11 @@ not in the queue nor in the history ──> gone (last known state kept)
 1. **First start**: the administrator password comes from `MONKARR_ADMIN_PASSWORD`, is hashed (Argon2id) and stored in the encrypted store. From then on the environment variable is ignored.
 2. **Login** (`POST /api/auth/login`): the Origin is checked, the per-IP and global throttle is consulted (429 if exceeded), then one hash verification is performed whatever the user name. On failure: fixed pause and a generic 401. On success: the replaced session (if any) is destroyed, a new session is created, the cookie is set, and the response carries the CSRF token.
 3. **Use**: the frontend reads `GET /api/auth/session` at load time (also to recover the CSRF token after a page reload) and sends `X-CSRF-Token` on every POST/PUT/PATCH/DELETE. Each authenticated request refreshes the idle timer.
-4. **End of the session**: logout, 2 h without activity, 12 h after login, a server restart, or a password change made from another session. The next request gets 401 and the frontend goes back to the login page.
+4. **End of the session**: logout, 24 h without activity, 24 h after login (closing the browser does not end it), a server restart, or a password change made from another session. The next request gets 401 and the frontend goes back to the login page.
 5. **Password change**: the current password is verified (throttled like a login), the new one is checked (R10.6), the hash is replaced in the store, this session gets a new token and CSRF token, every other session is destroyed.
 
 ```
-anonymous ──login──> authenticated ──idle 2 h / absolute 12 h / logout──> anonymous
+anonymous ──login──> authenticated ──idle 24 h / absolute 24 h / logout──> anonymous
                           │
                           └── password change: new token (same session), other sessions destroyed
 ```
