@@ -1,5 +1,5 @@
-"""Queue routes (session + CSRF): launch a manual search, add an NZB file, list, retry, cancel,
-remove, log and download progress (ADRs 0012, 0013, 0018)."""
+"""Queue routes (session + CSRF): launch a manual search, add an NZB file, list, retry, force a
+re-download, cancel, remove, log and download progress (ADRs 0012, 0013, 0018, 0019)."""
 
 import logging
 from typing import Annotated
@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query, Request, Response
 
 from app.deps import ServicesDep, SessionDep, client_ip, load_settings
 from app.download_models import DownloadProgress
-from app.download_snapshot import decode_snapshot, encode_snapshot
+from app.download_snapshot import decode_snapshot
 from app.errors import ApiError
 from app.nzb_models import NzbQueueRequest
 from app.nzb_upload import clean_filename, decode_nzb
@@ -160,6 +160,30 @@ async def retry_item(item_id: int, services: ServicesDep, _: SessionDep) -> Queu
     return await _visible(services, item_id)
 
 
+@router.post("/{item_id}/redownload", response_model=QueueItem)
+async def redownload_item(
+    item_id: int, request: Request, services: ServicesDep, _: SessionDep
+) -> QueueItem:
+    """Force the download of an NZB NZBGet's duplicate check deleted (ADR 0019).
+
+    `sent_to_nzbget` with the NZBGet status `DELETED/COPY`, `DELETED/DUPE` or `DELETED/GOOD`
+    -> `queued`: the entry is searched again (an NZB file entry re-sends its own NZB) and sent
+    with the duplicate check disabled. Else 409 `queue_item_not_redownloadable`.
+    """
+    outcome = await services.queue.force_redownload(item_id, services.now())
+    if outcome == "not_found":
+        raise _not_found()
+    if outcome == "refused":
+        raise ApiError(
+            409,
+            "queue_item_not_redownloadable",
+            "Only a download deleted by NZBGet's duplicate check can be forced",
+        )
+    services.worker.wake()
+    _audit.info("forced re-download of item %d ip=%s", item_id, client_ip(request))
+    return await _visible(services, item_id)
+
+
 @router.post("/{item_id}/cancel", response_model=QueueItem)
 async def cancel_item(item_id: int, services: ServicesDep, _: SessionDep) -> QueueItem:
     """`queued` -> `cancelled`; `searching` -> its run is stopped, then `cancelled`."""
@@ -244,9 +268,7 @@ async def get_item_download(item_id: int, services: ServicesDep, _: SessionDep) 
             details={"diagnostic": error.diagnostic},
         ) from None
     if live is not None:
-        await services.queue.store_download(
-            item.id, item.nzbget_id, live.phase, encode_snapshot(live), services.now()
-        )
+        await services.queue.store_download(item.id, item.nzbget_id, live, services.now())
         return live
     text = await services.queue.download_snapshot(item.id)
     saved = decode_snapshot(text) if text else None

@@ -36,6 +36,18 @@ export const canCancel = isActive;
 export const canRemove = (status: QueueStatus): boolean =>
   status === "sent_to_nzbget" || status === "error" || status === "cancelled";
 
+/** NZBGet history statuses of an NZB its duplicate check deleted (ADR 0019). */
+export const DUPLICATE_DELETIONS: readonly string[] = ["DELETED/COPY", "DELETED/DUPE", "DELETED/GOOD"];
+
+/** A sent entry whose NZB NZBGet deleted as a duplicate: its download can be forced (ADR 0019). */
+export function canRedownload(item: Pick<QueueItem, "status" | "download_final_status">): boolean {
+  return (
+    item.status === "sent_to_nzbget" &&
+    item.download_final_status !== null &&
+    DUPLICATE_DELETIONS.includes(item.download_final_status)
+  );
+}
+
 /** Final NZBGet phases: the download is over (ADR 0014). */
 const SETTLED_PHASES: readonly DownloadPhase[] = ["completed", "warning", "failed", "deleted"];
 

@@ -28,6 +28,7 @@ NZB file: add ──────────────────────
                                             │            │            │
                                             │            └──failure───┴──> error ──retry──> queued
                                             └──cancel──> cancelled ──retry──> queued
+sent_to_nzbget deleted by NZBGet as a duplicate ──force download──> queued (next send: duplicate check off)
 ```
 
 1. **Add to queue** (manual): `POST /api/queue`; 422 for invalid fields, 400 for a future post date, 409 when Usenet or NZBGet is not configured (nothing is stored). Otherwise the entry is `queued` at attempt 1, with its priority flag.
@@ -38,9 +39,10 @@ NZB file: add ──────────────────────
 6. **Cancel**: a `queued` or `searching` entry becomes `cancelled`; the search of a `searching` entry is stopped. An entry being sent cannot be cancelled.
 7. **Retry**: `error` or `cancelled` → `queued` with one more attempt and the same priority; the previous log lines are kept.
 8. **Restart**: entries found `searching` or `sending` go back to `queued` and start over (a send NZBGet accepted just before a crash may be repeated: NZBGet's duplicate check applies).
-9. **Removal and history**: **Remove** hides a finished entry; finished entries (and their logs) are deleted after the history duration of Settings > Queue (default 30 days, R18); `indexed` RSS items not seen in their feed for 30 days are purged too.
+9. **Removal and history**: **Remove** (after a confirmation) hides a finished entry; finished entries (and their logs) are deleted after the history duration of Settings > Queue (default 30 days, R18); `indexed` RSS items not seen in their feed for 30 days are purged too.
 10. **Clear finished**: `POST /api/queue/clear` hides every `error`, `cancelled` and settled `sent_to_nzbget` entry; queued, searching, sending and still downloading entries stay (R20.9).
-11. **Steps shown**: queued, searching, sending, downloading (sent, NZBGet not finished), done; an error or cancellation stops at its step (R17.1). An NZB file entry has no searching step.
+11. **Forced download** (ADR 0019): a sent entry NZBGet deleted as a duplicate (`DELETED/COPY`, `DELETED/DUPE`, `DELETED/GOOD`) can be queued again with "Force download": one more attempt, searched again (an NZB file entry sends its stored NZB again), then appended with NZBGet's duplicate check off (`FORCE`). It stays forced until it is sent.
+12. **Steps shown**: queued, searching, sending, downloading (sent, NZBGet not finished), done; an error or cancellation stops at its step (R17.1). An NZB file entry has no searching step.
 
 ## Download after sending
 

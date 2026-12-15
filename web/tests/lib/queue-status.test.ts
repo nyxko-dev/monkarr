@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { DownloadPhase, QueueItem } from "@/lib/api/types";
-import { isFinished, statusBadge } from "@/lib/queue/status";
+import { canRedownload, isFinished, statusBadge } from "@/lib/queue/status";
 
 type Input = Pick<QueueItem, "status" | "download_phase" | "download_gone">;
 const entry = (patch: Partial<Input>): Input => ({ status: "sent_to_nzbget", download_phase: null, download_gone: false, ...patch });
@@ -47,5 +47,26 @@ describe("finished entries cleared by Clear finished", () => {
 
   it("counts a sent entry that NZBGet no longer knows", () => {
     expect(isFinished(entry({ download_phase: "downloading", download_gone: true }))).toBe(true);
+  });
+});
+
+describe("forced download of a duplicate deleted by NZBGet", () => {
+  type Forceable = Pick<QueueItem, "status" | "download_final_status">;
+  const sent = (download_final_status: string | null): Forceable => ({ status: "sent_to_nzbget", download_final_status });
+
+  it.each(["DELETED/COPY", "DELETED/DUPE", "DELETED/GOOD"])("is offered for the NZBGet status %s", (status) => {
+    expect(canRedownload(sent(status))).toBe(true);
+  });
+
+  it.each(["DELETED/MANUAL", "SUCCESS/ALL", "FAILURE/PAR"])("is not offered for the NZBGet status %s", (status) => {
+    expect(canRedownload(sent(status))).toBe(false);
+  });
+
+  it("is not offered before NZBGet reported a final status", () => {
+    expect(canRedownload(sent(null))).toBe(false);
+  });
+
+  it.each(["queued", "error", "cancelled"] as const)("is not offered for an entry %s", (status) => {
+    expect(canRedownload({ status, download_final_status: "DELETED/COPY" })).toBe(false);
   });
 });

@@ -16,7 +16,7 @@ function item(id: number, status: QueueStatus, patch: Partial<QueueItem> = {}): 
     id, source: "manual", priority: false, feed_id: null, feed_name: null, release_name: `Release.${id}`, filename: `subject-${id}`,
     groups: ["alt.binaries.example"], pub_date: null, post_date: "05.12.2025", category_label: null, category_target: "sonarr",
     nzbget_category: null, status, triggered_at: "2026-12-10T08:00:00Z", started_at: "2026-12-10T08:01:00Z", finished_at: null,
-    attempts: 1, error_code: null, error_message: null, nzbget_id: null, download_phase: null, download_gone: false, run_id: null, log_lines: 0, ...patch,
+    attempts: 1, error_code: null, error_message: null, nzbget_id: null, download_phase: null, download_gone: false, download_final_status: null, run_id: null, log_lines: 0, ...patch,
   };
 }
 

@@ -20,7 +20,7 @@ QUEUE_KEYS = {
     "id", "source", "priority", "feed_id", "feed_name", "release_name", "filename", "groups",
     "pub_date", "post_date", "category_label", "category_target", "nzbget_category", "status",
     "triggered_at", "started_at", "finished_at", "attempts", "error_code", "error_message",
-    "nzbget_id", "run_id", "log_lines", "download_phase", "download_gone",
+    "nzbget_id", "run_id", "log_lines", "download_phase", "download_gone", "download_final_status",
 }  # fmt: skip
 
 

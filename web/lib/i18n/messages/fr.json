@@ -327,6 +327,7 @@
       "queue_item_not_retryable": "Cet élément ne peut pas être relancé dans son état actuel.",
       "queue_item_not_cancellable": "Cet élément ne peut plus être annulé.",
       "queue_item_not_removable": "Seuls les éléments terminés peuvent être retirés.",
+      "queue_item_not_redownloadable": "Seul un téléchargement supprimé par le contrôle de doublons de NZBGet peut être forcé.",
       "usenet_not_configured": "Le fournisseur Usenet n’est pas configuré : renseignez-le dans Paramètres, puis réessayez.",
       "nzbget_not_configured": "NZBGet n’est pas configuré : renseignez-le dans Paramètres, puis réessayez."
     },
@@ -867,6 +868,8 @@
       "cancelAria": "Annuler {release}",
       "remove": "Retirer",
       "removeAria": "Retirer {release} de la liste",
+      "redownload": "Forcer le téléchargement",
+      "redownloadAria": "Forcer le téléchargement de {release}",
       "details": "Détails",
       "detailsAria": "Afficher le détail de {release}"
     },
@@ -875,6 +878,12 @@
       "body": "La recherche de « {release} » s’arrête et rien n’est envoyé à NZBGet. Vous pourrez le relancer plus tard.",
       "keep": "Le garder",
       "confirm": "Annuler l’élément"
+    },
+    "remove": {
+      "title": "Retirer cet élément ?",
+      "body": "« {release} » est retiré de la liste. Rien ne change dans NZBGet.",
+      "keep": "Le garder",
+      "confirm": "Retirer l’élément"
     },
     "error": {
       "unknown": "L’élément a échoué.",

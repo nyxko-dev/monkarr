@@ -75,6 +75,11 @@ class RssItem:
     download_checked_at: str | None = None
     download_gone_at: str | None = None
     """Set when NZBGet no longer knew the NZB: the download is settled."""
+    download_final_status: str | None = None
+    """NZBGet's history status of the download (`SUCCESS/ALL`, `DELETED/COPY`...), once final."""
+    force_duplicate: int = 0
+    """1 once a forced re-download was asked: the next send disables NZBGet's duplicate check
+    (ADR 0019); cleared when the entry is sent."""
     nzb_sha256: str | None = None
     """NZB file entries (ADR 0018): SHA-256 of the provided NZB; the NZB itself (`nzb_enc`) is
     read apart (`ItemStore.reveal_nzb`), never with the list."""

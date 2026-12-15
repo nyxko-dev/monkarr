@@ -22,7 +22,7 @@ function item(id: number, status: QueueStatus, patch: Partial<QueueItem> = {}): 
     groups: ["alt.binaries.example", "alt.binaries.other"], pub_date: null, post_date: "05.12.2025", category_label: null,
     category_target: "sonarr", nzbget_category: null, status, triggered_at: "2026-12-10T08:00:00Z", started_at: "2026-12-10T08:01:00Z",
     finished_at: "2026-12-10T08:04:00Z", attempts: 1, error_code: null, error_message: null, nzbget_id: 42, download_phase: null,
-    download_gone: false, run_id: null, log_lines: 0, ...patch,
+    download_gone: false, download_final_status: null, run_id: null, log_lines: 0, ...patch,
   };
 }
 

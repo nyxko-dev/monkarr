@@ -27,7 +27,7 @@ const ITEM: QueueItem = {
   id: 1, source: "manual", priority: true, feed_id: null, feed_name: null, release_name: "Release.Fictive", filename: "sujet",
   groups: [], pub_date: null, post_date: "05.12.2025", category_label: null, category_target: "sonarr", nzbget_category: null,
   status: "error", triggered_at: null, started_at: "2026-12-10T08:01:00Z", finished_at: null, attempts: 1,
-  error_code: "nzb_not_found", error_message: null, nzbget_id: null, download_phase: null, download_gone: false, run_id: null, log_lines: 2,
+  error_code: "nzb_not_found", error_message: null, nzbget_id: null, download_phase: null, download_gone: false, download_final_status: null, run_id: null, log_lines: 2,
 };
 
 beforeEach(() => {
@@ -69,6 +69,24 @@ describe("French rendering of the queue entries", () => {
     const log = screen.getByRole("log", { name: "Journal de nzb-monkey-go" });
     expect(await within(log).findByText("boom")).toBeInTheDocument();
     expect(log).toHaveTextContent("[erreur] boom");
+  });
+
+  it("asks for the removal confirmation in French", async () => {
+    const user = userEvent.setup();
+    render(<I18nProvider><QueueProvider><QueuePage /></QueueProvider></I18nProvider>);
+    await user.click(await screen.findByRole("button", { name: "Retirer Release.Fictive de la liste" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Retirer cet élément ?")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Retirer l’élément" })).toBeInTheDocument();
+  });
+
+  it("offers to force a download deleted as a copy in French", async () => {
+    endpoints.getQueue.mockResolvedValue({
+      items: [{ ...ITEM, status: "sent_to_nzbget", error_code: null, nzbget_id: 7, download_phase: "deleted", download_final_status: "DELETED/COPY" }],
+    });
+    render(<I18nProvider><QueueProvider><QueuePage /></QueueProvider></I18nProvider>);
+    const force = await screen.findByRole("button", { name: "Forcer le téléchargement de Release.Fictive" });
+    expect(force).toHaveTextContent("Forcer le téléchargement");
   });
 
   it("translates the toggle of the details", async () => {

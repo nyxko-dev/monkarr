@@ -22,12 +22,20 @@ async def send_nzb(
     nzb: bytes,
     category: str | None,
     password: SecretStr | None,
+    force_duplicate: bool = False,
 ) -> PushResult:
-    """Append the NZB to NZBGet, once (file name `title.nzb`, `*unpack:password` if any).
+    """Append the NZB to NZBGet, once (file name `title.nzb`, `*unpack:password` if any;
+    NZBGet's duplicate check disabled when `force_duplicate`, ADR 0019).
 
     It succeeded if and only if `result.nzbget_id` is set (NZBGet answered an id above 0).
     """
-    append = AppendRequest(title=title, nzb=nzb, category=category, password=password)
+    append = AppendRequest(
+        title=title,
+        nzb=nzb,
+        category=category,
+        password=password,
+        force_duplicate=force_duplicate,
+    )
     try:
         return await pusher(settings, append)
     finally:

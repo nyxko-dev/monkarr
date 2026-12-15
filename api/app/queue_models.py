@@ -41,6 +41,8 @@ class QueueItem(BaseModel):
     log_lines: int
     download_phase: DownloadPhase | None = None
     download_gone: bool = False
+    download_final_status: str | None = None
+    """NZBGet's history status (`DELETED/COPY`...): a duplicate deletion can be forced."""
 
 
 class QueueLogLine(BaseModel):
@@ -104,4 +106,5 @@ def to_queue_item(entry: QueueEntry, settings: AppSettings) -> QueueItem:
         log_lines=entry.log_lines,
         download_phase=item.download_phase,
         download_gone=item.download_gone_at is not None,
+        download_final_status=item.download_final_status,
     )

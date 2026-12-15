@@ -152,3 +152,15 @@ def test_without_a_password_the_other_parameters_keep_their_order() -> None:
         "ALL",
     ]
     assert len(params) == 10
+
+
+def test_the_duplicate_mode_is_all_by_default() -> None:
+    request = AppendRequest(title="T-FICTIF", nzb=NZB, category="tv", password=None)
+    assert json.loads(build_append_body(request))["params"][8] == "ALL"
+
+
+def test_a_forced_redownload_disables_the_duplicate_check() -> None:
+    request = AppendRequest(
+        title="T-FICTIF", nzb=NZB, category="tv", password=None, force_duplicate=True
+    )
+    assert json.loads(build_append_body(request))["params"][8] == "FORCE"

@@ -125,5 +125,17 @@ ALTER TABLE rss_items ADD COLUMN nzb_sha256 TEXT;
 CREATE INDEX idx_rss_items_nzb_sha256 ON rss_items (nzb_sha256);
 """
 
-MIGRATIONS: tuple[str, ...] = (_V1, _V2)
+# v3: forced re-download of an NZB that NZBGet's duplicate check deleted (ADR 0019).
+# - `rss_items.download_final_status`: NZBGet's history status of the download (`DELETED/COPY`...),
+#   filled for the entries already followed from their stored snapshot.
+# - `rss_items.force_duplicate`: 1 = the next send disables NZBGet's duplicate check (`FORCE`).
+_V3 = """
+ALTER TABLE rss_items ADD COLUMN download_final_status TEXT;
+ALTER TABLE rss_items ADD COLUMN force_duplicate INTEGER NOT NULL DEFAULT 0
+    CHECK (force_duplicate IN (0, 1));
+UPDATE rss_items SET download_final_status = json_extract(download_snapshot, '$.final_status')
+    WHERE download_snapshot IS NOT NULL AND json_valid(download_snapshot);
+"""
+
+MIGRATIONS: tuple[str, ...] = (_V1, _V2, _V3)
 SCHEMA_VERSION = len(MIGRATIONS)

@@ -144,6 +144,11 @@ export function retryQueueItem(id: number): Promise<QueueItem> {
   return api.post<QueueItem>(`/api/queue/${id}/retry`);
 }
 
+/** Force the download of an NZB NZBGet's duplicate check deleted (ADR 0019): queued again. */
+export function redownloadQueueItem(id: number): Promise<QueueItem> {
+  return api.post<QueueItem>(`/api/queue/${id}/redownload`);
+}
+
 export function cancelQueueItem(id: number): Promise<QueueItem> {
   return api.post<QueueItem>(`/api/queue/${id}/cancel`);
 }

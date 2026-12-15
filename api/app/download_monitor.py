@@ -17,7 +17,6 @@ from datetime import datetime
 
 from app.config_store import ConfigStore
 from app.download_models import FINAL_PHASES
-from app.download_snapshot import encode_snapshot
 from app.nzbget_progress import JsonRpcTransport, NzbgetProgressClient, NzbgetProgressError
 from app.nzbget_send import nzbget_configured
 from app.queue_store import QueueStore
@@ -82,9 +81,7 @@ class DownloadMonitor:
                 if stored:
                     log.info("item %d: no longer in NZBGet", item_id)
             else:
-                stored = await self._queue.store_download(
-                    item_id, nzbget_id, progress.phase, encode_snapshot(progress), self._now()
-                )
+                stored = await self._queue.store_download(item_id, nzbget_id, progress, self._now())
                 if stored and progress.phase in FINAL_PHASES:
                     log.info("item %d: download settled (%s)", item_id, progress.phase)
             updated += int(stored)

@@ -20,6 +20,10 @@ DownloadPhase = Literal[
 FINAL_PHASES: tuple[DownloadPhase, ...] = ("completed", "warning", "failed", "deleted")
 """Phases that end a download: NZBGet will not change them any more (R20)."""
 
+DUPLICATE_DELETIONS: tuple[str, ...] = ("DELETED/COPY", "DELETED/DUPE", "DELETED/GOOD")
+"""NZBGet history statuses of an NZB its duplicate check deleted: it can be re-sent with the
+check disabled (ADR 0019)."""
+
 
 class DownloadMessage(BaseModel):
     """One warning or error line of the NZBGet log of the download."""

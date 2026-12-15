@@ -510,6 +510,8 @@ export interface QueueItem {
   download_phase: DownloadPhase | null;
   /** ADR 0014: NZBGet no longer knows the NZB (the last phase and snapshot are kept). */
   download_gone: boolean;
+  /** ADR 0019: NZBGet's history status of the download (e.g. "DELETED/COPY"), null before it is final. */
+  download_final_status: string | null;
   run_id: string | null;
   /** Number of log lines kept for the entry (all attempts). */
   log_lines: number;

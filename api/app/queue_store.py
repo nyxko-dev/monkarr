@@ -12,7 +12,8 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from app.db import Database
-from app.download_models import FINAL_PHASES
+from app.download_models import DUPLICATE_DELETIONS, FINAL_PHASES, DownloadProgress
+from app.download_snapshot import encode_snapshot
 from app.rss_items import RssItem, item_from_row
 from app.timefmt import to_iso
 
@@ -51,10 +52,18 @@ _REQUEUE_SQL = (
     " updated_at = ?, started_at = NULL, finished_at = NULL, error_code = NULL,"
     " error_message = NULL, nzbget_id = NULL, run_id = NULL, hidden_at = NULL,"
     " download_phase = NULL, download_snapshot = NULL, download_checked_at = NULL,"
-    " download_gone_at = NULL"
+    " download_gone_at = NULL, download_final_status = NULL"
     " WHERE id = ? AND status IN "
 )
 """Fixed text, followed by a literal list of statuses (values are bound)."""
+_DUPLICATE_MARKS = ", ".join("?" * len(DUPLICATE_DELETIONS))
+_REDOWNLOAD_SQL = (
+    _REQUEUE_SQL.replace("SET status = 'queued',", "SET status = 'queued', force_duplicate = 1,")
+    + "('sent_to_nzbget') AND download_final_status IN ("
+    + _DUPLICATE_MARKS
+    + ")"
+)
+"""Requeue a sent entry deleted by NZBGet's duplicate check (bound: DUPLICATE_DELETIONS)."""
 _CLEAR_SQL = (
     "UPDATE rss_items SET hidden_at = ?, updated_at = ? WHERE hidden_at IS NULL"  # noqa: S608
     " AND (status IN ('error', 'cancelled')"
@@ -215,6 +224,25 @@ class QueueStore:
 
         return await self._db.run(work)
 
+    async def force_redownload(self, item_id: int, now: datetime) -> Transition:
+        """Sent entry whose NZB NZBGet's duplicate check deleted -> `queued`, forced (ADR 0019).
+
+        Only `sent_to_nzbget` with a final NZBGet status in `DUPLICATE_DELETIONS`: the entry is
+        processed again like a retry (attempts + 1, download state cleared, priority kept), and
+        its next send disables NZBGet's duplicate check. Any other visible entry is refused.
+        """
+        stamp = to_iso(now)
+
+        def work(conn: sqlite3.Connection) -> Transition:
+            if conn.execute(f"{_ENTRY_SQL} AND i.id = ?", (item_id,)).fetchone() is None:
+                return "not_found"
+            changed = conn.execute(
+                _REDOWNLOAD_SQL, (stamp, stamp, item_id, *DUPLICATE_DELETIONS)
+            ).rowcount
+            return "ok" if changed else "refused"
+
+        return await self._db.run(work)
+
     async def cancel(self, item_id: int, now: datetime) -> CancelResult:
         """`queued` or `searching` -> `cancelled`; `sending` and finished items are refused.
 
@@ -286,18 +314,20 @@ class QueueStore:
         return await self._db.run(work)
 
     async def store_download(
-        self, item_id: int, nzbget_id: int, phase: str, snapshot: str, now: datetime
+        self, item_id: int, nzbget_id: int, progress: DownloadProgress, now: datetime
     ) -> bool:
         """Keep the last progress read from NZBGet; False if the entry lost that NZBID."""
         stamp = to_iso(now)
+        values = (progress.phase, encode_snapshot(progress), progress.final_status, stamp)
 
         def work(conn: sqlite3.Connection) -> bool:
             return (
                 conn.execute(
                     "UPDATE rss_items SET download_phase = ?, download_snapshot = ?,"
-                    " download_checked_at = ?, download_gone_at = NULL WHERE id = ?"
+                    " download_final_status = ?, download_checked_at = ?,"
+                    " download_gone_at = NULL WHERE id = ?"
                     " AND status = 'sent_to_nzbget' AND nzbget_id = ?",
-                    (phase, snapshot, stamp, item_id, nzbget_id),
+                    (*values, item_id, nzbget_id),
                 ).rowcount
                 > 0
             )
@@ -380,12 +410,13 @@ class QueueStore:
         return await self._update(item_id, ("searching",), "status = 'sending'", (), now)
 
     async def mark_sent(self, item_id: int, nzbget_id: int, now: datetime) -> bool:
-        """`sending` -> `sent_to_nzbget`, only once NZBGet returned its id."""
+        """`sending` -> `sent_to_nzbget`, only once NZBGet returned its id (a forced re-download
+        is then done: the next send checks duplicates again)."""
         return await self._update(
             item_id,
             ("sending",),
             "status = 'sent_to_nzbget', nzbget_id = ?, finished_at = ?, error_code = NULL,"
-            " error_message = NULL",
+            " error_message = NULL, force_duplicate = 0",
             (nzbget_id, to_iso(now)),
             now,
         )

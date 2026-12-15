@@ -4,12 +4,13 @@ Lifecycle of a search entry (ADRs 0012, 0013, R16): claim the next `queued` entr
 entries first, then the oldest; `searching`), run the usual direct search with the runner, then
 send the NZB it found to NZBGet, and record `sent_to_nzbget` with the NZBGet id only after
 NZBGet confirmed. An NZB file entry (ADR 0018) skips the search: `searching` -> `sending` at
-once, and its own NZB is sent. Entries come from RSS items grabbed through Newznab, from manual
-searches and from NZB files added on the new download page. The worker is the only starter of
-searches (one at a time) and never interrupts the one in progress. Once an entry is sent, the
-download monitor (ADR 0014) follows its download in NZBGet in a separate task. Any failure
-becomes `error` with a safe code (see `ERROR_CODES`). Every line of the search output (already
-redacted) is appended to the entry's log while the search runs.
+once, and its own NZB is sent. An entry whose forced re-download was asked (ADR 0019) is sent
+with NZBGet's duplicate check disabled. Entries come from RSS items grabbed through Newznab,
+from manual searches and from NZB files added on the new download page. The worker is the only
+starter of searches (one at a time) and never interrupts the one in progress. Once an entry
+is sent, the download monitor (ADR 0014) follows its download in NZBGet in a separate task. Any
+failure becomes `error` with a safe code (see `ERROR_CODES`). Every line of the search output
+(already redacted) is appended to the entry's log while the search runs.
 
 Never logs an item name, a password or an exception text: ids and codes only.
 """
@@ -308,6 +309,7 @@ class QueueWorker:
             nzb=nzb,
             category=category,
             password=SecretStr(password) if password else None,
+            force_duplicate=bool(item.force_duplicate),
         )
         del nzb, password
         await self._record_send(item, result.nzbget_id, result.diagnostic, None)
@@ -440,5 +442,6 @@ class QueueWorker:
             nzb=outcome.nzb.content,
             category=spec.nzbget_category,
             password=spec.reference_password,
+            force_duplicate=bool(item.force_duplicate),
         )
         await self._record_send(item, result.nzbget_id, result.diagnostic, writer)

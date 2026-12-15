@@ -30,6 +30,8 @@ class AppendRequest:
     nzb: bytes
     category: str | None
     password: SecretStr | None
+    force_duplicate: bool = False
+    """True: NZBGet's duplicate check is disabled (`DupeMode` `FORCE`, ADR 0019)."""
 
     def __repr__(self) -> str:
         return "AppendRequest(...)"
@@ -48,6 +50,7 @@ def build_append_body(request: AppendRequest) -> bytes:
 
     The PP parameter `*unpack:password` is only sent when there is a password (an
     empty object otherwise): an empty value would make NZBGet try an empty password.
+    The duplicate mode is `ALL`, or `FORCE` for a forced re-download (ADR 0019).
     """
     pp_parameters: dict[str, str] = {}
     if request.password is not None:
@@ -65,7 +68,7 @@ def build_append_body(request: AppendRequest) -> bytes:
             ADD_PAUSED,  # AddPaused
             "",  # DupeKey
             0,  # DupeScore
-            "ALL",  # DupeMode
+            "FORCE" if request.force_duplicate else "ALL",  # DupeMode
             pp_parameters,  # PP parameters
         ],
     }

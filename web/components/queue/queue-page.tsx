@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
-import { BrushCleaning, ChevronDown, ChevronRight, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
+import { BrushCleaning, ChevronDown, ChevronRight, Download, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 
 import { ProblemAlert } from "@/components/problem-alert";
 import { QueueDetails } from "@/components/queue/queue-details";
@@ -11,14 +11,14 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { cancelQueueItem, clearQueue, removeQueueItem, retryQueueItem } from "@/lib/api/endpoints";
+import { cancelQueueItem, clearQueue, redownloadQueueItem, removeQueueItem, retryQueueItem } from "@/lib/api/endpoints";
 import { describeApiError } from "@/lib/api/errors";
 import type { QueueItem } from "@/lib/api/types";
 import { formatLocalDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/provider";
 import type { Translator } from "@/lib/i18n/translate";
-import { canCancel, canRemove, canRetry, isFinished, statusBadge } from "@/lib/queue/status";
+import { canCancel, canRedownload, canRemove, canRetry, isFinished, statusBadge } from "@/lib/queue/status";
 
 /** Error of a failed item: the dictionary text of its code, else the server's fixed message. */
 export function queueErrorText(item: QueueItem, i18n: Translator): string | null {
@@ -45,11 +45,12 @@ interface RowProps {
   expanded: boolean;
   onToggle(): void;
   onRetry(): void;
+  onRedownload(): void;
   onCancel(): void;
   onRemove(): void;
 }
 
-function QueueRow({ item, busy, expanded, onToggle, onRetry, onCancel, onRemove }: RowProps) {
+function QueueRow({ item, busy, expanded, onToggle, onRetry, onRedownload, onCancel, onRemove }: RowProps) {
   const i18n = useI18n();
   const { t, locale } = i18n;
   const error = queueErrorText(item, i18n);
@@ -134,6 +135,18 @@ function QueueRow({ item, busy, expanded, onToggle, onRetry, onCancel, onRemove 
                 {t("queue.action.retry")}
               </Button>
             ) : null}
+            {canRedownload(item) ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={onRedownload}
+                aria-label={t("queue.action.redownloadAria", { release: item.release_name })}
+              >
+                <Download aria-hidden="true" />
+                {t("queue.action.redownload")}
+              </Button>
+            ) : null}
             {canCancel(item.status) ? (
               <Button
                 size="sm"
@@ -202,6 +215,7 @@ export function QueuePage() {
   const [busyId, setBusyId] = React.useState<number | null>(null);
   const [actionError, setActionError] = React.useState<{ error: unknown } | null>(null);
   const [cancelling, setCancelling] = React.useState<QueueItem | null>(null);
+  const [removing, setRemoving] = React.useState<QueueItem | null>(null);
   const [clearing, setClearing] = React.useState(false);
   const [clearBusy, setClearBusy] = React.useState(false);
   const [cleared, setCleared] = React.useState<number | null>(null);
@@ -332,8 +346,9 @@ export function QueuePage() {
                   expanded={expanded.has(item.id)}
                   onToggle={() => toggle(item.id)}
                   onRetry={() => void act(item, () => retryQueueItem(item.id))}
+                  onRedownload={() => void act(item, () => redownloadQueueItem(item.id))}
                   onCancel={() => setCancelling(item)}
-                  onRemove={() => void act(item, () => removeQueueItem(item.id))}
+                  onRemove={() => setRemoving(item)}
                 />
               ))}
             </tbody>
@@ -375,6 +390,30 @@ export function QueuePage() {
               }}
             >
               {t("queue.cancel.confirm")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={removing !== null} onOpenChange={(open) => (open ? undefined : setRemoving(null))}>
+        <DialogContent>
+          <DialogTitle>{t("queue.remove.title")}</DialogTitle>
+          <DialogDescription>
+            {t("queue.remove.body", { release: removing?.release_name ?? "" })}
+          </DialogDescription>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" onClick={() => setRemoving(null)}>
+              {t("queue.remove.keep")}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                const item = removing;
+                setRemoving(null);
+                if (item) void act(item, () => removeQueueItem(item.id));
+              }}
+            >
+              {t("queue.remove.confirm")}
             </Button>
           </div>
         </DialogContent>

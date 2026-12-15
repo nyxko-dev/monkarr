@@ -328,6 +328,7 @@ declare const messages: {
       "queue_item_not_retryable": "This item cannot be retried in its current state.",
       "queue_item_not_cancellable": "This item can no longer be cancelled.",
       "queue_item_not_removable": "Only finished items can be removed.",
+      "queue_item_not_redownloadable": "Only a download deleted by NZBGet's duplicate check can be forced.",
       "usenet_not_configured": "The Usenet provider is not configured: fill it in Settings, then try again.",
       "nzbget_not_configured": "NZBGet is not configured: fill it in Settings, then try again."
     },
@@ -868,6 +869,8 @@ declare const messages: {
       "cancelAria": "Cancel {release}",
       "remove": "Remove",
       "removeAria": "Remove {release} from the list",
+      "redownload": "Force download",
+      "redownloadAria": "Force the download of {release}",
       "details": "Details",
       "detailsAria": "Show the details of {release}"
     },
@@ -876,6 +879,12 @@ declare const messages: {
       "body": "The search for \"{release}\" stops and nothing is sent to NZBGet. You can retry it later.",
       "keep": "Keep it",
       "confirm": "Cancel the item"
+    },
+    "remove": {
+      "title": "Remove this item?",
+      "body": "\"{release}\" is removed from the list. Nothing changes in NZBGet.",
+      "keep": "Keep it",
+      "confirm": "Remove the item"
     },
     "error": {
       "unknown": "The item failed.",

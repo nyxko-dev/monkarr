@@ -8,7 +8,7 @@ import { ApiError } from "@/lib/api/client";
 import type { DownloadProgress, QueueItem, QueueStatus } from "@/lib/api/types";
 
 const endpoints = vi.hoisted(() => ({
-  getQueue: vi.fn(), retryQueueItem: vi.fn(), cancelQueueItem: vi.fn(), removeQueueItem: vi.fn(), getQueueDownload: vi.fn(), getQueueLogs: vi.fn(),
+  getQueue: vi.fn(), retryQueueItem: vi.fn(), redownloadQueueItem: vi.fn(), cancelQueueItem: vi.fn(), removeQueueItem: vi.fn(), getQueueDownload: vi.fn(), getQueueLogs: vi.fn(),
 }));
 vi.mock("@/lib/api/endpoints", () => endpoints);
 
@@ -17,7 +17,7 @@ function item(id: number, status: QueueStatus, patch: Partial<QueueItem> = {}): 
     id, source: "rss", priority: false, feed_id: 1, feed_name: "Fictional forum", release_name: `Release.${id}.${status}`, filename: `file-${id}`,
     groups: ["alt.binaries.example"], pub_date: "2026-12-09T20:00:00Z", post_date: null, category_label: null, log_lines: 0, category_target: "sonarr", nzbget_category: null,
     status, triggered_at: "2026-12-10T08:00:00Z", started_at: null, finished_at: null, attempts: 1,
-    error_code: null, error_message: null, nzbget_id: null, download_phase: null, download_gone: false, run_id: null, ...patch,
+    error_code: null, error_message: null, nzbget_id: null, download_phase: null, download_gone: false, download_final_status: null, run_id: null, ...patch,
   };
 }
 
@@ -163,13 +163,60 @@ describe("queue actions", () => {
     expect(endpoints.cancelQueueItem).not.toHaveBeenCalled();
   });
 
-  it("removes a finished item without a confirmation", async () => {
+  it("asks for a confirmation before removing and removes only after it", async () => {
     endpoints.getQueue.mockResolvedValue({ items: [item(1, "sent_to_nzbget")] });
     endpoints.removeQueueItem.mockResolvedValue(undefined);
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole("button", { name: "Remove Release.1.sent_to_nzbget from the list" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Remove this item?")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Release\.1\.sent_to_nzbget/)).toBeInTheDocument();
+    expect(endpoints.removeQueueItem).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Remove the item" }));
     await waitFor(() => expect(endpoints.removeQueueItem).toHaveBeenCalledWith(1));
+  });
+
+  it("does not remove when the confirmation is declined", async () => {
+    endpoints.getQueue.mockResolvedValue({ items: [item(1, "error")] });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Remove Release.1.error from the list" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Keep it" }));
+    expect(endpoints.removeQueueItem).not.toHaveBeenCalled();
+  });
+
+  it.each(["DELETED/COPY", "DELETED/DUPE", "DELETED/GOOD"])(
+    "offers to force the download of a sent item deleted by NZBGet as %s",
+    async (status) => {
+      endpoints.getQueue.mockResolvedValue({
+        items: [item(1, "sent_to_nzbget", { download_phase: "deleted", download_final_status: status })],
+      });
+      renderPage();
+      expect(await screen.findByRole("button", { name: "Force the download of Release.1.sent_to_nzbget" })).toBeInTheDocument();
+    },
+  );
+
+  it("does not offer to force a download deleted for another reason", async () => {
+    endpoints.getQueue.mockResolvedValue({
+      items: [item(1, "sent_to_nzbget", { download_phase: "deleted", download_final_status: "DELETED/MANUAL" })],
+    });
+    renderPage();
+    await screen.findByText("Release.1.sent_to_nzbget");
+    expect(screen.queryByRole("button", { name: /^Force the download of / })).toBeNull();
+  });
+
+  it("forces the download then reloads the queue", async () => {
+    endpoints.getQueue.mockResolvedValue({
+      items: [item(1, "sent_to_nzbget", { download_phase: "deleted", download_final_status: "DELETED/COPY" })],
+    });
+    endpoints.redownloadQueueItem.mockResolvedValue(item(1, "queued", { attempts: 2 }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Force the download of Release.1.sent_to_nzbget" }));
+    await waitFor(() => expect(endpoints.redownloadQueueItem).toHaveBeenCalledWith(1));
+    // Provider load + page mount + the reload after the action.
+    await waitFor(() => expect(endpoints.getQueue.mock.calls.length).toBeGreaterThanOrEqual(3));
   });
 
   it("shows the translated reason when an action is refused", async () => {
