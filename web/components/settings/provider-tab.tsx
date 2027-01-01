@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { SettingsPanel } from "@/components/settings/settings-panel";
 import { describeDiagnostic, describeProblem } from "@/lib/api/errors";
 import { testNzbget, testUsenet, updateSettings } from "@/lib/api/endpoints";
-import type { ConnectionTestResult, PublicSettings } from "@/lib/api/types";
+import { CLIENT_LABELS, type ConnectionTestResult, type PublicSettings } from "@/lib/api/types";
 import { useI18n } from "@/lib/i18n/provider";
 import { issueMessage } from "@/lib/issue-messages";
 import {
@@ -33,7 +33,8 @@ interface ProviderTabProps {
   onSaved(settings: PublicSettings): void;
 }
 
-/** Usenet provider and NZBGet client share the same fields; Usenet adds the connection count. */
+/** Usenet provider and NZBGet client share the same fields; Usenet adds the connection count.
+ * NZBGet is shown inside Settings > Download client (ADR 0022). */
 export function ProviderTab({ kind, initial, passwordConfigured, onSaved }: ProviderTabProps) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -108,7 +109,7 @@ export function ProviderTab({ kind, initial, passwordConfigured, onSaved }: Prov
       }}
       noValidate
       className="flex max-w-2xl flex-col gap-5"
-      aria-label={usenet ? t("settings.tab.usenet") : t("settings.tab.nzbget")}
+      aria-label={usenet ? t("settings.tab.usenet") : t("client.settingsTitle", { client: CLIENT_LABELS.nzbget })}
     >
       {usenet ? (
         <Alert variant="warning" role="note">

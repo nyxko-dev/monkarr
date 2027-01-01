@@ -26,8 +26,9 @@ from tests.queue_support import (
 
 NOW = datetime(2026, 1, 12, 21, 0, tzinfo=UTC)
 NZBGET_ID = 41  # what the fake NZBGet pusher answers
+DOWNLOAD_ID = str(NZBGET_ID)  # the id as the API gives it (text, ADR 0022)
 PROGRESS_KEYS = {
-    "nzbget_id", "phase", "nzbget_status", "total_bytes", "downloaded_bytes", "remaining_bytes",
+    "client", "download_id", "phase", "client_status", "total_bytes", "downloaded_bytes", "remaining_bytes",
     "percent", "download_rate_bps", "eta_seconds", "health_permille", "post_stage",
     "post_stage_progress_permille", "post_info", "final_status", "messages", "checked_at", "saved",
 }  # fmt: skip
@@ -57,7 +58,7 @@ def indexer(
 
 def _sent(indexer: Indexer) -> int:
     item_id: int = launch(indexer)["id"]
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     return item_id
 
 
@@ -78,8 +79,8 @@ def test_the_progress_values_of_a_downloading_nzb(indexer: Indexer, nzbget: Fake
     nzbget.queue = [queue_item(NZBGET_ID, FileSizeLo=10_000, RemainingSizeLo=2_500, Health=990)]
     nzbget.status = {"DownloadRateLo": 500}
     body = indexer.client.get(_url(_sent(indexer))).json()
-    assert body["nzbget_id"] == NZBGET_ID
-    assert (body["phase"], body["nzbget_status"]) == ("downloading", "DOWNLOADING")
+    assert body["download_id"] == DOWNLOAD_ID
+    assert (body["phase"], body["client_status"]) == ("downloading", "DOWNLOADING")
     assert (body["total_bytes"], body["remaining_bytes"]) == (10_000, 2_500)
     assert (body["percent"], body["download_rate_bps"], body["eta_seconds"]) == (75.0, 500, 5)
     assert (body["health_permille"], body["final_status"], body["messages"]) == (990, None, [])
@@ -156,7 +157,7 @@ def test_an_unreachable_nzbget_is_a_502_with_the_diagnostic(
     response = indexer.client.get(_url(item_id))
     assert response.status_code == 502
     error = response.json()["error"]
-    assert error["code"] == "nzbget_failed"
+    assert error["code"] == "client_failed"
     assert error["details"] == {"diagnostic": diagnostic}
 
 

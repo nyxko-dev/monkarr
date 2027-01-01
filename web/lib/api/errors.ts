@@ -71,11 +71,11 @@ export function describeDiagnostic(code: ConnectionDiagnostic, i18n: Translator 
 }
 
 /**
- * Reason of a 502 `nzbget_failed` in the active language (the diagnostic of the connection tests,
+ * Reason of a 502 `client_failed` in the active language (the diagnostic of the connection tests,
  * or the NZB refusal), or null when the error carries none.
  */
-export function describeNzbgetReason(error: unknown, i18n: Translator = ENGLISH): string | null {
-  if (!(error instanceof ApiError) || error.code !== "nzbget_failed" || !error.diagnostic) return null;
+export function describeClientReason(error: unknown, i18n: Translator = ENGLISH): string | null {
+  if (!(error instanceof ApiError) || error.code !== "client_failed" || !error.diagnostic) return null;
   if (error.diagnostic === "rejected") return i18n.lookup("diagnostic.rejected") ?? i18n.t("diagnostic.unknown");
   return describeDiagnostic(error.diagnostic as ConnectionDiagnostic, i18n);
 }

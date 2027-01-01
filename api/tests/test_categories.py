@@ -8,7 +8,7 @@ from app.categories import (
     CategoryRule,
     glob_match,
     match_rule,
-    resolve_nzbget_category,
+    resolve_client_category,
 )
 
 
@@ -94,18 +94,18 @@ def test_rule_rejects_unknown_target() -> None:
 
 
 def test_none_target_sends_without_category() -> None:
-    assert resolve_nzbget_category("none", "tv", "movies") is None
+    assert resolve_client_category("none", "tv", "movies") is None
 
 
 def test_targets_use_configured_names() -> None:
-    assert resolve_nzbget_category("sonarr", "tv", "movies") == "tv"
-    assert resolve_nzbget_category("radarr", "tv", "movies") == "movies"
+    assert resolve_client_category("sonarr", "tv", "movies") == "tv"
+    assert resolve_client_category("radarr", "tv", "movies") == "movies"
 
 
 def test_rule_category_overrides_configured_name() -> None:
-    rule = CategoryRule(pattern="Séries anim*", target="sonarr", nzbget_category="anime")
-    assert resolve_nzbget_category("sonarr", "tv", "movies", rule) == "anime"
+    rule = CategoryRule(pattern="Séries anim*", target="sonarr", client_category="anime")
+    assert resolve_client_category("sonarr", "tv", "movies", rule) == "anime"
 
 
 def test_empty_configured_name_means_no_category() -> None:
-    assert resolve_nzbget_category("sonarr", "", "movies") is None
+    assert resolve_client_category("sonarr", "", "movies") is None

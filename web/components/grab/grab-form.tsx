@@ -154,11 +154,11 @@ export function GrabForm({
         })
     : t("grab.form.postTime.hintWithout", { range: dayRange });
   const problemText = problem ? describeProblem(problem.error, i18n) : null;
-  // 409: the Usenet provider or NZBGet is not set up, nothing was queued: Settings is the fix.
+  // 409: the Usenet provider or the download client is not set up, nothing was queued: Settings is the fix.
   const needsSettings =
     problem !== null &&
     problem.error instanceof ApiError &&
-    (problem.error.code === "usenet_not_configured" || problem.error.code === "nzbget_not_configured");
+    (problem.error.code === "usenet_not_configured" || problem.error.code === "client_not_configured");
   const msg = (field: FormField) => {
     const issue = shown(field);
     return issue ? issueMessage(issue, i18n) : null;

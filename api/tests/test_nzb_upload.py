@@ -144,7 +144,7 @@ def test_no_password_gives_none() -> None:
 
 def test_the_nzb_category_goes_through_the_category_rules() -> None:
     found = inspect_nzb(nzb('<meta type="category">Films HD</meta>'), "X.nzb", SETTINGS)
-    assert (found.category_target, found.target_source, found.nzbget_category) == (
+    assert (found.category_target, found.target_source, found.client_category) == (
         "radarr",
         "meta",
         "movies",
@@ -163,7 +163,7 @@ def test_a_guessed_category_is_flagged() -> None:
 
 def test_without_category_nor_guess_the_target_is_none() -> None:
     found = inspect_nzb(nzb(), "Archive.nzb", SETTINGS)
-    assert (found.category_target, found.target_source, found.nzbget_category) == (
+    assert (found.category_target, found.target_source, found.client_category) == (
         "none",
         "none",
         None,

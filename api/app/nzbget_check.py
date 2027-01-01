@@ -7,7 +7,7 @@ strict pattern is exposed, plus a fixed diagnostic code and message.
 import json
 import re
 
-from app.api_models import ConnectionDiagnostic, NzbgetTestResult
+from app.api_models import ClientTestResult, ConnectionDiagnostic
 from app.nzbget_rpc import post_jsonrpc
 from app.settings_models import NzbgetSettings
 
@@ -31,8 +31,8 @@ _MESSAGES: dict[ConnectionDiagnostic, str] = {
 
 def _result(
     code: ConnectionDiagnostic, version: str | None = None, suffix: str = ""
-) -> NzbgetTestResult:
-    return NzbgetTestResult(
+) -> ClientTestResult:
+    return ClientTestResult(
         ok=code == "ok",
         diagnostic_code=code,
         message=_MESSAGES.get(code, "") + suffix,
@@ -40,7 +40,7 @@ def _result(
     )
 
 
-def _parse_version(body: bytes) -> NzbgetTestResult:
+def _parse_version(body: bytes) -> ClientTestResult:
     try:
         data = json.loads(body)
     except ValueError:
@@ -53,7 +53,7 @@ def _parse_version(body: bytes) -> NzbgetTestResult:
 
 async def check_nzbget(
     settings: NzbgetSettings, *, timeout: float = DEFAULT_TIMEOUT_SECONDS
-) -> NzbgetTestResult:
+) -> ClientTestResult:
     """Call `version` on the saved NZBGet settings. Never raises."""
     payload = json.dumps({"version": "1.1", "method": "version", "params": []}).encode()
     reply = await post_jsonrpc(settings, payload, timeout)

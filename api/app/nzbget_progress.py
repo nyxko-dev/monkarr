@@ -14,7 +14,7 @@ from collections.abc import Awaitable
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
-from app.api_models import ConnectionDiagnostic
+from app.download_client import DownloadClientError
 from app.download_models import DownloadMessage, DownloadPhase, DownloadProgress
 from app.nzbget_rpc import RpcReply
 from app.redaction import MASK, strip_control
@@ -55,12 +55,8 @@ _HISTORY_PHASES: dict[str, DownloadPhase] = {
 }
 
 
-class NzbgetProgressError(Exception):
+class NzbgetProgressError(DownloadClientError):
     """NZBGet could not be read; `diagnostic` is a fixed code (never server text)."""
-
-    def __init__(self, diagnostic: ConnectionDiagnostic) -> None:
-        super().__init__(diagnostic)
-        self.diagnostic = diagnostic
 
 
 class JsonRpcTransport(Protocol):
@@ -195,7 +191,7 @@ class NzbgetProgressClient:
             nzbget_id,
             phase,
             now,
-            nzbget_status=status or None,
+            client_status=status or None,
             total_bytes=total,
             downloaded_bytes=combine_64(item, "DownloadedSize"),
             remaining_bytes=remaining,
@@ -217,7 +213,7 @@ class NzbgetProgressClient:
             nzbget_id,
             history_phase(status),
             now,
-            nzbget_status=status or None,
+            client_status=status or None,
             total_bytes=combine_64(item, "FileSize"),
             downloaded_bytes=combine_64(item, "DownloadedSize"),
             percent=100.0,
@@ -297,7 +293,7 @@ def _progress(
     nzbget_id: int, phase: DownloadPhase, now: datetime, **fields: Any
 ) -> DownloadProgress:
     defaults: dict[str, Any] = {
-        "nzbget_status": None,
+        "client_status": None,
         "total_bytes": None,
         "downloaded_bytes": None,
         "remaining_bytes": None,
@@ -312,5 +308,9 @@ def _progress(
         "messages": [],
     }
     return DownloadProgress(
-        nzbget_id=nzbget_id, phase=phase, checked_at=now, **{**defaults, **fields}
+        client="nzbget",
+        download_id=str(nzbget_id),
+        phase=phase,
+        checked_at=now,
+        **{**defaults, **fields},
     )

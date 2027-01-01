@@ -1,16 +1,17 @@
-"""The queue worker: one asyncio task that turns `queued` entries into NZBs in NZBGet.
+"""The queue worker: one asyncio task that turns `queued` entries into NZBs in the download client.
 
 Lifecycle of a search entry (ADRs 0012, 0013, R16): claim the next `queued` entry (priority
 entries first, then the oldest; `searching`), run the usual direct search with the runner, then
-send the NZB it found to NZBGet, and record `sent_to_nzbget` with the NZBGet id only after
-NZBGet confirmed. An NZB file entry (ADR 0018) skips the search: `searching` -> `sending` at
-once, and its own NZB is sent. An entry whose forced re-download was asked (ADR 0019) is sent
-with NZBGet's duplicate check disabled. An entry cancelled while it was being sent (ADR 0020) is
-never recorded as sent: if NZBGet accepted its NZB anyway, the worker deletes it from NZBGet.
+send the NZB it found to the active download client (NZBGet or SABnzbd, ADR 0022), and record
+`sent_to_client` with the client and its id only after the client confirmed. An NZB file entry
+(ADR 0018) skips the search: `searching` -> `sending` at once, and its own NZB is sent. An entry
+whose forced re-download was asked (ADR 0019) is sent with NZBGet's duplicate check disabled. An
+entry cancelled while it was being sent (ADR 0020) is never recorded as sent: if the client
+accepted its NZB anyway, the worker deletes it from that client.
 Entries come from RSS items grabbed through Newznab, from manual searches and from NZB files
 added on the new download page. The worker is the only
 starter of searches (one at a time) and never interrupts the one in progress. Once an entry
-is sent, the download monitor (ADR 0014) follows its download in NZBGet in a separate task. Any
+is sent, the download monitor (ADR 0014) follows its download in its client in a separate task. Any
 failure becomes `error` with a safe code (see `ERROR_CODES`). Every line of the search output
 (already redacted) is appended to the entry's log while the search runs.
 
@@ -29,12 +30,10 @@ from pydantic import SecretStr, ValidationError
 
 from app.categories import CategoryTarget
 from app.config_store import ConfigStore
+from app.download_client import AppendRequest, DownloadClient, client_label
+from app.download_clients import DownloadClients
 from app.download_monitor import DownloadMonitor
 from app.nzb_summary import NzbParseError, summarize_nzb
-from app.nzbget_edit import stop_download
-from app.nzbget_progress import JsonRpcTransport
-from app.nzbget_rpc import post_jsonrpc
-from app.nzbget_send import NzbgetPusher, send_nzb
 from app.nzbmonkey_config import ConfigGenerationError, check_config
 from app.queue_logs import LogWriter, PendingLine, QueueLogStore
 from app.queue_store import ERROR_MESSAGES, QueueStore
@@ -60,8 +59,8 @@ ERROR_CODES = (
     "nzb_not_found",
     "search_failed",
     "search_timeout",
-    "nzbget_failed",
-    "nzbget_not_configured",
+    "client_failed",
+    "client_not_configured",
     "usenet_not_configured",
     "interrupted",
     "internal_error",
@@ -130,12 +129,11 @@ class QueueWorker:
         store: ConfigStore,
         runner: NzbMonkeyRunner,
         logs: QueueLogStore,
-        pusher: NzbgetPusher,
+        clients: DownloadClients,
         now: Callable[[], datetime],
         poll_seconds: float = DEFAULT_POLL_SECONDS,
         enabled: bool = True,
         monitor: DownloadMonitor | None = None,
-        nzbget_transport: JsonRpcTransport = post_jsonrpc,
     ) -> None:
         self._queue = queue
         self._items = items
@@ -143,12 +141,11 @@ class QueueWorker:
         self._store = store
         self._runner = runner
         self._logs = logs
-        self._pusher = pusher
+        self._clients = clients
         self._now = now
         self._poll = poll_seconds
         self._enabled = enabled
         self._monitor = monitor
-        self._nzbget_transport = nzbget_transport
         self._task: asyncio.Task[None] | None = None
         self._wake = asyncio.Event()
         self._last_purge: datetime | None = None
@@ -206,7 +203,7 @@ class QueueWorker:
     async def run_retention(self, *, force: bool) -> None:
         """Purge old entries, at most once a day.
 
-        Finished entries (`sent_to_nzbget`, `error`, `cancelled`, manual or RSS, hidden or not)
+        Finished entries (`sent_to_client`, `error`, `cancelled`, manual or RSS, hidden or not)
         older than `queue.history_days` go with their logs; `indexed` RSS items not seen for
         30 days go too (ADR 0013).
         """
@@ -295,10 +292,13 @@ class QueueWorker:
             del spec
 
     async def _send_provided(self, item: RssItem) -> None:
-        """NZB file entry (ADR 0018): no search, its own NZB goes straight to NZBGet."""
+        """NZB file entry (ADR 0018): no search, its own NZB goes straight to the client."""
         if not await self._queue.mark_sending(item.id, self._now()):
             return  # cancelled meanwhile: nothing is sent
-        await self._note(item, "info", "NZB file provided: no search, sending it to NZBGet")
+        settings = self._store.load()
+        client = self._clients.active(settings)
+        label = client_label(client.kind)
+        await self._note(item, "info", f"NZB file provided: no search, sending it to {label}")
         nzb = await self._items.reveal_nzb(item.id)
         if nzb is None:
             raise _ItemFailure("item_invalid")
@@ -306,56 +306,70 @@ class QueueWorker:
         target: CategoryTarget = {"sonarr": "sonarr", "radarr": "radarr"}.get(
             item.category_target or "", "none"
         )  # type: ignore[assignment]
-        category = item.nzbget_category or resolve_category(
-            self._store.load(), target, item.category_label
-        )
-        result = await send_nzb(
-            self._pusher,
-            self._store.load().nzbget,
+        category = item.client_category or resolve_category(settings, target, item.category_label)
+        request = AppendRequest(
             title=item.release_name,
             nzb=nzb,
             category=category,
             password=SecretStr(password) if password else None,
-            force_duplicate=bool(item.force_duplicate),
+            force_duplicate=bool(item.force_duplicate) and client.supports_force_duplicate,
         )
         del nzb, password
-        await self._record_send(item, result.nzbget_id, result.diagnostic, None)
+        await self._send(item, client, request, None)
 
-    async def _record_send(
+    async def _send(
         self,
         item: RssItem,
-        nzbget_id: int | None,
-        diagnostic: str | None,
+        client: DownloadClient,
+        request: AppendRequest,
         writer: LogWriter | None,
     ) -> None:
-        """`sent_to_nzbget` with the NZBGet id, or `error` with the reason the send failed."""
-        if nzbget_id is None:
-            code = "nzbget_not_configured" if diagnostic == "not_configured" else "nzbget_failed"
+        """Send the NZB once; `sent_to_client` with the client and its id, or `error` with the
+        reason the send failed (`client_not_configured` before any call when the client's
+        settings are missing)."""
+        try:
+            if not client.configured():
+                await self._fail(item, "client_not_configured", writer)
+                return
+            result = await client.send(request)
+        finally:
+            del request
+        label = client_label(client.kind)
+        if result.download_id is None:
+            code = (
+                "client_not_configured"
+                if result.diagnostic == "not_configured"
+                else "client_failed"
+            )
             await self._fail(item, code, writer)
             return
-        await self._line(item, writer, "info", f"Sent to NZBGet (id {nzbget_id})")
-        if await self._queue.mark_sent(item.id, nzbget_id, self._now()):
-            log.info("item %d: sent to NZBGet", item.id)
+        download_id = result.download_id
+        await self._line(item, writer, "info", f"Sent to {label} (id {download_id})")
+        if await self._queue.mark_sent(item.id, client.kind, download_id, self._now()):
+            log.info("item %d: sent to %s", item.id, client.kind)
             return
         if await self._queue.status_of(item.id) == "cancelled":
-            await self._withdraw(item, nzbget_id, writer)
+            await self._withdraw(item, client, download_id, writer)
 
-    async def _withdraw(self, item: RssItem, nzbget_id: int, writer: LogWriter | None) -> None:
-        """Delete from NZBGet the NZB of an entry cancelled while it was sent (ADR 0020)."""
-        result = await stop_download(
-            self._nzbget_transport, self._store.load().nzbget, nzbget_id, None
-        )
+    async def _withdraw(
+        self, item: RssItem, client: DownloadClient, download_id: str, writer: LogWriter | None
+    ) -> None:
+        """Delete from the client the NZB of an entry cancelled while it was sent (ADR 0020)."""
+        label = client_label(client.kind)
+        result = await client.stop(download_id, None)
         if result.ok:
-            line = f"Cancelled while sending: NZB deleted in NZBGet (id {nzbget_id})"
+            line = f"Cancelled while sending: NZB deleted in {label} (id {download_id})"
             await self._line(item, writer, "warning", line)
-            log.info("item %d: cancelled while sending, deleted in NZBGet", item.id)
+            log.info("item %d: cancelled while sending, deleted in %s", item.id, client.kind)
             return
         line = (
-            f"Cancelled while sending, but NZBGet did not delete the NZB (id {nzbget_id},"
-            f" {result.outcome}): delete it in NZBGet"
+            f"Cancelled while sending, but {label} did not delete the NZB (id {download_id},"
+            f" {result.outcome}): delete it in {label}"
         )
         await self._line(item, writer, "error", line)
-        log.warning("item %d: cancelled while sending, NZBGet delete %s", item.id, result.outcome)
+        log.warning(
+            "item %d: cancelled while sending, %s delete %s", item.id, client.kind, result.outcome
+        )
 
     async def _line(
         self, item: RssItem, writer: LogWriter | None, level: EventLevel, message: str
@@ -400,7 +414,7 @@ class QueueWorker:
         override: str | None
         if item.source == "manual":
             payload = self._manual_payload(item)
-            override = item.nzbget_category
+            override = item.client_category
         else:
             payload, override = await self._rss_payload(item)
         try:
@@ -414,7 +428,7 @@ class QueueWorker:
         except ValueError:
             raise _ItemFailure("post_date_in_future") from None
         if override:
-            spec = dataclasses.replace(spec, nzbget_category=override)
+            spec = dataclasses.replace(spec, client_category=override)
         try:
             check_config(spec.settings, spec.window)
         except ConfigGenerationError:
@@ -436,7 +450,7 @@ class QueueWorker:
         }
 
     async def _rss_payload(self, item: RssItem) -> tuple[dict[str, object], str | None]:
-        """Search fields of an RSS item (ADR 0012 2) and its feed's NZBGet category."""
+        """Search fields of an RSS item (ADR 0012 2) and its feed's client category."""
         if item.pub_date is None:
             raise _ItemFailure("no_post_date")
         try:
@@ -455,7 +469,7 @@ class QueueWorker:
             "post_timestamp": int(published.timestamp()),
             "category_target": feed.category_target,
         }
-        return payload, feed.nzbget_category
+        return payload, feed.client_category
 
     async def _conclude(
         self, item: RssItem, spec: RunSpec, outcome: RunOutcome, seen: SearchLog, writer: LogWriter
@@ -466,14 +480,13 @@ class QueueWorker:
             return
         if not await self._queue.mark_sending(item.id, self._now()):
             return  # cancelled while it searched: nothing is sent
-        writer.add("info", "NZB found, sending it to NZBGet")
-        result = await send_nzb(
-            self._pusher,
-            self._store.load().nzbget,
+        client = self._clients.active(self._store.load())
+        writer.add("info", f"NZB found, sending it to {client_label(client.kind)}")
+        request = AppendRequest(
             title=spec.title,
             nzb=outcome.nzb.content,
-            category=spec.nzbget_category,
+            category=spec.client_category,
             password=spec.reference_password,
-            force_duplicate=bool(item.force_duplicate),
+            force_duplicate=bool(item.force_duplicate) and client.supports_force_duplicate,
         )
-        await self._record_send(item, result.nzbget_id, result.diagnostic, writer)
+        await self._send(item, client, request, writer)

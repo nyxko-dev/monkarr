@@ -8,9 +8,9 @@ from app.categories import CategoryTarget
 from app.download_models import DownloadPhase
 from app.queue_store import QueueEntry
 from app.run_spec import resolve_category
-from app.settings_models import AppSettings
+from app.settings_models import AppSettings, ClientKind
 
-QueueStatus = Literal["queued", "searching", "sending", "sent_to_nzbget", "error", "cancelled"]
+QueueStatus = Literal["queued", "searching", "sending", "sent_to_client", "error", "cancelled"]
 QueueSource = Literal["rss", "manual", "nzb"]
 """`nzb`: a manual entry that carries an NZB file provided by the user (ADR 0018)."""
 
@@ -28,23 +28,25 @@ class QueueItem(BaseModel):
     post_date: str | None
     category_label: str | None
     category_target: CategoryTarget
-    nzbget_category: str | None
+    client_category: str | None
     status: QueueStatus
     triggered_at: str | None
     started_at: str | None
     sending_at: str | None
-    """When the NZB was ready and its send to NZBGet started (after the search)."""
+    """When the NZB was ready and its send to the download client started (after the search)."""
     finished_at: str | None
     attempts: int
     error_code: str | None
     error_message: str | None
-    nzbget_id: int | None
+    download_client: ClientKind | None
+    """The client that accepted the NZB (ADR 0022); None until sent."""
+    download_id: str | None
     run_id: str | None
     log_lines: int
     download_phase: DownloadPhase | None = None
     download_gone: bool = False
     download_final_status: str | None = None
-    """NZBGet's history status (`DELETED/COPY`...): a duplicate deletion can be forced."""
+    """The client's final status (NZBGet `DELETED/COPY`...: a duplicate deletion can be forced)."""
 
 
 class QueueLogLine(BaseModel):
@@ -72,14 +74,22 @@ class QueueList(BaseModel):
     items: list[QueueItem]
 
 
+def _client_kind(value: str | None) -> ClientKind | None:
+    if value == "nzbget":
+        return "nzbget"
+    if value == "sabnzbd":
+        return "sabnzbd"
+    return None
+
+
 def to_queue_item(entry: QueueEntry, settings: AppSettings) -> QueueItem:
-    """Public shape of an entry; the NZBGet category is the one a search would use."""
+    """Public shape of an entry; the client category is the one a search would use."""
     item = entry.item
     target: CategoryTarget = {"sonarr": "sonarr", "radarr": "radarr"}.get(
         entry.category_target, "none"
     )  # type: ignore[assignment]
     manual = item.source == "manual"
-    category = entry.feed_nzbget_category or resolve_category(
+    category = entry.feed_client_category or resolve_category(
         settings, target, item.category_label if manual else None
     )
     return QueueItem(
@@ -95,7 +105,7 @@ def to_queue_item(entry: QueueEntry, settings: AppSettings) -> QueueItem:
         post_date=item.post_date,
         category_label=item.category_label,
         category_target=target,
-        nzbget_category=category,
+        client_category=category,
         status=item.status,
         triggered_at=item.triggered_at,
         started_at=item.started_at,
@@ -104,7 +114,8 @@ def to_queue_item(entry: QueueEntry, settings: AppSettings) -> QueueItem:
         attempts=item.attempts,
         error_code=item.error_code,
         error_message=item.error_message,
-        nzbget_id=item.nzbget_id,
+        download_client=_client_kind(item.download_client),
+        download_id=item.download_id,
         run_id=item.run_id,
         log_lines=entry.log_lines,
         download_phase=item.download_phase,

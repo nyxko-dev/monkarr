@@ -5,6 +5,7 @@ import * as React from "react";
 import { ByparrTab } from "@/components/settings/byparr-tab";
 import { IndexerTab } from "@/components/settings/indexer-tab";
 import { CategoriesTab } from "@/components/settings/categories-tab";
+import { DownloadClientTab } from "@/components/settings/download-client-tab";
 import { ParsingTab } from "@/components/settings/parsing-tab";
 import { QueueTab } from "@/components/settings/queue-tab";
 import { ProviderTab } from "@/components/settings/provider-tab";
@@ -16,7 +17,8 @@ import { getSettings } from "@/lib/api/endpoints";
 import { describeApiError } from "@/lib/api/errors";
 import type { PublicSettings } from "@/lib/api/types";
 import { useI18n } from "@/lib/i18n/provider";
-import { nzbgetFormFrom, usenetFormFrom } from "@/lib/settings/form";
+import { usenetFormFrom } from "@/lib/settings/form";
+import { DEFAULT_SETTINGS_TAB, tabFromSearch, type SettingsTab } from "@/lib/settings/tabs";
 
 /**
  * Below the `sm` breakpoint the tabs become one row of pill badges that scrolls horizontally
@@ -42,6 +44,18 @@ export function SettingsPage() {
   const [failure, setFailure] = React.useState<{ error: unknown } | null>(null);
   const [attempt, setAttempt] = React.useState(0);
   const tabListRef = React.useRef<HTMLDivElement>(null);
+  // Static export: the deep link `?tab=<value>` is read in the browser; an unknown value keeps
+  // the default tab. The tabs only render after the settings load, so there is no hydration gap.
+  const [tab, setTab] = React.useState<SettingsTab>(() =>
+    typeof window === "undefined"
+      ? DEFAULT_SETTINGS_TAB
+      : (tabFromSearch(window.location.search) ?? DEFAULT_SETTINGS_TAB),
+  );
+
+  // Once the new tab is active (also after a deep link), bring its pill into view.
+  React.useEffect(() => {
+    revealActiveTab(tabListRef.current);
+  }, [tab, settings]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -62,10 +76,6 @@ export function SettingsPage() {
 
   const usenetInitial = React.useMemo(
     () => (settings ? usenetFormFrom(settings.usenet) : null),
-    [settings],
-  );
-  const nzbgetInitial = React.useMemo(
-    () => (settings ? nzbgetFormFrom(settings.nzbget) : null),
     [settings],
   );
 
@@ -89,11 +99,14 @@ export function SettingsPage() {
           {t("settings.loading")}
         </p>
       ) : null}
-      {settings && usenetInitial && nzbgetInitial ? (
-        <Tabs defaultValue="usenet" onValueChange={() => revealActiveTab(tabListRef.current)}>
+      {settings && usenetInitial ? (
+        <Tabs
+          value={tab}
+          onValueChange={(value) => setTab(value as SettingsTab)}
+        >
           <TabsList ref={tabListRef} aria-label={t("settings.sectionsAria")} className={MOBILE_TAB_LIST}>
             <TabsTrigger value="usenet" className={MOBILE_TAB}>{t("settings.tab.usenet")}</TabsTrigger>
-            <TabsTrigger value="nzbget" className={MOBILE_TAB}>{t("settings.tab.nzbget")}</TabsTrigger>
+            <TabsTrigger value="client" className={MOBILE_TAB}>{t("settings.tab.client")}</TabsTrigger>
             <TabsTrigger value="categories" className={MOBILE_TAB}>{t("settings.tab.categories")}</TabsTrigger>
             <TabsTrigger value="search-window" className={MOBILE_TAB}>{t("settings.tab.searchWindow")}</TabsTrigger>
             <TabsTrigger value="queue" className={MOBILE_TAB}>{t("settings.tab.queue")}</TabsTrigger>
@@ -109,13 +122,8 @@ export function SettingsPage() {
               onSaved={setSettings}
             />
           </TabsContent>
-          <TabsContent value="nzbget">
-            <ProviderTab
-              kind="nzbget"
-              initial={nzbgetInitial}
-              passwordConfigured={settings.nzbget.password.configured}
-              onSaved={setSettings}
-            />
+          <TabsContent value="client">
+            <DownloadClientTab settings={settings} onSaved={setSettings} />
           </TabsContent>
           <TabsContent value="categories">
             <CategoriesTab settings={settings.categories} onSaved={setSettings} />

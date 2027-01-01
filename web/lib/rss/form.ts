@@ -118,7 +118,7 @@ export function feedFormFrom(feed: Feed): FeedFormValues {
     mediaType: feed.media_type,
     category: String(feed.newznab_category),
     target: feed.category_target,
-    nzbgetCategory: feed.nzbget_category ?? "",
+    nzbgetCategory: feed.client_category ?? "",
     userAgent: feed.user_agent ?? "",
     headers: feed.headers.map((header) => ({
       key: newHeaderKey(),
@@ -243,7 +243,7 @@ export function buildFeedWrite(values: FeedFormValues): FeedWrite {
     media_type: values.mediaType,
     newznab_category: parseCategory(values.category) ?? 0,
     category_target: values.target,
-    nzbget_category: values.nzbgetCategory.trim() === "" ? null : values.nzbgetCategory.trim(),
+    client_category: values.nzbgetCategory.trim() === "" ? null : values.nzbgetCategory.trim(),
     user_agent: values.userAgent.trim() === "" ? null : values.userAgent.trim(),
     headers,
     use_byparr: values.useByparr,

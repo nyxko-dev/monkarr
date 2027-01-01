@@ -21,23 +21,23 @@ describe("entry steps", () => {
   });
 
   it("shows a sent entry as downloading while NZBGet is not finished", () => {
-    expect(states(entry({ status: "sent_to_nzbget" }), "downloading")).toEqual(["done", "done", "done", "current", "upcoming"]);
+    expect(states(entry({ status: "sent_to_client" }), "downloading")).toEqual(["done", "done", "done", "current", "upcoming"]);
   });
 
   it("shows a sent entry as downloading before the first NZBGet answer", () => {
-    expect(states(entry({ status: "sent_to_nzbget" }), null)).toEqual(["done", "done", "done", "current", "upcoming"]);
+    expect(states(entry({ status: "sent_to_client" }), null)).toEqual(["done", "done", "done", "current", "upcoming"]);
   });
 
   it.each(["queued", "paused", "post_processing", "unknown"] as const)("keeps downloading for the NZBGet phase %s", (phase) => {
-    expect(states(entry({ status: "sent_to_nzbget" }), phase)[3]).toBe("current");
+    expect(states(entry({ status: "sent_to_client" }), phase)[3]).toBe("current");
   });
 
   it.each(["completed", "warning"] as const)("shows every step done for the final NZBGet phase %s", (phase) => {
-    expect(states(entry({ status: "sent_to_nzbget" }), phase)).toEqual(["done", "done", "done", "done", "done"]);
+    expect(states(entry({ status: "sent_to_client" }), phase)).toEqual(["done", "done", "done", "done", "done"]);
   });
 
   it.each(["failed", "deleted"] as const)("stops at the download step for the NZBGet phase %s", (phase) => {
-    expect(states(entry({ status: "sent_to_nzbget" }), phase)).toEqual(["done", "done", "done", "error", "upcoming"]);
+    expect(states(entry({ status: "sent_to_client" }), phase)).toEqual(["done", "done", "done", "error", "upcoming"]);
   });
 
   it("stops an error at the search step when the search failed", () => {
@@ -46,7 +46,7 @@ describe("entry steps", () => {
     ]);
   });
 
-  it.each(["nzbget_failed", "nzbget_not_configured"])("stops the error %s at the sending step", (error_code) => {
+  it.each(["client_failed", "client_not_configured"])("stops the error %s at the sending step", (error_code) => {
     expect(states(entry({ status: "error", started_at: "2026-12-10T08:00:00Z", error_code }))).toEqual([
       "done", "done", "error", "upcoming", "upcoming",
     ]);
@@ -82,7 +82,7 @@ describe("steps of an NZB file entry (ADR 0018)", () => {
   });
 
   it("stops on the sending step when NZBGet refused it", () => {
-    expect(nzbStates({ status: "error", error_code: "nzbget_failed" })).toEqual([
+    expect(nzbStates({ status: "error", error_code: "client_failed" })).toEqual([
       "queued:done", "sending:error", "downloading:upcoming", "done:upcoming",
     ]);
   });
@@ -94,16 +94,16 @@ describe("steps of an NZB file entry (ADR 0018)", () => {
   });
 
   it("is done once NZBGet finished", () => {
-    expect(nzbStates({ status: "sent_to_nzbget" }, "completed")).toEqual([
+    expect(nzbStates({ status: "sent_to_client" }, "completed")).toEqual([
       "queued:done", "sending:done", "downloading:done", "done:done",
     ]);
   });
 });
 
 describe("steps of an entry cancelled after its search (ADR 0020)", () => {
-  type Sent = Pick<QueueItem, "status" | "started_at" | "error_code" | "sending_at" | "nzbget_id">;
+  type Sent = Pick<QueueItem, "status" | "started_at" | "error_code" | "sending_at" | "download_id">;
   const cancelled = (patch: Partial<Sent>): Sent => ({
-    status: "cancelled", started_at: "2026-12-10T08:00:00Z", error_code: null, sending_at: null, nzbget_id: null, ...patch,
+    status: "cancelled", started_at: "2026-12-10T08:00:00Z", error_code: null, sending_at: null, download_id: null, ...patch,
   });
   const at = (item: Sent) => deriveSteps(item, null).map((s) => s.state);
 
@@ -112,6 +112,6 @@ describe("steps of an entry cancelled after its search (ADR 0020)", () => {
   });
 
   it("stops at downloading when its download was stopped in NZBGet", () => {
-    expect(at(cancelled({ sending_at: "2026-12-10T08:02:00Z", nzbget_id: 42 }))).toEqual(["done", "done", "done", "cancelled", "upcoming"]);
+    expect(at(cancelled({ sending_at: "2026-12-10T08:02:00Z", download_id: "42" }))).toEqual(["done", "done", "done", "cancelled", "upcoming"]);
   });
 });

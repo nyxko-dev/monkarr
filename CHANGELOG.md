@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.10.0 - 2027-01-01
+
+- SABnzbd support: choose the download client in Settings > Download client, NZBGet (default)
+  or SABnzbd (host, port, SSL, URL base and its full API key, with a connection test).
+- Queue: each sent entry shows its client and stays followed and stoppable there, even after
+  you switch to the other client.
+- SABnzbd downloads show their progress, post-processing stage and messages; health is
+  estimated and "Force download" of a duplicate is not available (SABnzbd cannot bypass its
+  duplicate check).
+- The category names of Settings > Categories must exist in SABnzbd: an unknown one is
+  replaced by SABnzbd's default category.
+- Settings > Byparr: a "Test" button checks the saved Byparr URL, and the intro links to the
+  Byparr project.
+- The "Settings > Byparr" link of a feed opens the Byparr tab directly.
+
 ## 1.9.0 - 2027-01-01
 
 First public release.

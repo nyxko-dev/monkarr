@@ -47,7 +47,7 @@ describe("top bar navigation", () => {
   });
 
   it("shows no badge when nothing is active", async () => {
-    endpoints.getQueue.mockResolvedValue({ items: [item(1, "sent_to_nzbget"), item(2, "error")] });
+    endpoints.getQueue.mockResolvedValue({ items: [item(1, "sent_to_client"), item(2, "error")] });
     renderShell();
     await waitFor(() => expect(endpoints.getQueue).toHaveBeenCalled());
     expect(screen.queryByTestId("queue-badge")).toBeNull();
@@ -56,7 +56,7 @@ describe("top bar navigation", () => {
 
   it("counts queued, searching and sending items on the Queue link, accessibly", async () => {
     endpoints.getQueue.mockResolvedValue({
-      items: [item(1, "queued"), item(2, "searching"), item(3, "sending"), item(4, "error"), item(5, "sent_to_nzbget")],
+      items: [item(1, "queued"), item(2, "searching"), item(3, "sending"), item(4, "error"), item(5, "sent_to_client")],
     });
     renderShell();
     expect(await screen.findByTestId("queue-badge")).toHaveTextContent("3");

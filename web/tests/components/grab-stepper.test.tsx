@@ -35,7 +35,7 @@ const INSPECTION: NzbInspection = {
   category_label: null,
   category_target: "sonarr",
   target_source: "guess",
-  nzbget_category: "tv",
+  client_category: "tv",
   summary: {
     file_count: 2, total_bytes: 751000, segment_count: 3, groups: ["alt.binaries.example"],
     posters: ["poster@example.invalid"], posted_at: "2026-01-09T20:20:00Z", has_par2: true,
@@ -292,7 +292,7 @@ describe("NZB file (ADR 0018)", () => {
     endpoints.inspectNzb.mockResolvedValue({
       ...INSPECTION,
       warnings: [...INSPECTION.warnings, "nzb_duplicate"],
-      duplicate: { item_id: 9, status: "sent_to_nzbget", triggered_at: null, visible: true },
+      duplicate: { item_id: 9, status: "sent_to_client", triggered_at: null, visible: true },
     });
     render(<GrabPage />);
     await dropNzb();

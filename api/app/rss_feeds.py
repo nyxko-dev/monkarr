@@ -37,7 +37,7 @@ _SELECT = (
     " LEFT JOIN (SELECT feed_id, COUNT(*) AS total,"
     " SUM(status = 'indexed') AS indexed,"
     " SUM(status IN ('queued', 'searching', 'sending')) AS active,"
-    " SUM(status = 'sent_to_nzbget') AS sent,"
+    " SUM(status = 'sent_to_client') AS sent,"
     " SUM(status IN ('error', 'cancelled')) AS failed"
     " FROM rss_items WHERE feed_id IS NOT NULL GROUP BY feed_id) s ON s.feed_id = f.id"
 )
@@ -110,7 +110,7 @@ def resolve_spec(
         media_type=media_type,
         newznab_category=int(category) if category is not None else default_category,  # type: ignore[call-overload]
         category_target=str(target) if target is not None else default_target,
-        nzbget_category=pick("nzbget_category", None),  # type: ignore[arg-type]
+        client_category=pick("client_category", None),  # type: ignore[arg-type]
         user_agent=pick("user_agent", None),  # type: ignore[arg-type]
         headers=headers,
         use_byparr=use_byparr,
@@ -163,7 +163,7 @@ class FeedService:
             media_type=row["media_type"],
             newznab_category=row["newznab_category"],
             category_target=row["category_target"],
-            nzbget_category=row["nzbget_category"],
+            client_category=row["client_category"],
             user_agent=row["user_agent"],
             headers=headers,
             use_byparr=bool(row["use_byparr"]),
@@ -190,7 +190,7 @@ class FeedService:
         headers_enc = self._box.seal(json.dumps(spec.headers)) if spec.headers else None
         return (
             spec.name, spec.url, spec.media_type, spec.newznab_category, spec.category_target,
-            spec.nzbget_category, spec.user_agent, headers_enc, int(spec.use_byparr),
+            spec.client_category, spec.user_agent, headers_enc, int(spec.use_byparr),
             int(spec.enabled), _stored_mapping(spec.mapping),
         )  # fmt: skip
 
@@ -221,7 +221,7 @@ class FeedService:
         def work(conn: sqlite3.Connection) -> StoredFeed:
             cursor = conn.execute(
                 "INSERT INTO rss_feeds (name, url, media_type, newznab_category, category_target,"
-                " nzbget_category, user_agent, headers_enc, use_byparr, enabled,"
+                " client_category, user_agent, headers_enc, use_byparr, enabled,"
                 " mapping, created_at, updated_at)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (*self._values(spec), now, now),
@@ -243,7 +243,7 @@ class FeedService:
             spec = resolve_spec(stored, write, byparr_configured=byparr_configured)
             conn.execute(
                 "UPDATE rss_feeds SET name = ?, url = ?, media_type = ?, newznab_category = ?,"
-                " category_target = ?, nzbget_category = ?, user_agent = ?, headers_enc = ?,"
+                " category_target = ?, client_category = ?, user_agent = ?, headers_enc = ?,"
                 " use_byparr = ?, enabled = ?, mapping = ?, updated_at = ?"
                 " WHERE id = ?",
                 (*self._values(spec), now, feed_id),

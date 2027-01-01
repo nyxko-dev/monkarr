@@ -98,7 +98,7 @@ class FeedItemStats(BaseModel):
     active: int = 0
     """Grabbed and waiting or in progress: `queued`, `searching`, `sending`."""
     sent: int = 0
-    """`sent_to_nzbget` (removed from the queue view or not)."""
+    """`sent_to_client` (removed from the queue view or not)."""
     failed: int = 0
     """`error` or `cancelled` (removed from the queue view or not)."""
 
@@ -112,7 +112,7 @@ class Feed(BaseModel):
     media_type: MediaType
     newznab_category: int
     category_target: CategoryTarget
-    nzbget_category: str | None
+    client_category: str | None
     user_agent: str | None
     headers: list[HeaderInfo]
     use_byparr: bool
@@ -136,7 +136,7 @@ class FeedSpec:
     media_type: str
     newznab_category: int
     category_target: str
-    nzbget_category: str | None
+    client_category: str | None
     user_agent: str | None
     headers: dict[str, str] = field(repr=False)
     use_byparr: bool
@@ -167,7 +167,7 @@ class StoredFeed(FeedSpec):
             media_type=self.media_type,
             newznab_category=self.newznab_category,
             category_target=self.category_target,
-            nzbget_category=self.nzbget_category,
+            client_category=self.client_category,
             user_agent=self.user_agent,
             headers=[HeaderInfo(name=n) for n in sorted(self.headers, key=str.lower)],
             use_byparr=self.use_byparr,
@@ -193,7 +193,7 @@ class FeedWrite(BaseModel):
     media_type: MediaType | None = None
     newznab_category: NewznabCategory | None = None
     category_target: CategoryTarget | None = None
-    nzbget_category: CategoryName | None = None
+    client_category: CategoryName | None = None
     user_agent: UserAgent | None = None
     headers: dict[str, str | None] | None = None
     use_byparr: bool | None = None
@@ -225,8 +225,8 @@ class FeedWrite(BaseModel):
                 raise ValueError("header names must be unique")
             for header_name, header_value in self.headers.items():
                 check_header(header_name, header_value)
-        if self.nzbget_category == "":
-            raise ValueError("nzbget_category must not be empty")
+        if self.client_category == "":
+            raise ValueError("client_category must not be empty")
         return self
 
 

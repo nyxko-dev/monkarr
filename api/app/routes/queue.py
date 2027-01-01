@@ -7,14 +7,12 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, Response
 
 from app.deps import ServicesDep, SessionDep, client_ip, load_settings
+from app.download_client import DownloadClient, DownloadClientError, client_label
 from app.download_models import FINAL_PHASES, DownloadProgress
 from app.download_snapshot import decode_snapshot
 from app.errors import ApiError
 from app.nzb_models import NzbQueueRequest
 from app.nzb_upload import clean_filename, decode_nzb
-from app.nzbget_edit import stop_download
-from app.nzbget_progress import NzbgetProgressClient, NzbgetProgressError
-from app.nzbget_send import nzbget_configured
 from app.nzbmonkey_config import ConfigGenerationError, check_config
 from app.queue_logs import MAX_PAGE_LINES, PendingLine
 from app.queue_models import (
@@ -31,10 +29,26 @@ from app.rss_items import ManualEntry, NzbEntry, RssItem
 from app.run_spec import prepare_run
 from app.schemas import QueueRequest
 from app.services import Services
+from app.settings_models import AppSettings
 from app.timefmt import to_iso
 
 router = APIRouter(prefix="/api/queue", tags=["queue"])
 _audit = logging.getLogger("monkarr.audit")
+
+
+def _not_configured(client: DownloadClient) -> ApiError:
+    label = client_label(client.kind)
+    return ApiError(
+        409, "client_not_configured", f"The download client ({label}) is not configured (Settings)."
+    )
+
+
+def _active_client(services: Services, settings: AppSettings) -> DownloadClient:
+    """The client new entries go to; 409 `client_not_configured` when its settings are missing."""
+    client = services.clients.active(settings)
+    if not client.configured():
+        raise _not_configured(client)
+    return client
 
 
 def _not_found() -> ApiError:
@@ -52,11 +66,13 @@ async def _visible(services: Services, item_id: int) -> QueueItem:
 async def launch_search(
     body: QueueRequest, request: Request, services: ServicesDep, _: SessionDep
 ) -> QueueItem:
-    """Queue a manual search (ADR 0013): it is searched and sent to NZBGet without review.
+    """Queue a manual search (ADR 0013): it is searched and sent to the download client without
+    review.
 
     Same validation as every search request (422 located on the fields); refused before anything
     is stored when the post date is in the future (400), or when the Usenet provider (409
-    `usenet_not_configured`) or NZBGet (409 `nzbget_not_configured`) is not configured. The
+    `usenet_not_configured`) or the active download client (409 `client_not_configured`, ADR
+    0022) is not configured. The
     reference password is stored encrypted until the entry is purged, never returned.
     """
     settings = load_settings(services)
@@ -73,8 +89,7 @@ async def launch_search(
         raise ApiError(409, "usenet_not_configured", f"Cannot start the search: {error}.") from None
     finally:
         del spec
-    if not nzbget_configured(settings.nzbget):
-        raise ApiError(409, "nzbget_not_configured", "NZBGet is not configured (Settings).")
+    _active_client(services, settings)
     password = body.reference_password.get_secret_value() if body.reference_password else None
     entry = ManualEntry(
         subject=body.subject,
@@ -85,7 +100,7 @@ async def launch_search(
         post_timestamp=body.post_timestamp,
         category_target=body.category_target,
         category_label=body.category_label,
-        nzbget_category=body.nzbget_category,
+        client_category=body.client_category,
         priority=body.priority,
     )
     del password
@@ -99,16 +114,17 @@ async def launch_search(
 async def add_nzb(
     body: NzbQueueRequest, request: Request, services: ServicesDep, _: SessionDep
 ) -> QueueItem:
-    """Queue an NZB file provided by the user (ADR 0018): sent to NZBGet without any search.
+    """Queue an NZB file provided by the user (ADR 0018): sent to the download client without any
+    search.
 
     The NZB is validated like on inspection (422 `nzb_invalid` / `nzb_forbidden_xml`, 413
-    `nzb_too_large`); 409 `nzbget_not_configured` without NZBGet (the Usenet provider is not
-    needed). The NZB and the password are stored encrypted until the entry is purged.
+    `nzb_too_large`); 409 `client_not_configured` when the active download client is not
+    configured (the Usenet provider is not needed). The NZB and the password are stored encrypted
+    until the entry is purged.
     """
     settings = load_settings(services)
     found = await prefill(body.nzb, body.filename, settings)
-    if not nzbget_configured(settings.nzbget):
-        raise ApiError(409, "nzbget_not_configured", "NZBGet is not configured (Settings).")
+    _active_client(services, settings)
     summary = found.summary
     password = body.reference_password.get_secret_value() if body.reference_password else None
     entry = NzbEntry(
@@ -119,7 +135,7 @@ async def add_nzb(
         password=password,
         category_target=body.category_target,
         category_label=body.category_label,
-        nzbget_category=body.nzbget_category,
+        client_category=body.client_category,
         priority=body.priority,
         nzb=decode_nzb(body.nzb),
         sha256=found.sha256,
@@ -167,9 +183,10 @@ async def redownload_item(
 ) -> QueueItem:
     """Force the download of an NZB NZBGet's duplicate check deleted (ADR 0019).
 
-    `sent_to_nzbget` with the NZBGet status `DELETED/COPY`, `DELETED/DUPE` or `DELETED/GOOD`
+    `sent_to_client` to NZBGet with the status `DELETED/COPY`, `DELETED/DUPE` or `DELETED/GOOD`
     -> `queued`: the entry is searched again (an NZB file entry re-sends its own NZB) and sent
-    with the duplicate check disabled. Else 409 `queue_item_not_redownloadable`.
+    with the duplicate check disabled. Else 409 `queue_item_not_redownloadable` (an entry sent
+    to SABnzbd cannot be forced, ADR 0022).
     """
     outcome = await services.queue.force_redownload(item_id, services.now())
     if outcome == "not_found":
@@ -192,14 +209,14 @@ async def cancel_item(
     """Cancel an entry at any step before its download is over (ADR 0020).
 
     `queued` -> `cancelled`; `searching` -> its run is stopped, then `cancelled`; `sending` ->
-    `cancelled` (the worker deletes the NZB from NZBGet if NZBGet accepts it anyway);
-    `sent_to_nzbget` whose download is not over -> the download is stopped in NZBGet, then
+    `cancelled` (the worker deletes the NZB from the client if the client accepts it anyway);
+    `sent_to_client` whose download is not over -> the download is stopped in its client, then
     `cancelled`. Else 409 `queue_item_not_cancellable`.
     """
     entry = await services.queue.get_visible(item_id)
     if entry is None:
         raise _not_found()
-    if entry.item.status == "sent_to_nzbget":
+    if entry.item.status == "sent_to_client":
         await _stop_download(entry.item, services)
         _audit.info("download of item %d stopped ip=%s", item_id, client_ip(request))
         return await _visible(services, item_id)
@@ -222,52 +239,53 @@ def _not_cancellable() -> ApiError:
 
 
 async def _stop_download(item: RssItem, services: Services) -> None:
-    """Stop the NZBGet download of a sent entry, then mark it `cancelled` (ADR 0020).
+    """Stop the download of a sent entry in its client, then mark it `cancelled` (ADR 0020).
 
-    The phase is read live (the stored one can be 15 s old) to pick the NZBGet command. A
-    download that is over or that NZBGet no longer has is stored as such and refused (409);
-    an NZBGet that cannot be reached is 502 `download_stop_failed`, the entry unchanged.
+    The phase is read live (the stored one can be 15 s old) to pick the client's command. A
+    download that is over or that the client no longer has is stored as such and refused (409);
+    a client that cannot be reached is 502 `download_stop_failed`, the entry unchanged.
     """
-    nzbget_id = item.nzbget_id
+    download_id = item.download_id
     if (
-        nzbget_id is None
+        download_id is None
         or item.download_gone_at is not None
         or item.download_phase in FINAL_PHASES
     ):
         raise _not_cancellable()
-    settings = load_settings(services).nzbget
-    if not nzbget_configured(settings):
-        raise ApiError(409, "nzbget_not_configured", "NZBGet is not configured (Settings).")
+    client = services.clients.of_entry(item.download_client, load_settings(services))
+    if not client.configured():
+        raise _not_configured(client)
+    label = client_label(client.kind)
     now = services.now()
     try:
-        live = await NzbgetProgressClient(services.nzbget_transport).find(settings, nzbget_id, now)
-    except NzbgetProgressError as error:
-        raise _stop_failed(error.diagnostic) from None
+        live = await client.find(download_id, now)
+    except DownloadClientError as error:
+        raise _stop_failed(label, error.diagnostic) from None
     if live is None:
-        await services.queue.mark_download_gone(item.id, nzbget_id, now)
+        await services.queue.mark_download_gone(item.id, download_id, now)
         raise _not_cancellable()
     if live.phase in FINAL_PHASES:
-        await services.queue.store_download(item.id, nzbget_id, live, now)
+        await services.queue.store_download(item.id, download_id, live, now)
         raise _not_cancellable()
-    result = await stop_download(services.nzbget_transport, settings, nzbget_id, live.phase)
+    result = await client.stop(download_id, live.phase)
     if result.outcome == "refused":
-        raise _not_cancellable()  # NZBGet no longer has it in that state (it just moved on)
+        raise _not_cancellable()  # the client no longer has it in that state (it just moved on)
     if not result.ok:
-        raise _stop_failed(result.outcome)
-    if await services.queue.cancel_download(item.id, nzbget_id, services.now()):
+        raise _stop_failed(label, result.outcome)
+    if await services.queue.cancel_download(item.id, download_id, services.now()):
         line = PendingLine(
             to_iso(services.now()),
             "warning",
-            f"Download stopped: deleted in NZBGet (id {nzbget_id})",
+            f"Download stopped: deleted in {label} (id {download_id})",
         )
         await services.queue_logs.append(item.id, item.attempts, [line])
 
 
-def _stop_failed(diagnostic: str) -> ApiError:
+def _stop_failed(label: str, diagnostic: str) -> ApiError:
     return ApiError(
         502,
         "download_stop_failed",
-        "NZBGet could not be reached to stop the download.",
+        f"{label} could not be reached to stop the download.",
         details={"diagnostic": diagnostic},
     )
 
@@ -316,35 +334,35 @@ async def get_item_logs(
 
 @router.get("/{item_id}/download", response_model=DownloadProgress)
 async def get_item_download(item_id: int, services: ServicesDep, _: SessionDep) -> DownloadProgress:
-    """Where the item's NZB stands: live from NZBGet (and stored), else the last stored state.
+    """Where the item's NZB stands: live from its client (and stored), else the last stored state.
 
-    The live answer has `saved: false`; when NZBGet no longer has the NZB the stored snapshot is
-    returned with `saved: true`; 404 `download_not_found` if the entry was not sent or nothing was
-    ever stored. 502 `nzbget_failed` if NZBGet cannot be read.
+    The live answer has `saved: false`; when the client no longer has the NZB the stored snapshot
+    is returned with `saved: true`; 404 `download_not_found` if the entry was not sent or nothing
+    was ever stored. 502 `client_failed` if the client cannot be read.
     """
     entry = await services.queue.get_visible(item_id)
     if entry is None:
         raise _not_found()
     item = entry.item
     # A download stopped by a cancellation (ADR 0020) can still be read where it stopped.
-    if item.status not in ("sent_to_nzbget", "cancelled") or item.nzbget_id is None:
+    if item.status not in ("sent_to_client", "cancelled") or item.download_id is None:
         raise ApiError(404, "download_not_found", "No download to follow for this item")
-    settings = load_settings(services)
+    client = services.clients.of_entry(item.download_client, load_settings(services))
     try:
-        live = await services.downloads.get(f"queue-{item.id}", settings.nzbget, item.nzbget_id)
-    except NzbgetProgressError as error:
+        live = await services.downloads.get(f"queue-{item.id}", client, item.download_id)
+    except DownloadClientError as error:
         raise ApiError(
             502,
-            "nzbget_failed",
-            "NZBGet could not be reached to read the download progress.",
+            "client_failed",
+            f"{client_label(client.kind)} could not be reached to read the download progress.",
             details={"diagnostic": error.diagnostic},
         ) from None
     if live is not None:
-        await services.queue.store_download(item.id, item.nzbget_id, live, services.now())
+        await services.queue.store_download(item.id, item.download_id, live, services.now())
         return live
     text = await services.queue.download_snapshot(item.id)
     saved = decode_snapshot(text) if text else None
     if saved is None:
         raise ApiError(404, "download_not_found", "No download to follow for this item")
-    await services.queue.mark_download_gone(item.id, item.nzbget_id, services.now())
+    await services.queue.mark_download_gone(item.id, item.download_id, services.now())
     return saved

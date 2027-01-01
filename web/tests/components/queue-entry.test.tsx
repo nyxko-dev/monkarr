@@ -24,13 +24,13 @@ function item(id: number, status: QueueStatus, patch: Partial<QueueItem> = {}): 
   return {
     id, source: "manual", priority: false, feed_id: null, feed_name: null, release_name: `Release.${id}`, filename: `subject-${id}`,
     groups: ["alt.binaries.example"], pub_date: null, post_date: "05.12.2025", category_label: null, category_target: "sonarr",
-    nzbget_category: null, status, triggered_at: "2026-12-10T08:00:00Z", started_at: "2026-12-10T08:01:00Z", sending_at: null, finished_at: null,
-    attempts: 1, error_code: null, error_message: null, nzbget_id: null, download_phase: null, download_gone: false, download_final_status: null, run_id: null, log_lines: 0, ...patch,
+    client_category: null, status, triggered_at: "2026-12-10T08:00:00Z", started_at: "2026-12-10T08:01:00Z", sending_at: null, finished_at: null,
+    attempts: 1, error_code: null, error_message: null, download_client: null, download_id: null, download_phase: null, download_gone: false, download_final_status: null, run_id: null, log_lines: 0, ...patch,
   };
 }
 
 const progress = (phase: DownloadPhase): DownloadProgress => ({
-  nzbget_id: 42, phase, nzbget_status: null, total_bytes: 1000, downloaded_bytes: 500, remaining_bytes: 500, percent: 50,
+  client: "nzbget", download_id: "42", phase, client_status: null, total_bytes: 1000, downloaded_bytes: 500, remaining_bytes: 500, percent: 50,
   download_rate_bps: 100, eta_seconds: 5, health_permille: 1000, post_stage: null, post_stage_progress_permille: null,
   post_info: null, final_status: null, messages: [], checked_at: "2026-12-10T08:05:00Z",
 });
@@ -177,19 +177,19 @@ describe("stepper", () => {
   });
 
   it("follows a sent entry still downloading in NZBGet", async () => {
-    expect(await steps("sent_to_nzbget", { nzbget_id: 42 }, "downloading")).toEqual([
+    expect(await steps("sent_to_client", { download_client: "nzbget", download_id: "42" }, "downloading")).toEqual([
       "queued:done", "searching:done", "sending:done", "downloading:current", "done:upcoming",
     ]);
   });
 
   it("is done once NZBGet completed the download", async () => {
-    expect(await steps("sent_to_nzbget", { nzbget_id: 42 }, "completed")).toEqual([
+    expect(await steps("sent_to_client", { download_client: "nzbget", download_id: "42" }, "completed")).toEqual([
       "queued:done", "searching:done", "sending:done", "downloading:done", "done:done",
     ]);
   });
 
   it("stops at the download step when NZBGet failed", async () => {
-    expect((await steps("sent_to_nzbget", { nzbget_id: 42 }, "failed"))[3]).toBe("downloading:error");
+    expect((await steps("sent_to_client", { download_client: "nzbget", download_id: "42" }, "failed"))[3]).toBe("downloading:error");
   });
 
   it("stops an error at the step where it happened", async () => {
@@ -417,7 +417,7 @@ describe("existing progress panel", () => {
   it("shows the NZBGet progress once the entry is sent", async () => {
     endpoints.getQueueDownload.mockResolvedValue(progress("downloading"));
     params.current = new URLSearchParams("item=1");
-    renderPage([item(1, "sent_to_nzbget", { nzbget_id: 42 })]);
+    renderPage([item(1, "sent_to_client", { download_client: "nzbget", download_id: "42" })]);
     expect(await screen.findByText("Download progress")).toBeInTheDocument();
   });
 
@@ -434,7 +434,7 @@ describe("details of a stopped download (ADR 0020)", () => {
     params.current = new URLSearchParams("item=1");
     endpoints.getQueueLogs.mockResolvedValue(logs([], true));
     endpoints.getQueueDownload.mockResolvedValue(progress("deleted"));
-    renderPage([item(1, "cancelled", { sending_at: "2026-12-10T08:02:00Z", nzbget_id: 42 })]);
+    renderPage([item(1, "cancelled", { sending_at: "2026-12-10T08:02:00Z", download_client: "nzbget", download_id: "42" })]);
     await waitFor(() => expect(endpoints.getQueueDownload).toHaveBeenCalledWith(1, expect.anything()));
     expect(document.querySelector("[data-step=downloading]")).toHaveAttribute("data-state", "cancelled");
   });

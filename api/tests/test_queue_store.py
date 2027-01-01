@@ -70,9 +70,9 @@ def test_sent_is_only_recorded_from_sending(idle_indexer: Indexer) -> None:
 
     async def scenario() -> tuple[bool, bool]:
         await store.claim_next(NOW)
-        early = await store.mark_sent(item_id, 5, NOW)
+        early = await store.mark_sent(item_id, "nzbget", "5", NOW)
         await store.mark_sending(item_id, NOW)
-        return early, await store.mark_sent(item_id, 5, NOW)
+        return early, await store.mark_sent(item_id, "nzbget", "5", NOW)
 
     assert call_in_app(idle_indexer, scenario) == (False, True)
 
@@ -124,7 +124,7 @@ def test_a_retry_clears_the_sending_time(idle_indexer: Indexer) -> None:
     async def scenario() -> None:
         await store.claim_next(NOW)
         await store.mark_sending(item_id, LATER)
-        await store.mark_error(item_id, "nzbget_failed", LATER)
+        await store.mark_error(item_id, "client_failed", LATER)
         await store.retry(item_id, LATER)
 
     call_in_app(idle_indexer, scenario)
@@ -154,7 +154,7 @@ def test_an_item_cancelled_while_sending_cannot_be_recorded_as_sent(
         await store.claim_next(NOW)
         await store.mark_sending(item_id, NOW)
         await store.cancel(item_id, NOW)
-        return await store.mark_sent(item_id, 41, NOW)
+        return await store.mark_sent(item_id, "nzbget", "41", NOW)
 
     assert call_in_app(idle_indexer, scenario) is False
     assert idle_indexer.queue_item(item_id)["status"] == "cancelled"
@@ -167,8 +167,8 @@ def test_a_stopped_download_is_only_recorded_for_its_own_nzbid(idle_indexer: Ind
     async def scenario() -> bool:
         await store.claim_next(NOW)
         await store.mark_sending(item_id, NOW)
-        await store.mark_sent(item_id, 41, NOW)
-        return await store.cancel_download(item_id, 42, NOW)
+        await store.mark_sent(item_id, "nzbget", "41", NOW)
+        return await store.cancel_download(item_id, "42", NOW)
 
     assert call_in_app(idle_indexer, scenario) is False
-    assert idle_indexer.queue_item(item_id)["status"] == "sent_to_nzbget"
+    assert idle_indexer.queue_item(item_id)["status"] == "sent_to_client"

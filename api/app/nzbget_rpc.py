@@ -6,56 +6,35 @@ diagnostic code and, on success, the raw reply bytes; error bodies are dropped
 (they could echo credentials or file names).
 """
 
-import ssl
-from dataclasses import dataclass
-
 import httpx2
 
-from app.api_models import ConnectionDiagnostic
+from app.client_http import (
+    MAX_RESPONSE_BYTES,
+    RpcReply,
+    classify_connect_error,
+    host_in_url,
+)
 from app.settings_models import NzbgetSettings
 
-MAX_RESPONSE_BYTES = 64 * 1024
-
-
-@dataclass(frozen=True)
-class RpcReply:
-    """Outcome of one JSON-RPC HTTP call; `body` is only set when `diagnostic` is "ok"."""
-
-    diagnostic: ConnectionDiagnostic
-    body: bytes | None = None
-    http_status: int | None = None
+__all__ = [
+    "MAX_RESPONSE_BYTES",
+    "RpcReply",
+    "basic_auth",
+    "classify_connect_error",
+    "jsonrpc_url",
+    "post_jsonrpc",
+]
 
 
 def jsonrpc_url(settings: NzbgetSettings) -> str:
     scheme = "https" if settings.ssl else "http"
-    host = f"[{settings.host}]" if ":" in settings.host else settings.host
-    return f"{scheme}://{host}:{settings.port}/jsonrpc"
+    return f"{scheme}://{host_in_url(settings.host)}:{settings.port}/jsonrpc"
 
 
 def basic_auth(settings: NzbgetSettings) -> tuple[str, str] | None:
     if not settings.username:
         return None
     return (settings.username, settings.password.get_secret_value() if settings.password else "")
-
-
-def _cause_chain(error: BaseException) -> list[BaseException]:
-    chain: list[BaseException] = []
-    current: BaseException | None = error
-    while current is not None and current not in chain:
-        chain.append(current)
-        current = current.__cause__ or current.__context__
-    return chain
-
-
-def classify_connect_error(error: BaseException) -> ConnectionDiagnostic:
-    chain = _cause_chain(error)
-    if any(isinstance(e, ssl.SSLCertVerificationError) for e in chain):
-        return "tls_certificate"
-    if any(isinstance(e, ssl.SSLError) for e in chain):
-        return "tls_error"
-    if any(isinstance(e, ConnectionRefusedError) for e in chain):
-        return "connection_refused"
-    return "host_unreachable"
 
 
 async def post_jsonrpc(

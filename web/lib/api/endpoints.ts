@@ -66,7 +66,7 @@ export function parseImage(image: Blob, filename = "capture"): Promise<ParseResp
   return api.post<ParseResponse>("/api/parse", { body: form });
 }
 
-/** Launch a search: creates a queue entry (409 `usenet_not_configured` / `nzbget_not_configured`). */
+/** Launch a search: creates a queue entry (409 `usenet_not_configured` / `client_not_configured`). */
 export function createQueueItem(body: QueueRequestBody): Promise<QueueItem> {
   return api.post<QueueItem>("/api/queue", { json: body });
 }
@@ -76,7 +76,8 @@ export function inspectNzb(nzb: string, filename: string | null): Promise<NzbIns
   return api.post<NzbInspection>("/api/nzb/inspect", { json: { nzb, filename } });
 }
 
-/** Add an NZB file to the queue: sent to NZBGet without any search (409 `nzbget_not_configured`). */
+/** Add an NZB file to the queue: sent to the download client without any search (409
+ * `client_not_configured`). */
 export function createNzbQueueItem(body: NzbQueueRequestBody): Promise<QueueItem> {
   return api.post<QueueItem>("/api/queue/nzb", { json: body });
 }
@@ -100,6 +101,14 @@ export function testUsenet(): Promise<ConnectionTestResult> {
 
 export function testNzbget(): Promise<ConnectionTestResult> {
   return api.post<ConnectionTestResult>("/api/settings/nzbget/test");
+}
+
+export function testSabnzbd(): Promise<ConnectionTestResult> {
+  return api.post<ConnectionTestResult>("/api/settings/sabnzbd/test");
+}
+
+export function testByparr(): Promise<ConnectionTestResult> {
+  return api.post<ConnectionTestResult>("/api/settings/byparr/test");
 }
 
 /** Application and nzb-monkey-go versions (authenticated). */
@@ -162,7 +171,7 @@ export function clearQueue(): Promise<QueueClearResult> {
   return api.post<QueueClearResult>("/api/queue/clear");
 }
 
-/** Live NZBGet progress of the NZB sent for a queue item. */
+/** Live progress of the NZB sent for a queue item, in its download client. */
 export function getQueueDownload(id: number, signal?: AbortSignal): Promise<DownloadProgress> {
   return api.get<DownloadProgress>(`/api/queue/${id}/download`, { signal });
 }

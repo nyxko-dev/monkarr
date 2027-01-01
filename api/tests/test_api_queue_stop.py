@@ -47,7 +47,7 @@ def indexer(
 
 def _sent(indexer: Indexer) -> int:
     item_id: int = launch(indexer)["id"]
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     return item_id
 
 
@@ -85,7 +85,11 @@ def test_stopping_a_download_in_the_queue_deletes_it_in_nzbget(
 def test_a_stopped_download_makes_the_entry_cancelled(indexer: Indexer) -> None:
     item_id = _sent(indexer)
     body = _cancel(indexer, item_id).json()
-    assert (body["status"], body["nzbget_id"], body["error_code"]) == ("cancelled", NZBGET_ID, None)
+    assert (body["status"], body["download_id"], body["error_code"]) == (
+        "cancelled",
+        str(NZBGET_ID),
+        None,
+    )
     assert body["finished_at"] == "2026-01-12T21:00:00Z"
 
 
@@ -125,7 +129,7 @@ def test_a_download_already_over_cannot_be_stopped(indexer: Indexer, nzbget: Fak
     )
     assert nzbget.edits == []
     shown = indexer.queue_item(item_id)
-    assert (shown["status"], shown["download_phase"]) == ("sent_to_nzbget", "completed")
+    assert (shown["status"], shown["download_phase"]) == ("sent_to_client", "completed")
 
 
 def test_a_download_nzbget_forgot_cannot_be_stopped(indexer: Indexer, nzbget: FakeNzbget) -> None:
@@ -134,7 +138,7 @@ def test_a_download_nzbget_forgot_cannot_be_stopped(indexer: Indexer, nzbget: Fa
     assert _cancel(indexer, item_id).status_code == 409
     assert nzbget.edits == []
     shown = indexer.queue_item(item_id)
-    assert (shown["status"], shown["download_gone"]) == ("sent_to_nzbget", True)
+    assert (shown["status"], shown["download_gone"]) == ("sent_to_client", True)
 
 
 def test_a_settled_download_is_refused_without_asking_nzbget(
@@ -153,7 +157,7 @@ def test_a_command_nzbget_refuses_leaves_the_entry_sent(
     nzbget.edit_result = False
     item_id = _sent(indexer)
     assert _cancel(indexer, item_id).status_code == 409
-    assert indexer.queue_item(item_id)["status"] == "sent_to_nzbget"
+    assert indexer.queue_item(item_id)["status"] == "sent_to_client"
 
 
 @pytest.mark.parametrize("method", ["listgroups", "editqueue"])
@@ -166,7 +170,7 @@ def test_an_unreachable_nzbget_is_a_502_and_changes_nothing(
     error = response.json()["error"]
     assert (response.status_code, error["code"]) == (502, "download_stop_failed")
     assert error["details"] == {"diagnostic": "connection_refused"}
-    assert indexer.queue_item(item_id)["status"] == "sent_to_nzbget"
+    assert indexer.queue_item(item_id)["status"] == "sent_to_client"
 
 
 def test_a_download_cannot_be_stopped_without_nzbget_settings(
@@ -178,7 +182,7 @@ def test_a_download_cannot_be_stopped_without_nzbget_settings(
     response = _cancel(indexer, item_id)
     assert (response.status_code, response.json()["error"]["code"]) == (
         409,
-        "nzbget_not_configured",
+        "client_not_configured",
     )
 
 
@@ -187,7 +191,7 @@ def test_a_stopped_download_can_be_retried(indexer: Indexer, pusher: FakePusher)
     _cancel(indexer, item_id)
     response = indexer.client.post(f"/api/queue/{item_id}/retry", headers=indexer.csrf)
     assert response.status_code == 200
-    assert indexer.wait_status(item_id, "sent_to_nzbget")["attempts"] == 2
+    assert indexer.wait_status(item_id, "sent_to_client")["attempts"] == 2
     assert len(pusher.calls) == 2
 
 
@@ -245,7 +249,7 @@ def test_an_entry_cancelled_while_sending_is_never_recorded_as_sent(
     held.set()
     _wait(lambda: nzbget.edits != [])
     shown = indexer.queue_item(item_id)
-    assert (shown["status"], shown["nzbget_id"], shown["error_code"]) == ("cancelled", None, None)
+    assert (shown["status"], shown["download_id"], shown["error_code"]) == ("cancelled", None, None)
 
 
 def test_a_delete_nzbget_refuses_after_a_cancelled_send_is_logged_as_an_error(

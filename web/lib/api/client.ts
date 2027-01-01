@@ -17,7 +17,7 @@ export class ApiError extends Error {
   readonly code: string;
   readonly details: ValidationDetail[] | undefined;
   readonly retryAfterSeconds: number | undefined;
-  /** `error.details.diagnostic` (object-shaped details, e.g. a failed NZBGet delivery). */
+  /** `error.details.diagnostic` (object-shaped details, e.g. a failed delivery to the download client). */
   readonly diagnostic: string | undefined;
 
   constructor(

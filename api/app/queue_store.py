@@ -15,12 +15,13 @@ from app.db import Database
 from app.download_models import DUPLICATE_DELETIONS, FINAL_PHASES, DownloadProgress
 from app.download_snapshot import encode_snapshot
 from app.rss_items import RssItem, item_from_row
+from app.settings_models import ClientKind
 from app.timefmt import to_iso
 
 TRIGGERABLE = ("indexed", "error", "cancelled")
 """Statuses from which a trigger or a retry queues the item."""
 RETRYABLE = ("error", "cancelled")
-REMOVABLE = ("sent_to_nzbget", "error", "cancelled")
+REMOVABLE = ("sent_to_client", "error", "cancelled")
 IN_PROGRESS = ("queued", "searching", "sending")
 MAX_QUEUE_ITEMS = 200
 DOWNLOAD_FOLLOW_DAYS = 7
@@ -29,7 +30,8 @@ _FINAL_MARKS = ", ".join("?" * len(FINAL_PHASES))
 _SETTLED_SQL = (
     "(download_gone_at IS NOT NULL OR COALESCE(download_phase, '') IN (" + _FINAL_MARKS + "))"
 )
-"""A sent download is settled once its phase is final or NZBGet forgot it (bound: FINAL_PHASES)."""
+"""A sent download is settled once its phase is final or its client forgot it (bound:
+FINAL_PHASES)."""
 
 ERROR_MESSAGES = {
     "item_incomplete": "The item has no file name or no group: it cannot be searched.",
@@ -39,8 +41,8 @@ ERROR_MESSAGES = {
     "nzb_not_found": "No NZB was found on Usenet for this item.",
     "search_failed": "The Usenet search failed.",
     "search_timeout": "The Usenet search timed out.",
-    "nzbget_failed": "NZBGet did not accept the NZB.",
-    "nzbget_not_configured": "NZBGet is not configured.",
+    "client_failed": "The download client did not accept the NZB.",
+    "client_not_configured": "The download client is not configured.",
     "usenet_not_configured": "The Usenet provider is not configured.",
     "interrupted": "The search was interrupted.",
     "internal_error": "Internal error while processing the item.",
@@ -50,7 +52,8 @@ ERROR_MESSAGES = {
 _REQUEUE_SQL = (
     "UPDATE rss_items SET status = 'queued', attempts = attempts + 1, triggered_at = ?,"
     " updated_at = ?, started_at = NULL, sending_at = NULL, finished_at = NULL, error_code = NULL,"
-    " error_message = NULL, nzbget_id = NULL, run_id = NULL, hidden_at = NULL,"
+    " error_message = NULL, download_client = NULL, download_id = NULL, run_id = NULL,"
+    " hidden_at = NULL,"
     " download_phase = NULL, download_snapshot = NULL, download_checked_at = NULL,"
     " download_gone_at = NULL, download_final_status = NULL"
     " WHERE id = ? AND status IN "
@@ -59,19 +62,20 @@ _REQUEUE_SQL = (
 _DUPLICATE_MARKS = ", ".join("?" * len(DUPLICATE_DELETIONS))
 _REDOWNLOAD_SQL = (
     _REQUEUE_SQL.replace("SET status = 'queued',", "SET status = 'queued', force_duplicate = 1,")
-    + "('sent_to_nzbget') AND download_final_status IN ("
+    + "('sent_to_client') AND download_client = 'nzbget' AND download_final_status IN ("
     + _DUPLICATE_MARKS
     + ")"
 )
-"""Requeue a sent entry deleted by NZBGet's duplicate check (bound: DUPLICATE_DELETIONS)."""
+"""Requeue a sent entry deleted by NZBGet's duplicate check (bound: DUPLICATE_DELETIONS); SABnzbd
+has no way to bypass its duplicate detection (ADR 0022)."""
 _CLEAR_SQL = (
     "UPDATE rss_items SET hidden_at = ?, updated_at = ? WHERE hidden_at IS NULL"  # noqa: S608
     " AND (status IN ('error', 'cancelled')"
-    " OR (status = 'sent_to_nzbget' AND " + _SETTLED_SQL + "))"
+    " OR (status = 'sent_to_client' AND " + _SETTLED_SQL + "))"
 )
 _FOLLOWED_SQL = (
-    "SELECT id, nzbget_id FROM rss_items WHERE status = 'sent_to_nzbget'"  # noqa: S608
-    " AND nzbget_id IS NOT NULL AND finished_at >= ?"
+    "SELECT id, download_client, download_id FROM rss_items WHERE status = 'sent_to_client'"  # noqa: S608
+    " AND download_id IS NOT NULL AND finished_at >= ?"
     " AND NOT " + _SETTLED_SQL + " ORDER BY id"
 )
 _ITEM_COLUMNS = ", ".join(f"i.{name}" for name in RssItem.__dataclass_fields__)
@@ -79,12 +83,12 @@ _ITEM_COLUMNS = ", ".join(f"i.{name}" for name in RssItem.__dataclass_fields__)
 _ENTRY_SQL = (
     f"SELECT {_ITEM_COLUMNS}, f.name AS feed_name,"  # noqa: S608 - columns of a dataclass
     " COALESCE(i.category_target, f.category_target, 'none') AS feed_target,"
-    " COALESCE(i.nzbget_category, f.nzbget_category) AS feed_nzbget_category,"
+    " COALESCE(i.client_category, f.client_category) AS feed_client_category,"
     " (SELECT COUNT(*) FROM queue_logs l WHERE l.item_id = i.id) AS log_lines"
     " FROM rss_items i LEFT JOIN rss_feeds f ON f.id = i.feed_id"
     " WHERE i.status != 'indexed' AND i.hidden_at IS NULL"
 )
-"""A visible entry of either source: RSS items take their target and NZBGet category from their
+"""A visible entry of either source: RSS items take their target and client category from their
 feed, manual entries from their own columns."""
 
 Transition = Literal["ok", "not_found", "refused"]
@@ -97,7 +101,7 @@ class QueueEntry:
     item: RssItem
     feed_name: str | None
     category_target: str
-    feed_nzbget_category: str | None
+    feed_client_category: str | None
     log_lines: int = 0
 
 
@@ -122,7 +126,7 @@ def _entry(row: sqlite3.Row) -> QueueEntry:
         item_from_row(row),
         row["feed_name"],
         row["feed_target"],
-        row["feed_nzbget_category"],
+        row["feed_client_category"],
         row["log_lines"],
     )
 
@@ -173,7 +177,7 @@ class QueueStore:
         """Queue an item grabbed through the Newznab download link.
 
         `indexed`, `error` and `cancelled` items become `queued` (attempts + 1) in one
-        conditional UPDATE; `queued`, `searching`, `sending` and `sent_to_nzbget` items are
+        conditional UPDATE; `queued`, `searching`, `sending` and `sent_to_client` items are
         left as they are. An item without a file name or a group cannot be searched: it is
         marked `item_incomplete` instead.
         """
@@ -227,7 +231,7 @@ class QueueStore:
     async def force_redownload(self, item_id: int, now: datetime) -> Transition:
         """Sent entry whose NZB NZBGet's duplicate check deleted -> `queued`, forced (ADR 0019).
 
-        Only `sent_to_nzbget` with a final NZBGet status in `DUPLICATE_DELETIONS`: the entry is
+        Only `sent_to_client` to NZBGet with a final status in `DUPLICATE_DELETIONS`: the entry is
         processed again like a retry (attempts + 1, download state cleared, priority kept), and
         its next send disables NZBGet's duplicate check. Any other visible entry is refused.
         """
@@ -249,8 +253,8 @@ class QueueStore:
 
         Returns the previous status and run id so the caller can stop the run of a
         `searching` item (the status is written first: the worker then sees it is cancelled).
-        A `sending` entry is left to the worker: if NZBGet accepts the NZB anyway, the worker
-        cannot record it as sent and deletes it from NZBGet.
+        A `sending` entry is left to the worker: if the client accepts the NZB anyway, the worker
+        cannot record it as sent and deletes it from the client.
         """
         stamp = to_iso(now)
 
@@ -272,20 +276,20 @@ class QueueStore:
 
         return await self._db.run(work)
 
-    async def cancel_download(self, item_id: int, nzbget_id: int, now: datetime) -> bool:
-        """`sent_to_nzbget` -> `cancelled` once its download was stopped in NZBGet (ADR 0020).
+    async def cancel_download(self, item_id: int, download_id: str, now: datetime) -> bool:
+        """`sent_to_client` -> `cancelled` once its download was stopped in its client (ADR 0020).
 
-        Only for the same NZBID (a retry may have sent another one meanwhile); the NZBGet id and
-        the stored download state are kept, so the details still show where it stopped.
+        Only for the same client id (a retry may have sent another one meanwhile); the client id
+        and the stored download state are kept, so the details still show where it stopped.
         """
         return await self._update(
             item_id,
-            ("sent_to_nzbget",),
+            ("sent_to_client",),
             "status = 'cancelled', finished_at = ?",
             (to_iso(now),),
             now,
-            extra_where=" AND nzbget_id = ?",
-            extra_values=(nzbget_id,),
+            extra_where=" AND download_id = ?",
+            extra_values=(download_id,),
         )
 
     async def hide(self, item_id: int, now: datetime) -> Transition:
@@ -297,7 +301,7 @@ class QueueStore:
                 return "not_found"
             changed = conn.execute(
                 "UPDATE rss_items SET hidden_at = ?, updated_at = ? WHERE id = ?"
-                " AND status IN ('sent_to_nzbget', 'error', 'cancelled')",
+                " AND status IN ('sent_to_client', 'error', 'cancelled')",
                 (stamp, stamp, item_id),
             ).rowcount
             return "ok" if changed else "refused"
@@ -305,7 +309,7 @@ class QueueStore:
         return await self._db.run(work)
 
     async def clear_finished(self, now: datetime) -> int:
-        """Hide every finished entry (ADR 0014): `error`, `cancelled`, or `sent_to_nzbget` with a
+        """Hide every finished entry (ADR 0014): `error`, `cancelled`, or `sent_to_client` with a
         settled download. Queued, searching, sending and still downloading entries stay.
         Returns the number of entries hidden.
         """
@@ -321,23 +325,24 @@ class QueueStore:
 
     # --- download tracking (ADR 0014) --------------------------------------------------------
 
-    async def followed_downloads(self, now: datetime) -> list[tuple[int, int]]:
-        """`(item id, NZBID)` of the sent entries not settled and sent less than 7 days ago."""
+    async def followed_downloads(self, now: datetime) -> list[tuple[int, str | None, str]]:
+        """`(item id, client, client id)` of the sent entries not settled and sent less than 7
+        days ago."""
         cutoff = to_iso(now - timedelta(days=DOWNLOAD_FOLLOW_DAYS))
 
-        def work(conn: sqlite3.Connection) -> list[tuple[int, int]]:
+        def work(conn: sqlite3.Connection) -> list[tuple[int, str | None, str]]:
             rows = conn.execute(
                 _FOLLOWED_SQL,
                 (cutoff, *FINAL_PHASES),
             )
-            return [(r["id"], r["nzbget_id"]) for r in rows]
+            return [(r["id"], r["download_client"], r["download_id"]) for r in rows]
 
         return await self._db.run(work)
 
     async def store_download(
-        self, item_id: int, nzbget_id: int, progress: DownloadProgress, now: datetime
+        self, item_id: int, download_id: str, progress: DownloadProgress, now: datetime
     ) -> bool:
-        """Keep the last progress read from NZBGet; False if the entry lost that NZBID."""
+        """Keep the last progress read from the client; False if the entry lost that id."""
         stamp = to_iso(now)
         values = (progress.phase, encode_snapshot(progress), progress.final_status, stamp)
 
@@ -347,25 +352,25 @@ class QueueStore:
                     "UPDATE rss_items SET download_phase = ?, download_snapshot = ?,"
                     " download_final_status = ?, download_checked_at = ?,"
                     " download_gone_at = NULL WHERE id = ?"
-                    " AND status = 'sent_to_nzbget' AND nzbget_id = ?",
-                    (*values, item_id, nzbget_id),
+                    " AND status = 'sent_to_client' AND download_id = ?",
+                    (*values, item_id, download_id),
                 ).rowcount
                 > 0
             )
 
         return await self._db.run(work)
 
-    async def mark_download_gone(self, item_id: int, nzbget_id: int, now: datetime) -> bool:
-        """NZBGet no longer knows the NZB: settle the entry, the last snapshot is kept."""
+    async def mark_download_gone(self, item_id: int, download_id: str, now: datetime) -> bool:
+        """The client no longer knows the NZB: settle the entry, the last snapshot is kept."""
         stamp = to_iso(now)
 
         def work(conn: sqlite3.Connection) -> bool:
             return (
                 conn.execute(
                     "UPDATE rss_items SET download_gone_at = ?, download_checked_at = ?"
-                    " WHERE id = ? AND status = 'sent_to_nzbget' AND nzbget_id = ?"
+                    " WHERE id = ? AND status = 'sent_to_client' AND download_id = ?"
                     " AND download_gone_at IS NULL",
-                    (stamp, stamp, item_id, nzbget_id),
+                    (stamp, stamp, item_id, download_id),
                 ).rowcount
                 > 0
             )
@@ -432,15 +437,18 @@ class QueueStore:
             item_id, ("searching",), "status = 'sending', sending_at = ?", (to_iso(now),), now
         )
 
-    async def mark_sent(self, item_id: int, nzbget_id: int, now: datetime) -> bool:
-        """`sending` -> `sent_to_nzbget`, only once NZBGet returned its id (a forced re-download
-        is then done: the next send checks duplicates again)."""
+    async def mark_sent(
+        self, item_id: int, client: ClientKind, download_id: str, now: datetime
+    ) -> bool:
+        """`sending` -> `sent_to_client`, only once the client returned its id, recorded with the
+        client (ADR 0022; a forced re-download is then done: the next send checks duplicates
+        again)."""
         return await self._update(
             item_id,
             ("sending",),
-            "status = 'sent_to_nzbget', nzbget_id = ?, finished_at = ?, error_code = NULL,"
-            " error_message = NULL, force_duplicate = 0",
-            (nzbget_id, to_iso(now)),
+            "status = 'sent_to_client', download_client = ?, download_id = ?, finished_at = ?,"
+            " error_code = NULL, error_message = NULL, force_duplicate = 0",
+            (client, download_id, to_iso(now)),
             now,
         )
 

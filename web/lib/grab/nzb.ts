@@ -37,12 +37,12 @@ export async function readNzbFile(file: File): Promise<{ base64: string } | { is
 
 /** Fields of step 2 for an NZB file. */
 export interface NzbFormValues {
-  /** Release name, sent as the NZB title to NZBGet. Mandatory. */
+  /** Release name, sent as the NZB title to the download client. Mandatory. */
   title: string;
   /** Optional; prefilled from the NZB or its file name, never stored in the browser. */
   referencePassword: string;
   categoryTarget: CategoryTarget;
-  /** Category label of the NZB (display, and sent so that a rule's NZBGet category applies). */
+  /** Category label of the NZB (display, and sent so that a rule's client category applies). */
   categoryLabel: string;
 }
 

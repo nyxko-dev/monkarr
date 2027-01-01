@@ -117,7 +117,7 @@ class RunRequest(BaseModel):
     category_target: CategoryTarget = "none"
     category_label: str | None = Field(default=None, max_length=MAX_FIELD_LENGTH)
     """Forum category label, used only to apply a rule's own NZBGet category."""
-    nzbget_category: str | None = Field(default=None, max_length=MAX_FIELD_LENGTH)
+    client_category: str | None = Field(default=None, max_length=MAX_FIELD_LENGTH)
     """Optional NZBGet category forced for this search (else resolved from the Settings)."""
 
     @field_validator(
@@ -126,7 +126,7 @@ class RunRequest(BaseModel):
         "poster",
         "post_date",
         "category_label",
-        "nzbget_category",
+        "client_category",
         mode="before",
     )
     @classmethod
@@ -134,7 +134,7 @@ class RunRequest(BaseModel):
         """Trim edge whitespace of plain text fields (never of the secret)."""
         return value.strip() if isinstance(value, str) else value
 
-    @field_validator("subject", "title", "poster", "category_label", "nzbget_category")
+    @field_validator("subject", "title", "poster", "category_label", "client_category")
     @classmethod
     def _text_fields_valid(cls, value: str | None) -> str | None:
         if value is None:

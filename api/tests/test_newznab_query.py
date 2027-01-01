@@ -13,7 +13,7 @@ def _item(release: str = "Serie.Fictive.S01E02.1080p", title: str = "Titre") -> 
         filename="F", groups=["a.b.c"], password_enc=None, language=None, subtitles=None,
         category_label=None, pub_date=None, link=None, status="indexed", attempts=0,
         triggered_at=None, started_at=None, finished_at=None, error_code=None,
-        error_message=None, nzbget_id=None, run_id=None, hidden_at=None, created_at="x",
+        error_message=None, download_id=None, run_id=None, hidden_at=None, created_at="x",
         updated_at="x", last_seen_at="x",
     )  # fmt: skip
 

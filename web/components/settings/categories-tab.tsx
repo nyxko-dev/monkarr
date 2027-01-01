@@ -37,8 +37,8 @@ interface CategoriesTabProps {
 
 /** Initial rules (R5.1) restored by the "Restore default rules" button. */
 const DEFAULT_RULES: CategorySettings["rules"] = [
-  { pattern: "*Séries*", target: "sonarr", nzbget_category: null },
-  { pattern: "*Films*", target: "radarr", nzbget_category: null },
+  { pattern: "*Séries*", target: "sonarr", client_category: null },
+  { pattern: "*Films*", target: "radarr", client_category: null },
 ];
 
 export function CategoriesTab({ settings, onSaved }: CategoriesTabProps) {
@@ -281,7 +281,7 @@ export function CategoriesTab({ settings, onSaved }: CategoriesTabProps) {
                     key: newRuleKey(),
                     pattern: r.pattern,
                     target: r.target,
-                    nzbgetCategory: r.nzbget_category ?? "",
+                    nzbgetCategory: r.client_category ?? "",
                   })),
                 })
               }

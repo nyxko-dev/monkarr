@@ -11,30 +11,16 @@ import base64
 import json
 from dataclasses import dataclass
 
-from pydantic import SecretStr
-
 from app.api_models import ConnectionDiagnostic
+from app.download_client import AppendRequest
 from app.nzbget_rpc import post_jsonrpc
 from app.settings_models import NzbgetSettings
+
+__all__ = ["AppendRequest", "PushResult", "build_append_body", "push_nzb"]
 
 PUSH_TIMEOUT_SECONDS = 60.0
 ADD_PAUSED = False
 """Same value the generated binary configuration used (`addpaused = false`)."""
-
-
-@dataclass(frozen=True, repr=False)
-class AppendRequest:
-    """What to append. Holds the NZB and a secret: never log or serialize it."""
-
-    title: str
-    nzb: bytes
-    category: str | None
-    password: SecretStr | None
-    force_duplicate: bool = False
-    """True: NZBGet's duplicate check is disabled (`DupeMode` `FORCE`, ADR 0019)."""
-
-    def __repr__(self) -> str:
-        return "AppendRequest(...)"
 
 
 @dataclass(frozen=True)

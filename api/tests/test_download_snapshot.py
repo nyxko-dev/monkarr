@@ -10,9 +10,10 @@ NOW = datetime(2026, 1, 12, 21, 0, tzinfo=UTC)
 
 def _progress(messages: list[DownloadMessage] | None = None) -> DownloadProgress:
     return DownloadProgress(
-        nzbget_id=41,
+        client="nzbget",
+        download_id="41",
         phase="failed",
-        nzbget_status="FAILURE/PAR",
+        client_status="FAILURE/PAR",
         total_bytes=10,
         downloaded_bytes=10,
         remaining_bytes=None,

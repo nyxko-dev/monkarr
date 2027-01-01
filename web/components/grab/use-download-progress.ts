@@ -20,7 +20,7 @@ export interface DownloadProgressState {
 }
 
 /**
- * Polls the NZBGet progress of a sent queue entry (none while `key` is null): every 2 s, every 10 s after 3 consecutive errors,
+ * Polls the download progress of a sent queue entry (none while `key` is null): every 2 s, every 10 s after 3 consecutive errors,
  * paused while the tab is hidden, stopped on a terminal phase and on unmount. The last good
  * response is kept when a poll fails.
  */
@@ -68,7 +68,7 @@ export function useDownloadProgress(
         if (stopped) return;
         failures = 0;
         setState({ progress, error: null });
-        // A saved snapshot (NZBGet forgot the NZB, ADR 0014) will not change: no more polls.
+        // A saved snapshot (the client forgot the NZB, ADR 0014) will not change: no more polls.
         if (!progress.saved && !TERMINAL_DOWNLOAD_PHASES.includes(progress.phase)) schedule(POLL_INTERVAL_MS);
       } catch (error) {
         if (stopped) return;

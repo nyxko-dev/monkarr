@@ -1,7 +1,7 @@
 /**
  * Steps of a queue entry as the UI shows them (ADR 0013 §6):
- * queued, searching, sending, downloading in NZBGet, done; an entry that failed or was
- * cancelled stops at the step where it was (a cancelled entry that NZBGet received stops at
+ * queued, searching, sending, downloading in the download client, done; an entry that failed or was
+ * cancelled stops at the step where it was (a cancelled entry that its client received stops at
  * downloading, one cancelled while it was sent at sending; ADR 0020).
  */
 import type { DownloadPhase, QueueItem } from "@/lib/api/types";
@@ -17,27 +17,27 @@ export interface EntryStep {
 }
 
 /** Error codes raised while sending the NZB (the rest of the failures happen while searching). */
-const SENDING_ERRORS: readonly string[] = ["nzbget_failed", "nzbget_not_configured"];
+const SENDING_ERRORS: readonly string[] = ["client_failed", "client_not_configured"];
 
-/** Final NZBGet phases of a download that did not end well. */
+/** Final phases of a download that did not end well. */
 const FAILED_PHASES: readonly DownloadPhase[] = ["failed", "deleted"];
-/** Final NZBGet phases after which the download is over and fine ("warning" is a done download). */
+/** Final phases after which the download is over and fine ("warning" is a done download). */
 const FINISHED_PHASES: readonly DownloadPhase[] = ["completed", "warning"];
 
 /** Fields that tell where an entry stopped; the send fields are optional for older callers. */
-type StopFields = Pick<QueueItem, "started_at" | "error_code"> & Partial<Pick<QueueItem, "sending_at" | "nzbget_id">>;
+type StopFields = Pick<QueueItem, "started_at" | "error_code"> & Partial<Pick<QueueItem, "sending_at" | "download_id">>;
 
 /** Index (in `STEP_IDS`) of the step an entry that is not running any more stopped at. */
 function stoppedAt(item: StopFields): number {
   if (item.error_code !== null && SENDING_ERRORS.includes(item.error_code)) return STEP_IDS.indexOf("sending");
-  if (item.nzbget_id != null) return STEP_IDS.indexOf("downloading");
+  if (item.download_id != null) return STEP_IDS.indexOf("downloading");
   if (item.sending_at != null) return STEP_IDS.indexOf("sending");
   if (item.started_at === null) return STEP_IDS.indexOf("queued");
   return STEP_IDS.indexOf("searching");
 }
 
 /**
- * The steps of an entry. `phase` is the NZBGet phase of a sent entry (null while unknown or
+ * The steps of an entry. `phase` is the download phase of a sent entry (null while unknown or
  * not sent): it tells downloading from done, or a failed download. An NZB file entry (ADR 0018)
  * is never searched: it has no "searching" step, and its short `searching` status (or a stop
  * there) shows on "sending".
@@ -75,7 +75,7 @@ function searchSteps(
     case "sending":
       index = 2;
       break;
-    case "sent_to_nzbget":
+    case "sent_to_client":
       if (phase !== null && FINISHED_PHASES.includes(phase)) index = STEP_IDS.length; // everything done
       else {
         index = 3;

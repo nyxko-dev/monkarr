@@ -16,6 +16,8 @@ vi.mock("@/lib/api/endpoints", () => endpoints);
 const SETTINGS: PublicSettings = {
   usenet: { host: "news.example.invalid", port: 563, ssl: true, username: "user", password: { configured: true }, connections: 4 },
   nzbget: { host: "nzbget", port: 6789, ssl: false, username: null, password: { configured: false } },
+  download_client: { active: "nzbget" },
+  sabnzbd: { host: "sabnzbd", port: 8080, ssl: false, url_base: "", api_key: { configured: false } },
   categories: { sonarr_category: "tv", radarr_category: "movies", rules: [] },
   search_window: { timestamp_hours_back: 1, timestamp_hours_forward: 1, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3 },
   indexer: { api_key_configured: true, public_url: null, rss_cache_seconds: 300 },
@@ -147,10 +149,10 @@ describe("Indexer tab", () => {
     expect(endpoints.updateSettings).not.toHaveBeenCalled();
   });
 
-  it("shows the Prowlarr, Sonarr/Radarr and NZBGet setup help", async () => {
+  it("shows the Prowlarr, Sonarr/Radarr and download client setup help", async () => {
     await openTab();
     expect(screen.getByText(/^Prowlarr: add an indexer of type Generic Newznab/)).toBeInTheDocument();
-    expect(screen.getByText(/must NOT be NZBGet's NzbDir/)).toBeInTheDocument();
-    expect(screen.getByText(/through their NZBGet download client/)).toBeInTheDocument();
+    expect(screen.getByText(/must NOT be a folder your download client watches/)).toBeInTheDocument();
+    expect(screen.getByText(/through their NZBGet or SABnzbd download client/)).toBeInTheDocument();
   });
 });

@@ -6,8 +6,8 @@ import { CircleAlert, CircleCheck, CircleX, Loader } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import type { DownloadProgressState } from "@/components/grab/use-download-progress";
-import { describeApiError, describeNzbgetReason } from "@/lib/api/errors";
-import type { DownloadProgress } from "@/lib/api/types";
+import { describeApiError, describeClientReason } from "@/lib/api/errors";
+import { CLIENT_LABELS, type ClientKind, type DownloadProgress } from "@/lib/api/types";
 import { formatBytes, formatLocalDateTime, formatDuration, formatPermille, formatRate } from "@/lib/format";
 import { finalStatusText, PHASE_KEYS, PHASE_TONES, stageLabel, type PhaseTone } from "@/lib/grab/download";
 import { useI18n } from "@/lib/i18n/provider";
@@ -58,11 +58,12 @@ function Stat({ label, children, alert }: { label: string; children: ReactNode; 
   );
 }
 
-/** Final outcome message once NZBGet is done with the item. */
+/** Final outcome message once the download client is done with the item. */
 function Outcome({ progress }: { progress: DownloadProgress }) {
   const i18n = useI18n();
   const { t } = i18n;
   const { phase, final_status: status } = progress;
+  const client = CLIENT_LABELS[progress.client];
   if (phase === "completed") {
     return (
       <Alert variant="success">
@@ -84,10 +85,10 @@ function Outcome({ progress }: { progress: DownloadProgress }) {
   const variant = phase === "warning" ? "warning" : "destructive";
   const headline =
     phase === "warning"
-      ? t("download.outcome.warning")
+      ? t("download.outcome.warning", { client })
       : phase === "failed"
         ? t("download.outcome.failed")
-        : t("download.outcome.deleted");
+        : t("download.outcome.deleted", { client });
   const Icon = phase === "warning" ? CircleAlert : CircleX;
   return (
     <Alert variant={variant} role={phase === "warning" ? "status" : "alert"} data-outcome={phase}>
@@ -106,14 +107,21 @@ function Outcome({ progress }: { progress: DownloadProgress }) {
   );
 }
 
-function Messages({ messages }: { messages: DownloadProgress["messages"] }) {
+const MESSAGE_STYLES = {
+  error: "border-destructive bg-destructive/10",
+  warning: "border-warning bg-warning/10",
+  info: "border-border bg-muted/40",
+} as const;
+const MESSAGE_BADGES = { error: "destructive", warning: "warning", info: "secondary" } as const;
+
+function Messages({ messages, client }: { messages: DownloadProgress["messages"]; client: string }) {
   const { t, locale } = useI18n();
   const titleId = useId();
   if (messages.length === 0) return null;
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-2">
       <h3 id={titleId} className="text-sm font-semibold">
-        {t("download.messages.title")}
+        {t("download.messages.title", { client })}
       </h3>
       <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-lg border p-2">
         {messages.map((message, index) => (
@@ -122,13 +130,15 @@ function Messages({ messages }: { messages: DownloadProgress["messages"] }) {
             data-kind={message.kind}
             className={cn(
               "flex flex-wrap items-baseline gap-x-2 rounded-md border-l-4 px-2 py-1 text-sm",
-              message.kind === "error"
-                ? "border-destructive bg-destructive/10"
-                : "border-warning bg-warning/10",
+              MESSAGE_STYLES[message.kind],
             )}
           >
-            <Badge variant={message.kind === "error" ? "destructive" : "warning"}>
-              {message.kind === "error" ? t("download.messages.error") : t("download.messages.warning")}
+            <Badge variant={MESSAGE_BADGES[message.kind]}>
+              {message.kind === "error"
+                ? t("download.messages.error")
+                : message.kind === "warning"
+                  ? t("download.messages.warning")
+                  : t("download.messages.info")}
             </Badge>
             <time dateTime={message.time} className="text-xs text-muted-foreground">
               {formatLocalDateTime(message.time, locale) ?? message.time}
@@ -142,17 +152,19 @@ function Messages({ messages }: { messages: DownloadProgress["messages"] }) {
 }
 
 /**
- * Live NZBGet progress of the sent NZB. The state comes from the single poller of the search
+ * Live progress of the sent NZB in its download client (`client`: the one the entry was sent to,
+ * until the first answer names it). The state comes from the single poller of the search
  * process provider (see `useDownloadProgress`): the panel itself never polls.
  */
-export function DownloadProgressPanel({ state }: { state: DownloadProgressState }) {
+export function DownloadProgressPanel({ state, client: expected }: { state: DownloadProgressState; client: ClientKind }) {
   const i18n = useI18n();
   const { t, locale } = i18n;
   const { progress, error } = state;
+  const client = CLIENT_LABELS[progress?.client ?? expected];
   const titleId = useId(); // several panels can be on one page (queue)
 
   const notice = error
-    ? (describeNzbgetReason(error.error, i18n) ?? describeApiError(error.error, i18n))
+    ? (describeClientReason(error.error, i18n) ?? describeApiError(error.error, i18n))
     : null;
 
   return (
@@ -164,13 +176,13 @@ export function DownloadProgressPanel({ state }: { state: DownloadProgressState 
       {progress === null ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           {error ? null : <Loader aria-hidden="true" className="size-4 animate-spin" />}
-          {error ? t("download.progress.unavailable") : t("download.progress.loading")}
+          {error ? t("download.progress.unavailable") : t("download.progress.loading", { client })}
         </p>
       ) : (
         <>
           {progress.saved ? (
             <Alert variant="warning" role="status" data-saved="">
-              <AlertDescription>{t("download.saved")}</AlertDescription>
+              <AlertDescription>{t("download.saved", { client })}</AlertDescription>
             </Alert>
           ) : null}
           {/* Only the phase is announced: the numbers change every poll and would flood a reader. */}
@@ -244,7 +256,7 @@ export function DownloadProgressPanel({ state }: { state: DownloadProgressState 
           ) : null}
 
           <Outcome progress={progress} />
-          <Messages messages={progress.messages} />
+          <Messages messages={progress.messages} client={client} />
         </>
       )}
 

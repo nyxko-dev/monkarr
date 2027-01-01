@@ -19,6 +19,7 @@ import { createFeed, testFeed, updateFeed } from "@/lib/api/endpoints";
 import type { CategoryTarget, Feed, MediaType } from "@/lib/api/types";
 import { useI18n } from "@/lib/i18n/provider";
 import { issueMessage } from "@/lib/issue-messages";
+import { settingsTabHref } from "@/lib/settings/tabs";
 import {
   buildFeedTest,
   buildFeedWrite,
@@ -272,7 +273,7 @@ export function FeedForm({ feed, byparrUrl, onSaved, onCancel }: FeedFormProps) 
             {byparrUrl === null ? (
               <span className={values.useByparr ? "text-destructive" : "text-muted-foreground"}>
                 {values.useByparr ? t("feeds.byparr.missingInUse") : t("feeds.byparr.missing")}{" "}
-                <Link href="/settings" className="underline underline-offset-4">
+                <Link href={settingsTabHref("byparr")} className="underline underline-offset-4">
                   {t("feeds.byparr.settingsLink")}
                 </Link>
               </span>

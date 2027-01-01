@@ -15,7 +15,7 @@ The new download page asked for the same search fields whatever the user gave it
    - **summary**: files, size, segments, groups, posters, post date, PAR2, shown in the side panel.
    Step ② then shows only the release, the destination, the password and "Jump the queue".
 4. **Duplicates**: the SHA-256 of the file is compared with the NZB files already in the queue or its history; a match is a warning with a link to that entry, never a refusal.
-5. **Queue entry without search**: `POST /api/queue/nzb` stores the entry like a manual one (`source = 'manual'` in the table) with two more columns, `nzb_enc` (the NZB compressed then sealed with `MONKARR_SECRET_KEY`) and `nzb_sha256` (schema v2); the API names its source `nzb`. The worker skips the search: `queued` → `sending` → `sent_to_nzbget`, with the NZB as given. Only NZBGet must be configured. The NZB is purged with the entry, like the password.
+5. **Queue entry without search**: `POST /api/queue/nzb` stores the entry like a manual one (`source = 'manual'` in the table) with two more columns, `nzb_enc` (the NZB compressed then sealed with `MONKARR_SECRET_KEY`) and `nzb_sha256` (schema v2); the API names its source `nzb`. The worker skips the search: `queued` → `sending` → `sent_to_client`, with the NZB as given. Only NZBGet must be configured. The NZB is purged with the entry, like the password.
 6. **Queue view**: an NZB file entry has the badge "NZB file" and no "Searching" step.
 
 ## Consequence

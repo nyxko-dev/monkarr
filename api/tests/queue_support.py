@@ -1,4 +1,4 @@
-"""Fixtures of the Newznab / queue tests: feed upstream, fake NZBGet, a ready-to-use indexer.
+"""Fixtures of the Newznab / queue tests: feed upstream, fake NZBGet / SABnzbd, a ready indexer.
 
 Everything is fictional: `.invalid` hosts, made-up releases, a fake nzb-monkey-go binary and a
 fake NZBGet transport (no real network).
@@ -161,6 +161,7 @@ def build_indexer(
     worker: bool,
     env: dict[str, str] | None = None,
     nzbget: object | None = None,
+    sabnzbd: object | None = None,
 ) -> Indexer:
     options = dataclasses.replace(
         service_options,
@@ -169,6 +170,7 @@ def build_indexer(
         worker_poll_seconds=0.05,
         worker_enabled=worker,
         nzbget_transport=nzbget,  # type: ignore[arg-type]
+        sabnzbd_transport=sabnzbd,  # type: ignore[arg-type]
     )
     client = client_factory(env=env, options=options)
     csrf = {CSRF_HEADER: login(client)}

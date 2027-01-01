@@ -1,6 +1,6 @@
 """Download progress with a short per-run cache.
 
-Several browser tabs (or a fast poll) must not hammer NZBGet: the progress of a
+Several browser tabs (or a fast poll) must not hammer the download client: the progress of a
 run is computed at most once per `CACHE_SECONDS`, and concurrent requests of the
 same run share that one computation. Failures are not cached.
 """
@@ -11,9 +11,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from app.download_client import DownloadClient
 from app.download_models import DownloadProgress
-from app.nzbget_progress import JsonRpcTransport, NzbgetProgressClient
-from app.settings_models import NzbgetSettings
 
 CACHE_SECONDS = 1.0
 
@@ -26,32 +25,30 @@ class _Slot:
 
 
 class DownloadProgressService:
-    """`get` = cached `NzbgetProgressClient.fetch`, keyed by run id."""
+    """`get` = cached `DownloadClient.find`, keyed by run id."""
 
     def __init__(
         self,
-        transport: JsonRpcTransport,
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
-        self._client = NzbgetProgressClient(transport)
         self._clock = clock
         self._now = now
         self._slots: dict[str, _Slot] = {}
 
     async def get(
-        self, run_id: str, settings: NzbgetSettings, nzbget_id: int
+        self, run_id: str, client: DownloadClient, download_id: str
     ) -> DownloadProgress | None:
-        """Progress of the run's NZB, None if NZBGet does not have it (not cached).
+        """Progress of the run's NZB, None if the client does not have it (not cached).
 
-        Raises NzbgetProgressError if NZBGet cannot be read.
+        Raises DownloadClientError if the client cannot be read.
         """
         self._sweep()
         slot = self._slots.setdefault(run_id, _Slot())
         async with slot.lock:
             if slot.value is not None and self._clock() - slot.computed_at < CACHE_SECONDS:
                 return slot.value
-            value = await self._client.find(settings, nzbget_id, self._now())
+            value = await client.find(download_id, self._now())
             if value is None:
                 return None
             slot.value, slot.computed_at = value, self._clock()

@@ -39,7 +39,7 @@ def _wait_done(indexer: Indexer, item_id: int | str, timeout: float = 15.0) -> d
 
 def _sent(indexer: Indexer, **overrides: Any) -> int:
     item_id: int = launch(indexer, **overrides)["id"]
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     return item_id
 
 
@@ -176,7 +176,7 @@ def test_an_rss_entry_has_a_log_too(indexer: Indexer) -> None:
     indexer.add_feed()
     item_id = indexer.item_ids(q="S01E02")["Serie.Fictive.S01E02.1080p"]
     indexer.trigger(item_id)
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     assert _messages(indexer, item_id)[-1] == "Sent to NZBGet (id 41)"
 
 
@@ -269,7 +269,7 @@ def _failed_then_retried(indexer: Indexer) -> int:
     _wait_done(indexer, item_id)
     indexer.binary.configure()
     _retry(indexer, item_id)
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     _wait_done(indexer, item_id)
     return item_id
 

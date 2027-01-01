@@ -18,9 +18,9 @@ const GB = 1024 ** 3;
 
 function progress(over: Partial<DownloadProgress> = {}): DownloadProgress {
   return {
-    nzbget_id: 42,
+    client: "nzbget", download_id: "42",
     phase: "downloading",
-    nzbget_status: "DOWNLOADING",
+    client_status: "DOWNLOADING",
     total_bytes: 4 * GB,
     downloaded_bytes: 1.5 * GB,
     remaining_bytes: 2.5 * GB,
@@ -45,7 +45,7 @@ const loadProgress = (key: string, signal: AbortSignal) => endpoints.getDownload
 
 /** The panel next to its poller, as the queue entry details mount them. */
 function PanelWithPoller() {
-  return <DownloadProgressPanel state={useDownloadProgress("r1", loadProgress)} />;
+  return <DownloadProgressPanel state={useDownloadProgress("r1", loadProgress)} client="nzbget" />;
 }
 
 function renderPanel() {
@@ -111,7 +111,7 @@ describe("download polling", () => {
   });
 
   it("backs off to 10 seconds after 3 consecutive errors", async () => {
-    endpoints.getDownloadProgress.mockRejectedValue(new ApiError(502, "nzbget_failed", "x"));
+    endpoints.getDownloadProgress.mockRejectedValue(new ApiError(502, "client_failed", "x"));
     renderPanel();
     await flush();
     await advance(2000);
@@ -125,9 +125,9 @@ describe("download polling", () => {
 
   it("goes back to 2 seconds after a success", async () => {
     endpoints.getDownloadProgress
-      .mockRejectedValueOnce(new ApiError(502, "nzbget_failed", "x"))
-      .mockRejectedValueOnce(new ApiError(502, "nzbget_failed", "x"))
-      .mockRejectedValueOnce(new ApiError(502, "nzbget_failed", "x"))
+      .mockRejectedValueOnce(new ApiError(502, "client_failed", "x"))
+      .mockRejectedValueOnce(new ApiError(502, "client_failed", "x"))
+      .mockRejectedValueOnce(new ApiError(502, "client_failed", "x"))
       .mockResolvedValue(progress());
     renderPanel();
     await flush();
@@ -360,7 +360,7 @@ describe("polling errors", () => {
   it("shows the diagnostic of a 502 without removing the last data", async () => {
     endpoints.getDownloadProgress
       .mockResolvedValueOnce(progress({ percent: 61 }))
-      .mockRejectedValue(new ApiError(502, "nzbget_failed", "x", { diagnostic: "timeout" }));
+      .mockRejectedValue(new ApiError(502, "client_failed", "x", { diagnostic: "timeout" }));
     renderPanel();
     await flush();
     await advance(2000);
@@ -374,7 +374,7 @@ describe("polling errors", () => {
   it("clears the notice at the next success", async () => {
     endpoints.getDownloadProgress
       .mockResolvedValueOnce(progress())
-      .mockRejectedValueOnce(new ApiError(502, "nzbget_failed", "x", { diagnostic: "timeout" }))
+      .mockRejectedValueOnce(new ApiError(502, "client_failed", "x", { diagnostic: "timeout" }))
       .mockResolvedValue(progress());
     renderPanel();
     await flush();
@@ -390,12 +390,12 @@ describe("polling errors", () => {
     renderPanel();
     await flush();
     expect(screen.getByTestId("download-poll-error")).toHaveTextContent(
-      "NZBGet ne connaît pas (encore) ce téléchargement.",
+      "Le client de téléchargement ne connaît pas (encore) ce téléchargement.",
     );
   });
 
   it("shows no data and a neutral text when the first poll fails", async () => {
-    endpoints.getDownloadProgress.mockRejectedValue(new ApiError(502, "nzbget_failed", "x", { diagnostic: "auth_failed" }));
+    endpoints.getDownloadProgress.mockRejectedValue(new ApiError(502, "client_failed", "x", { diagnostic: "auth_failed" }));
     renderPanel();
     await flush();
     expect(screen.queryByRole("progressbar")).toBeNull();

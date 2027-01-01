@@ -4,13 +4,13 @@
 
 <p align="center"><a href="https://github.com/nyxko-dev/monkarr">GitHub</a> · <a href="https://github.com/nyxko-dev/monkarr/pkgs/container/monkarr">Container image</a> · <a href="https://github.com/nyxko-dev/monkarr/releases">Releases</a></p>
 
-Monkarr (*nzb-monkey* + *arr*) is a small self-hosted web app that turns forum information into a Usenet download. Paste a screenshot (local OCR), paste the forum text, or type the few fields yourself: Monkarr prefills the post details, you check them and add the request to the queue. [nzb-monkey-go](https://github.com/Tensai75/nzb-monkey-go) then searches the post live, directly in the Usenet groups of your provider (**direct search**), and Monkarr sends the NZB to **NZBGet** in your Sonarr or Radarr category, with each step and its log visible in the queue.
+Monkarr (*nzb-monkey* + *arr*) is a small self-hosted web app that turns forum information into a Usenet download. Paste a screenshot (local OCR), paste the forum text, or type the few fields yourself: Monkarr prefills the post details, you check them and add the request to the queue. [nzb-monkey-go](https://github.com/Tensai75/nzb-monkey-go) then searches the post live, directly in the Usenet groups of your provider (**direct search**), and Monkarr sends the NZB to **NZBGet** or **SABnzbd** in your Sonarr or Radarr category, with each step and its log visible in the queue.
 
 - One container, one port, no cloud OCR, no telemetry.
 - Secrets encrypted at rest, never returned by the API, never logged.
 - Meant for local or VPN-only access.
 - Interface available in English (default) and French (EN / FR switch).
-- Can also act as a **Newznab indexer for Prowlarr**: forum RSS feeds become results, and a grab from Sonarr or Radarr is searched and sent to NZBGet by Monkarr.
+- Can also act as a **Newznab indexer for Prowlarr**: forum RSS feeds become results, and a grab from Sonarr or Radarr is searched and sent to your download client by Monkarr.
 
 ## Screenshots
 
@@ -18,7 +18,7 @@ Monkarr (*nzb-monkey* + *arr*) is a small self-hosted web app that turns forum i
 
 <p align="center"><img src="https://raw.githubusercontent.com/nyxko-dev/monkarr/main/docs/assets/screenshots/new-download.png" alt="New download page: the post details prefilled from a pasted forum text, next to the source text" width="900"></p>
 
-**Queue**: each entry shows its steps, its NZBGet download progress and its log; an entry can be stopped at any step.
+**Queue**: each entry shows its steps, its download progress (NZBGet or SABnzbd) and its log; an entry can be stopped at any step.
 
 <p align="center"><img src="https://raw.githubusercontent.com/nyxko-dev/monkarr/main/docs/assets/screenshots/queue.png" alt="Queue page: entries searching, downloading, downloaded and in error, one expanded with its steps and download progress" width="900"></p>
 
@@ -26,7 +26,7 @@ Monkarr (*nzb-monkey* + *arr*) is a small self-hosted web app that turns forum i
 
 <p align="center"><img src="https://raw.githubusercontent.com/nyxko-dev/monkarr/main/docs/assets/screenshots/rss-feeds.png" alt="RSS feeds page: two feeds with their media type, target, entry counters and last check" width="900"></p>
 
-**Settings**: Usenet provider, NZBGet, categories, search window, parsing and indexer; secrets are write-only.
+**Settings**: Usenet provider, download client (NZBGet or SABnzbd), categories, search window, parsing and indexer; secrets are write-only.
 
 <p align="center"><img src="https://raw.githubusercontent.com/nyxko-dev/monkarr/main/docs/assets/screenshots/settings.png" alt="Settings page, Usenet provider tab: host, port, SSL, user name, a configured password and the number of connections" width="900"></p>
 
@@ -34,7 +34,7 @@ All names, servers and values in these screenshots are fictitious.
 
 ## Run with Docker Compose
 
-The image is published on the [GitHub container registry](https://github.com/nyxko-dev/monkarr/pkgs/container/monkarr) as `ghcr.io/nyxko-dev/monkarr`, next to the source code and the [release notes](https://github.com/nyxko-dev/monkarr/releases). It contains everything Monkarr needs, nzb-monkey-go included (official release, checksum-verified). You also need a Usenet provider account (NNTP over SSL; Monkarr's connections share its quota with NZBGet) and an NZBGet that the container can reach.
+The image is published on the [GitHub container registry](https://github.com/nyxko-dev/monkarr/pkgs/container/monkarr) as `ghcr.io/nyxko-dev/monkarr`, next to the source code and the [release notes](https://github.com/nyxko-dev/monkarr/releases). It contains everything Monkarr needs, nzb-monkey-go included (official release, checksum-verified). You also need a Usenet provider account (NNTP over SSL; Monkarr's connections share its quota with your download client) and an NZBGet or SABnzbd that the container can reach.
 
 Create a folder with this `docker-compose.yml`:
 
@@ -101,21 +101,21 @@ To update, run `docker compose pull` then `docker compose up -d`; `data/` is kep
 
 In **Settings**, fill in four tabs (**Test connection** checks the saved values):
 
-1. **Usenet provider**: host, port, SSL, credentials and number of connections. Keep the Monkarr + NZBGet total under your subscription limit.
-2. **NZBGet client**: host and port as seen from the Monkarr container, SSL, credentials.
-3. **Categories**: the NZBGet categories for Sonarr and Radarr, and optional rules that pick one from the forum category.
+1. **Usenet provider**: host, port, SSL, credentials and number of connections. Keep the Monkarr + download client total under your subscription limit.
+2. **Download client**: choose NZBGet (default) or SABnzbd, then fill its settings as seen from the Monkarr container: host, port, SSL and credentials for NZBGet; host, port, SSL, URL base and the full API key for SABnzbd. **Test** checks them; **Use this client** makes it the one that receives new downloads.
+3. **Categories**: the download client categories for Sonarr and Radarr (they must exist in the client), and optional rules that pick one from the forum category.
 4. **Parsing**: the forum labels to read (defaults fit French forums) and the words to remove. **Test on a text** previews the result.
 
 Then, in **New download**, paste a screenshot, the forum text or an NZBLNK link, check the fields and click **Add to queue**. Follow it in **Queue**.
 
 ## Advanced usage: Newznab indexer for Prowlarr, Sonarr and Radarr
 
-Monkarr can read forum RSS feeds and serve them as a **Newznab indexer**. Sonarr and Radarr then find the releases through Prowlarr; when they grab one, Monkarr receives the request, searches the post on Usenet like a manual request and sends the real NZB to NZBGet.
+Monkarr can read forum RSS feeds and serve them as a **Newznab indexer**. Sonarr and Radarr then find the releases through Prowlarr; when they grab one, Monkarr receives the request, searches the post on Usenet like a manual request and sends the real NZB to your download client.
 
 1. **Monkarr, Settings > Indexer**: generate the API key (shown once: copy it at once). The **Newznab URL** to give to Prowlarr is displayed there. Set the **Public URL** if Sonarr/Radarr reach Monkarr under another address than Prowlarr.
 2. **Monkarr, RSS feeds**: **Add a feed** with its URL and media type (Movies: Newznab category 2000 and Radarr; TV series: 5000 and Sonarr; Console 1000, Audio 3000, PC 4000, XXX 6000, Books 7000 and Other 8000 without target), then **Test / validate feed**. Feeds behind a Cloudflare check can go through Byparr; custom headers are write-only.
 3. **Prowlarr**: **Indexers > Add Indexer > Generic Newznab**: **URL** the address under which Prowlarr reaches Monkarr followed by `/newznab` (for example `http://monkarr:8484/newznab` when both containers share a Docker network; the `ports:` line above only publishes Monkarr on the host's loopback), **API Path** `/api`, **API Key** the Monkarr key. Then sync it to Sonarr and Radarr (**Settings > Apps**).
-4. **Sonarr / Radarr**: **Settings > Download Clients > Add > Usenet Blackhole**, used only for the grab. Its **Nzb Folder** (for example `/blackhole/nzb`) receives a placeholder NZB: **NZBGet must never watch this folder** (never NZBGet's `NzbDir`), or it would download the placeholder. Its **Watch Folder** plays no role. Keep NZBGet as it is: Sonarr/Radarr import the real download through their usual **NZBGet** download client (Completed Download Handling), since Monkarr sends the NZB to NZBGet in the Sonarr / Radarr category.
+4. **Sonarr / Radarr**: **Settings > Download Clients > Add > Usenet Blackhole**, used only for the grab. Its **Nzb Folder** (for example `/blackhole/nzb`) receives a placeholder NZB: **your download client must never watch this folder** (never NZBGet's `NzbDir` or SABnzbd's Watched Folder), or it would download the placeholder. Its **Watch Folder** plays no role. Keep your download client as it is: Sonarr/Radarr import the real download through their usual **NZBGet** or **SABnzbd** download client (Completed Download Handling), since Monkarr sends the NZB to it in the Sonarr / Radarr category.
 
 ### From an RSS item to a Newznab result
 
@@ -124,7 +124,7 @@ In the feed form, **Field mapping** says which element or attribute of each RSS 
 | Field | Default source | Use in Monkarr | In the Newznab result |
 |---|---|---|---|
 | Subject (required) | `filename` | Subject searched in the Usenet groups | not shown |
-| Release (required) | `release`, `title` | Title of the NZB sent to NZBGet; matched by searches | `<title>` |
+| Release (required) | `release`, `title` | Title of the NZB sent to the download client; matched by searches | `<title>` |
 | Groups (required) | `group` | Groups searched | `newznab:attr` `group` |
 | Password (required source) | `password` | Reference password, stored encrypted | never shown |
 | Publication date (required) | `pubDate` | Post time of the search window | `<pubDate>` |

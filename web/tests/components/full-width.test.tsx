@@ -27,7 +27,7 @@ describe("full width layout", () => {
   it("gives the category pattern field the flexible column of the rule row", () => {
     render(
       <CategoriesTab
-        settings={{ sonarr_category: "tv", radarr_category: "movies", rules: [{ pattern: "*Séries*", target: "sonarr", nzbget_category: null }] }}
+        settings={{ sonarr_category: "tv", radarr_category: "movies", rules: [{ pattern: "*Séries*", target: "sonarr", client_category: null }] }}
         onSaved={vi.fn()}
       />,
     );

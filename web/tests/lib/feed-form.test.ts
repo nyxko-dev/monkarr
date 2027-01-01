@@ -18,7 +18,7 @@ import { translatorFor } from "@/lib/i18n/translate";
 
 const FEED: Feed = {
   id: 7, name: "Fictional forum", url: "https://forum.example.invalid/rss", media_type: "movie",
-  newznab_category: 2000, category_target: "radarr", nzbget_category: null, user_agent: null,
+  newznab_category: 2000, category_target: "radarr", client_category: null, user_agent: null,
   headers: [{ name: "Cookie", configured: true }], use_byparr: false, enabled: true,
   mapping: { subject: ["filename"], release: ["release", "title"], groups: ["group"], password: ["password"], pub_date: ["pubDate"], title: ["title"], guid: ["guid"], link: ["link"], category: ["category"], language: ["language"], subtitles: ["subtitles"], size: ["size", "enclosure@length"] },
   last_checked_at: null, last_status: null, item_stats: { total: 0, indexed: 0, active: 0, sent: 0, failed: 0 }, created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z",
@@ -118,7 +118,7 @@ describe("feed request body", () => {
 
   it("sends null for blank optional fields", () => {
     const body = buildFeedWrite(valid({ nzbgetCategory: " ", userAgent: "" }));
-    expect(body).toMatchObject({ nzbget_category: null, user_agent: null, use_byparr: false });
+    expect(body).toMatchObject({ client_category: null, user_agent: null, use_byparr: false });
   });
 
   it("sends only use_byparr for Byparr, never a URL (it is a setting)", () => {

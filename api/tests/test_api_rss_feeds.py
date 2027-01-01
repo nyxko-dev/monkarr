@@ -89,7 +89,7 @@ def test_create_returns_201_with_the_contract_fields(
     feed = _create(client, csrf, media_type="tv")
     assert set(feed) == {
         "id", "name", "url", "media_type", "newznab_category", "category_target",
-        "nzbget_category", "user_agent", "headers", "use_byparr", "enabled",
+        "client_category", "user_agent", "headers", "use_byparr", "enabled",
         "last_checked_at", "last_status", "created_at", "updated_at", "mapping", "item_stats",
     }  # fmt: skip
     assert feed["last_checked_at"] is None
@@ -295,13 +295,13 @@ def test_a_partial_update_changes_only_the_given_fields(
 
 def test_an_explicit_null_clears_a_nullable_field(api: tuple[TestClient, dict[str, str]]) -> None:
     client, csrf = api
-    feed = _create(client, csrf, user_agent="UA-Fictif", nzbget_category="tv-rss")
+    feed = _create(client, csrf, user_agent="UA-Fictif", client_category="tv-rss")
     updated = client.put(
         f"/api/rss/feeds/{feed['id']}",
-        json={"user_agent": None, "nzbget_category": None},
+        json={"user_agent": None, "client_category": None},
         headers=csrf,
     ).json()
-    assert (updated["user_agent"], updated["nzbget_category"]) == (None, None)
+    assert (updated["user_agent"], updated["client_category"]) == (None, None)
 
 
 def test_updating_an_unknown_feed_is_a_404(api: tuple[TestClient, dict[str, str]]) -> None:
@@ -388,7 +388,7 @@ def test_item_stats_count_the_items_of_the_feed_by_stage(
 ) -> None:
     client, csrf = api
     feed_id = int(str(_create(client, csrf)["id"]))
-    statuses = ["indexed", "indexed", "queued", "searching", "sending", "sent_to_nzbget",
+    statuses = ["indexed", "indexed", "queued", "searching", "sending", "sent_to_client",
                 "error", "cancelled"]  # fmt: skip
     for status in statuses:
         _insert_item(data_dir, feed_id, status)
@@ -401,7 +401,7 @@ def test_item_stats_count_the_entries_removed_from_the_queue_view(
 ) -> None:
     client, csrf = api
     feed_id = int(str(_create(client, csrf)["id"]))
-    _insert_item(data_dir, feed_id, "sent_to_nzbget")
+    _insert_item(data_dir, feed_id, "sent_to_client")
     raw_execute(data_dir, "UPDATE rss_items SET hidden_at = 'x'")
     (listed,) = client.get("/api/rss/feeds").json()
     assert (listed["item_stats"]["total"], listed["item_stats"]["sent"]) == (1, 1)

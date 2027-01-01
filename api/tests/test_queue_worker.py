@@ -55,67 +55,67 @@ def _worker(indexer: Indexer) -> QueueWorker:
 
 
 def test_the_file_name_is_the_search_subject(indexer: Indexer) -> None:
-    indexer.wait_status(_grab(indexer), "sent_to_nzbget")
+    indexer.wait_status(_grab(indexer), "sent_to_client")
     assert _argv(indexer.binary, "--subject") == "SUJETFICTIF01"
 
 
 def test_the_release_name_is_the_search_title(indexer: Indexer) -> None:
-    indexer.wait_status(_grab(indexer), "sent_to_nzbget")
+    indexer.wait_status(_grab(indexer), "sent_to_client")
     assert _argv(indexer.binary, "--title") == "Serie.Fictive.S01E02.1080p"
 
 
 def test_the_groups_are_the_search_groups(indexer: Indexer) -> None:
-    indexer.wait_status(_grab(indexer), "sent_to_nzbget")
+    indexer.wait_status(_grab(indexer), "sent_to_client")
     assert _argv(indexer.binary, "--group") == "alt.binaries.fictif"
 
 
 def test_the_item_password_is_the_reference_password(indexer: Indexer) -> None:
-    indexer.wait_status(_grab(indexer), "sent_to_nzbget")
+    indexer.wait_status(_grab(indexer), "sent_to_client")
     assert _argv(indexer.binary, "--password") == FICTIONAL_PASSWORD
 
 
 def test_an_item_without_password_runs_without_the_option(
     indexer: Indexer,
 ) -> None:
-    indexer.wait_status(_grab(indexer, q="S01E03"), "sent_to_nzbget")
+    indexer.wait_status(_grab(indexer, q="S01E03"), "sent_to_client")
     assert "--password" not in indexer.binary.record["argv"]
 
 
 def test_the_publication_time_is_the_search_timestamp(indexer: Indexer) -> None:
-    indexer.wait_status(_grab(indexer), "sent_to_nzbget")
+    indexer.wait_status(_grab(indexer), "sent_to_client")
     assert _argv(indexer.binary, "--date") == str(POST_TIMESTAMP)
 
 
 def test_the_feed_target_gives_the_settings_category(indexer: Indexer) -> None:
-    indexer.wait_status(_grab(indexer, media_type="tv"), "sent_to_nzbget")
+    indexer.wait_status(_grab(indexer, media_type="tv"), "sent_to_client")
     assert _argv(indexer.binary, "--category") == "tv"
 
 
 def test_a_movie_feed_uses_the_radarr_category(indexer: Indexer) -> None:
-    indexer.wait_status(_grab(indexer, media_type="movie"), "sent_to_nzbget")
+    indexer.wait_status(_grab(indexer, media_type="movie"), "sent_to_client")
     assert _argv(indexer.binary, "--category") == "movies"
 
 
-def test_the_feed_nzbget_category_overrides_the_settings_one(indexer: Indexer) -> None:
-    indexer.wait_status(_grab(indexer, nzbget_category="mon-tv"), "sent_to_nzbget")
+def test_the_feed_client_category_overrides_the_settings_one(indexer: Indexer) -> None:
+    indexer.wait_status(_grab(indexer, client_category="mon-tv"), "sent_to_client")
     assert _argv(indexer.binary, "--category") == "mon-tv"
 
 
 def test_a_feed_without_target_searches_without_category(indexer: Indexer) -> None:
-    indexer.wait_status(_grab(indexer, media_type="other"), "sent_to_nzbget")
+    indexer.wait_status(_grab(indexer, media_type="other"), "sent_to_client")
     assert "--category" not in indexer.binary.record["argv"]
 
 
 # --- the NZB goes to NZBGet --------------------------------------------------------------------
 
 
-def test_the_found_nzb_is_sent_to_nzbget_and_recorded(indexer: Indexer) -> None:
-    done = indexer.wait_status(_grab(indexer), "sent_to_nzbget")
-    assert (done["nzbget_id"], done["error_code"], len(indexer.pusher.calls)) == (41, None, 1)
+def test_the_found_nzb_is_sent_to_client_and_recorded(indexer: Indexer) -> None:
+    done = indexer.wait_status(_grab(indexer), "sent_to_client")
+    assert (done["download_id"], done["error_code"], len(indexer.pusher.calls)) == ("41", None, 1)
 
 
 def test_nzbget_receives_the_nzb_title_category_and_password(indexer: Indexer) -> None:
-    indexer.wait_status(_grab(indexer, media_type="tv"), "sent_to_nzbget")
+    indexer.wait_status(_grab(indexer, media_type="tv"), "sent_to_client")
     _, request = indexer.pusher.calls[0]
     assert request.title == "Serie.Fictive.S01E02.1080p"
     assert request.category == "tv"
@@ -125,20 +125,20 @@ def test_nzbget_receives_the_nzb_title_category_and_password(indexer: Indexer) -
 
 
 def test_the_sent_item_has_its_run_and_times(indexer: Indexer) -> None:
-    done = indexer.wait_status(_grab(indexer), "sent_to_nzbget")
+    done = indexer.wait_status(_grab(indexer), "sent_to_client")
     assert done["run_id"]
     assert done["started_at"] and done["finished_at"] and done["triggered_at"]
 
 
 def test_the_item_is_not_sent_before_nzbget_confirmed(indexer: Indexer) -> None:
     indexer.pusher.result = PushResult("rejected")
-    failed = indexer.wait_status(_grab(indexer), "error", "sent_to_nzbget")
-    assert (failed["status"], failed["nzbget_id"]) == ("error", None)
+    failed = indexer.wait_status(_grab(indexer), "error", "sent_to_client")
+    assert (failed["status"], failed["download_id"]) == ("error", None)
 
 
 def test_no_secret_reaches_the_logs(indexer: Indexer, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG)
-    indexer.wait_status(_grab(indexer), "sent_to_nzbget")
+    indexer.wait_status(_grab(indexer), "sent_to_client")
     for secret in (FICTIONAL_PASSWORD, REFERENCE_PASSWORD, USENET_PASSWORD, NZBGET_PASSWORD):
         assert secret not in caplog.text
 
@@ -153,19 +153,19 @@ def test_no_nzb_found_is_nzb_not_found(indexer: Indexer) -> None:
     assert failed["error_message"]
 
 
-def test_nzbget_refusal_is_nzbget_failed(indexer: Indexer) -> None:
+def test_nzbget_refusal_is_client_failed(indexer: Indexer) -> None:
     indexer.pusher.result = PushResult("rejected")
-    assert indexer.wait_status(_grab(indexer), "error")["error_code"] == "nzbget_failed"
+    assert indexer.wait_status(_grab(indexer), "error")["error_code"] == "client_failed"
 
 
-def test_an_unreachable_nzbget_is_nzbget_failed(indexer: Indexer) -> None:
+def test_an_unreachable_nzbget_is_client_failed(indexer: Indexer) -> None:
     indexer.pusher.result = PushResult("connection_refused")
-    assert indexer.wait_status(_grab(indexer), "error")["error_code"] == "nzbget_failed"
+    assert indexer.wait_status(_grab(indexer), "error")["error_code"] == "client_failed"
 
 
-def test_an_unconfigured_nzbget_is_nzbget_not_configured(indexer: Indexer) -> None:
+def test_an_unconfigured_nzbget_is_client_not_configured(indexer: Indexer) -> None:
     indexer.pusher.result = PushResult("not_configured")
-    assert indexer.wait_status(_grab(indexer), "error")["error_code"] == "nzbget_not_configured"
+    assert indexer.wait_status(_grab(indexer), "error")["error_code"] == "client_not_configured"
 
 
 def test_an_unexpected_failure_is_internal_error_without_its_text(indexer: Indexer) -> None:
@@ -305,7 +305,7 @@ def test_a_failed_item_does_not_block_the_next_one(indexer: Indexer, upstream: U
     indexer.trigger(ids["Rel.A"])
     indexer.trigger(ids["Rel.B"])
     assert indexer.wait_status(ids["Rel.A"], "error")["error_code"] == "no_post_date"
-    assert indexer.wait_status(ids["Rel.B"], "sent_to_nzbget")["nzbget_id"] == 41
+    assert indexer.wait_status(ids["Rel.B"], "sent_to_client")["download_id"] == "41"
 
 
 def test_two_items_are_processed_one_after_the_other(indexer: Indexer) -> None:
@@ -314,7 +314,7 @@ def test_two_items_are_processed_one_after_the_other(indexer: Indexer) -> None:
     for item_id in ids.values():
         indexer.trigger(item_id)
     for item_id in ids.values():
-        indexer.wait_status(item_id, "sent_to_nzbget")
+        indexer.wait_status(item_id, "sent_to_client")
     assert len(indexer.pusher.calls) == 3
 
 
@@ -369,7 +369,7 @@ def test_an_interrupted_item_is_requeued_and_completed_after_a_restart(
         idle_indexer.binary,
         worker=True,
     )
-    assert restarted.wait_status(item_id, "sent_to_nzbget")["nzbget_id"] == 41
+    assert restarted.wait_status(item_id, "sent_to_client")["download_id"] == "41"
 
 
 def test_recovery_clears_the_previous_run_and_error(idle_indexer: Indexer, data_dir: Path) -> None:
@@ -418,7 +418,7 @@ def test_finished_items_older_than_30_days_are_purged(
     item_id = _grab(idle_indexer)
     raw_execute(
         data_dir,
-        "UPDATE rss_items SET status = 'sent_to_nzbget', finished_at = '2020-01-01T00:00:00Z'"
+        "UPDATE rss_items SET status = 'sent_to_client', finished_at = '2020-01-01T00:00:00Z'"
         " WHERE id = ?",
         (item_id,),
     )
@@ -443,7 +443,7 @@ def test_recent_finished_items_are_kept(idle_indexer: Indexer, data_dir: Path) -
     stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     raw_execute(
         data_dir,
-        "UPDATE rss_items SET status = 'sent_to_nzbget', finished_at = ? WHERE id = ?",
+        "UPDATE rss_items SET status = 'sent_to_client', finished_at = ? WHERE id = ?",
         (stamp, item_id),
     )
     _purge(idle_indexer)
@@ -468,7 +468,7 @@ def test_retention_runs_at_most_once_a_day(idle_indexer: Indexer, data_dir: Path
     call_in_app(idle_indexer, lambda: worker.run_retention(force=True))
     raw_execute(
         data_dir,
-        "UPDATE rss_items SET status = 'sent_to_nzbget', finished_at = '2020-01-01T00:00:00Z'"
+        "UPDATE rss_items SET status = 'sent_to_client', finished_at = '2020-01-01T00:00:00Z'"
         " WHERE id = ?",
         (item_id,),
     )

@@ -152,7 +152,7 @@ class FakeNntpServer:
 
 @dataclass
 class FakeHttpServer:
-    """Tiny HTTP server answering every POST with a scripted status/body."""
+    """Tiny HTTP server answering every GET and POST with a scripted status/body."""
 
     status: int = 200
     body: bytes = b""
@@ -176,6 +176,19 @@ class FakeHttpServer:
                         "body": payload.decode(),
                     }
                 )
+                self._answer()
+
+            def do_GET(self) -> None:
+                owner.requests.append(
+                    {
+                        "path": self.path,
+                        "authorization": self.headers.get("Authorization", ""),
+                        "body": "",
+                    }
+                )
+                self._answer()
+
+            def _answer(self) -> None:
                 if owner.delay:
                     threading.Event().wait(owner.delay)
                 self.send_response(owner.status)

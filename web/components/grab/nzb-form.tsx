@@ -44,7 +44,7 @@ const NZB_WARNING_KEYS: Record<Exclude<NzbWarning, "nzb_duplicate">, PlainMessag
 /**
  * Step 2 for an NZB file (ADR 0018): only what an NZB needs (release, password, destination);
  * no subject, groups or post date since there is no search. Everything is prefilled from the
- * file; "Add to queue" sends it to NZBGet through the queue.
+ * file; "Add to queue" sends it to the download client through the queue.
  */
 export function NzbForm({
   inspection,
@@ -68,7 +68,7 @@ export function NzbForm({
   const duplicate = inspection.duplicate;
   const problemText = problem ? describeProblem(problem.error, i18n) : null;
   const needsSettings =
-    problem !== null && problem.error instanceof ApiError && problem.error.code === "nzbget_not_configured";
+    problem !== null && problem.error instanceof ApiError && problem.error.code === "client_not_configured";
 
   if (values.referencePassword === "" && revealed) setRevealed(false);
 

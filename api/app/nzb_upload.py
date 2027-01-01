@@ -62,7 +62,7 @@ class NzbPrefill:
     category_label: str | None
     category_target: CategoryTarget
     target_source: TargetSource
-    nzbget_category: str | None
+    client_category: str | None
     summary: NzbSummary
     sha256: str
     warnings: tuple[NzbWarning, ...]
@@ -166,7 +166,7 @@ def inspect_nzb(content: bytes, filename: str | None, settings: AppSettings) -> 
         category_label=head.category,
         category_target=target,
         target_source=source,
-        nzbget_category=resolve_category(settings, target, head.category),
+        client_category=resolve_category(settings, target, head.category),
         summary=summary,
         sha256=hashlib.sha256(content).hexdigest(),
         warnings=tuple(warnings),

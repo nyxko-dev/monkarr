@@ -20,14 +20,14 @@ function item(id: number, status: QueueStatus, patch: Partial<QueueItem> = {}): 
   return {
     id, source: "manual", priority: false, feed_id: null, feed_name: null, release_name: `Release.${id}`, filename: `subject-${id}`,
     groups: ["alt.binaries.example", "alt.binaries.other"], pub_date: null, post_date: "05.12.2025", category_label: null,
-    category_target: "sonarr", nzbget_category: null, status, triggered_at: "2026-12-10T08:00:00Z", started_at: "2026-12-10T08:01:00Z",
-    sending_at: "2026-12-10T08:03:00Z", finished_at: "2026-12-10T08:04:00Z", attempts: 1, error_code: null, error_message: null, nzbget_id: 42, download_phase: null,
+    category_target: "sonarr", client_category: null, status, triggered_at: "2026-12-10T08:00:00Z", started_at: "2026-12-10T08:01:00Z",
+    sending_at: "2026-12-10T08:03:00Z", finished_at: "2026-12-10T08:04:00Z", attempts: 1, error_code: null, error_message: null, download_client: "nzbget", download_id: "42", download_phase: null,
     download_gone: false, download_final_status: null, run_id: null, log_lines: 0, ...patch,
   };
 }
 
 const progress = (phase: DownloadPhase, patch: Partial<DownloadProgress> = {}): DownloadProgress => ({
-  nzbget_id: 42, phase, nzbget_status: null, total_bytes: 1000, downloaded_bytes: 1000, remaining_bytes: 0, percent: 100,
+  client: "nzbget", download_id: "42", phase, client_status: null, total_bytes: 1000, downloaded_bytes: 1000, remaining_bytes: 0, percent: 100,
   download_rate_bps: null, eta_seconds: null, health_permille: 1000, post_stage: null, post_stage_progress_permille: null,
   post_info: null, final_status: null, messages: [], checked_at: "2026-12-10T08:05:00Z", ...patch,
 });
@@ -54,27 +54,27 @@ describe("status badge from the download phase", () => {
     ["completed", "Downloaded"],
     ["warning", "Downloaded with warnings"],
     ["failed", "Download failed"],
-    ["deleted", "Deleted in NZBGet"],
+    ["deleted", "Deleted in the client"],
   ] as const)("shows %s as %s", async (phase, label) => {
-    renderPage([item(1, "sent_to_nzbget", { download_phase: phase })]);
+    renderPage([item(1, "sent_to_client", { download_phase: phase })]);
     const badge = within(await rowOf("Release.1")).getByText(label, { selector: "[data-status]" });
     expect(badge).toHaveAttribute("data-phase", phase);
   });
 
-  it("keeps Sent to NZBGet while no phase is known", async () => {
-    renderPage([item(1, "sent_to_nzbget")]);
-    expect(within(await rowOf("Release.1")).getByText("Sent to NZBGet")).toBeInTheDocument();
+  it("keeps Sent while no phase is known", async () => {
+    renderPage([item(1, "sent_to_client")]);
+    expect(within(await rowOf("Release.1")).getByText("Sent", { selector: "[data-status]" })).toBeInTheDocument();
   });
 
   it("mentions that NZBGet no longer has a gone entry, next to its last phase", async () => {
-    renderPage([item(1, "sent_to_nzbget", { download_phase: "completed", download_gone: true })]);
+    renderPage([item(1, "sent_to_client", { download_phase: "completed", download_gone: true })]);
     const row = await rowOf("Release.1");
     expect(within(row).getByText("Downloaded")).toBeInTheDocument();
     expect(within(row).getByText("No longer in NZBGet")).toBeInTheDocument();
   });
 
   it("does not mention NZBGet for an entry that is still known", async () => {
-    renderPage([item(1, "sent_to_nzbget", { download_phase: "downloading" })]);
+    renderPage([item(1, "sent_to_client", { download_phase: "downloading" })]);
     await rowOf("Release.1");
     expect(screen.queryByText("No longer in NZBGet")).toBeNull();
   });
@@ -92,13 +92,13 @@ describe("stepper from the list", () => {
   }
 
   it.each(["completed", "warning"] as const)("is done for the phase %s without any NZBGet answer", async (phase) => {
-    expect(steps(await open(item(1, "sent_to_nzbget", { download_phase: phase })))).toEqual([
+    expect(steps(await open(item(1, "sent_to_client", { download_phase: phase })))).toEqual([
       "queued:done", "searching:done", "sending:done", "downloading:done", "done:done",
     ]);
   });
 
   it.each(["failed", "deleted"] as const)("stops at the download step for the phase %s", async (phase) => {
-    expect(steps(await open(item(1, "sent_to_nzbget", { download_phase: phase })))[3]).toBe("downloading:error");
+    expect(steps(await open(item(1, "sent_to_client", { download_phase: phase })))[3]).toBe("downloading:error");
   });
 });
 
@@ -106,7 +106,7 @@ describe("details of a sent entry", () => {
   it("shows the last known state notice when the answer is a saved snapshot", async () => {
     endpoints.getQueueDownload.mockResolvedValue(progress("completed", { saved: true }));
     const user = userEvent.setup();
-    renderPage([item(1, "sent_to_nzbget", { download_phase: "completed", download_gone: true })]);
+    renderPage([item(1, "sent_to_client", { download_phase: "completed", download_gone: true })]);
     await user.click(await screen.findByRole("button", { name: "Show the details of Release.1" }));
     expect(await screen.findByText("Last known state: NZBGet no longer has this download.")).toBeInTheDocument();
   });
@@ -114,7 +114,7 @@ describe("details of a sent entry", () => {
   it("shows no such notice for a live answer", async () => {
     endpoints.getQueueDownload.mockResolvedValue(progress("completed", { saved: false }));
     const user = userEvent.setup();
-    renderPage([item(1, "sent_to_nzbget", { download_phase: "completed" })]);
+    renderPage([item(1, "sent_to_client", { download_phase: "completed" })]);
     await user.click(await screen.findByRole("button", { name: "Show the details of Release.1" }));
     await screen.findByRole("progressbar");
     expect(screen.queryByText(/Last known state/)).toBeNull();
@@ -152,7 +152,7 @@ describe("details of a sent entry", () => {
 
 describe("times cell", () => {
   it("shows the sending time, after the search, as the second time", async () => {
-    renderPage([item(1, "sent_to_nzbget")]);
+    renderPage([item(1, "sent_to_client")]);
     const row = await rowOf("Release.1");
     const times = Array.from(row.querySelectorAll("dl time")).map((el) => el.getAttribute("datetime"));
     expect(times).toEqual(["2026-12-10T08:00:00Z", "2026-12-10T08:03:00Z", "2026-12-10T08:04:00Z"]);
@@ -166,7 +166,7 @@ describe("times cell", () => {
   });
 
   it("puts each time label on its own line above its date", async () => {
-    renderPage([item(1, "sent_to_nzbget")]);
+    renderPage([item(1, "sent_to_client")]);
     const row = await rowOf("Release.1");
     const entries = Array.from(row.querySelectorAll("dl > div"));
     expect(entries).toHaveLength(3);
@@ -234,13 +234,13 @@ describe("Clear finished", () => {
   });
 
   it("is disabled while nothing is finished", async () => {
-    renderPage([item(1, "queued"), item(2, "sent_to_nzbget", { download_phase: "downloading" })]);
+    renderPage([item(1, "queued"), item(2, "sent_to_client", { download_phase: "downloading" })]);
     await screen.findByText("Release.1");
     expect(button()).toBeDisabled();
   });
 
   it("is enabled when an entry is finished", async () => {
-    renderPage([item(1, "queued"), item(2, "sent_to_nzbget", { download_phase: "completed" })]);
+    renderPage([item(1, "queued"), item(2, "sent_to_client", { download_phase: "completed" })]);
     await screen.findByText("Release.1");
     expect(button()).toBeEnabled();
   });
@@ -305,7 +305,7 @@ describe("French rendering of the download tracking", () => {
 
   it("translates the phase badge, the gone mention and the groups heading", async () => {
     const user = userEvent.setup();
-    renderPage([item(1, "sent_to_nzbget", { download_phase: "warning", download_gone: true })]);
+    renderPage([item(1, "sent_to_client", { download_phase: "warning", download_gone: true })]);
     const row = await rowOf("Release.1");
     expect(within(row).getByText("Téléchargé avec avertissements")).toBeInTheDocument();
     expect(within(row).getByText("Plus dans NZBGet")).toBeInTheDocument();
@@ -316,7 +316,7 @@ describe("French rendering of the download tracking", () => {
   it("translates the saved snapshot notice", async () => {
     endpoints.getQueueDownload.mockResolvedValue(progress("completed", { saved: true }));
     const user = userEvent.setup();
-    renderPage([item(1, "sent_to_nzbget", { download_phase: "completed", download_gone: true })]);
+    renderPage([item(1, "sent_to_client", { download_phase: "completed", download_gone: true })]);
     await user.click(await screen.findByRole("button", { name: "Afficher le détail de Release.1" }));
     expect(await screen.findByText("Dernier état connu : NZBGet n'a plus ce téléchargement.")).toBeInTheDocument();
   });
@@ -339,7 +339,7 @@ describe("polling of a saved snapshot", () => {
 
   it("stops polling once the answer is a saved snapshot", async () => {
     vi.useFakeTimers();
-    endpoints.getQueue.mockResolvedValue({ items: [item(1, "sent_to_nzbget", { download_phase: "downloading", download_gone: true })] });
+    endpoints.getQueue.mockResolvedValue({ items: [item(1, "sent_to_client", { download_phase: "downloading", download_gone: true })] });
     endpoints.getQueueDownload.mockResolvedValue(progress("downloading", { saved: true }));
     render(<I18nProvider><QueueProvider><QueuePage /></QueueProvider></I18nProvider>);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });

@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from app.api_models import ConnectionTestResult, NzbgetTestResult
+from app.api_models import ClientTestResult, ConnectionTestResult
 from app.config_store import ConfigStore
 from app.services import ServiceOptions
 from app.settings_models import AppSettings, NzbgetSettings, UsenetSettings
@@ -200,9 +200,9 @@ def test_nzbget_test_receives_the_saved_settings(
 ) -> None:
     seen: list[NzbgetSettings] = []
 
-    async def checker(settings: NzbgetSettings) -> NzbgetTestResult:
+    async def checker(settings: NzbgetSettings) -> ClientTestResult:
         seen.append(settings)
-        return NzbgetTestResult(ok=True, diagnostic_code="ok", message="Fine.", version="21.1")
+        return ClientTestResult(ok=True, diagnostic_code="ok", message="Fine.", version="21.1")
 
     service_options.nzbget_checker = checker
     client = client_factory(options=service_options)

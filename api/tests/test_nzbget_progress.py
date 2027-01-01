@@ -98,12 +98,12 @@ def test_a_history_status_maps_to_its_phase(status: str, phase: str) -> None:
 
 async def test_a_queued_nzb_reports_its_phase_and_raw_status() -> None:
     progress = await _fetch(FakeNzbget(queue=[queue_item(Status="QUEUED")]))
-    assert (progress.phase, progress.nzbget_status) == ("queued", "QUEUED")
+    assert (progress.phase, progress.client_status) == ("queued", "QUEUED")
 
 
 async def test_a_history_entry_reports_its_final_status_verbatim() -> None:
     progress = await _fetch(FakeNzbget(history=[history_item(status="WARNING/PASSWORD")]))
-    assert (progress.phase, progress.nzbget_status, progress.final_status) == (
+    assert (progress.phase, progress.client_status, progress.final_status) == (
         "warning",
         "WARNING/PASSWORD",
         "WARNING/PASSWORD",
@@ -114,17 +114,17 @@ async def test_an_nzb_in_neither_list_is_unknown() -> None:
     fake = FakeNzbget(queue=[queue_item(99)], history=[history_item(98)])
     progress = await _fetch(fake)
     assert progress.phase == "unknown"
-    assert progress.nzbget_id == 12
+    assert (progress.client, progress.download_id) == ("nzbget", "12")
 
 
 async def test_an_unknown_nzb_has_no_values() -> None:
     progress = await _fetch(FakeNzbget())
     assert progress.model_dump(
-        exclude={"nzbget_id", "phase", "checked_at", "messages", "saved"}
+        exclude={"client", "download_id", "phase", "checked_at", "messages", "saved"}
     ) == {
         name: None
         for name in [
-            "nzbget_status",
+            "client_status",
             "total_bytes",
             "downloaded_bytes",
             "remaining_bytes",

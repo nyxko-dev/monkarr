@@ -32,12 +32,12 @@ function stepInProgress(steps: readonly EntryStep[]): StepId | null {
  * Expanded entry: the progress bar of its steps, with the details of the step in progress open;
  * a click on another reached step shows its details instead, one
  * at a time (queued, searching and sending: the nzb-monkey-go log; downloading and done: the
- * NZBGet progress). The groups searched stay above the bar. The log polls only while shown.
+ * progress in the entry's download client). The groups searched stay above the bar. The log polls only while shown.
  */
 export function QueueDetails({ item }: { item: QueueItem }) {
-  const sent = item.status === "sent_to_nzbget";
-  // A download stopped by a cancellation (ADR 0020) still shows where NZBGet left it.
-  const received = sent || (item.status === "cancelled" && item.nzbget_id !== null);
+  const sent = item.status === "sent_to_client";
+  // A download stopped by a cancellation (ADR 0020) still shows where its client left it.
+  const received = sent || (item.status === "cancelled" && item.download_id !== null);
   const download = useQueueDownload(received ? item.id : null);
   // The live (or saved) answer first, else the phase the list already carries (ADR 0014 §3).
   const steps = deriveSteps(item, sent ? (download.progress?.phase ?? item.download_phase) : null);
@@ -66,7 +66,7 @@ export function QueueDetails({ item }: { item: QueueItem }) {
           {panel === "log" ? (
             <QueueLog itemId={item.id} active={isActive(item.status)} />
           ) : received ? (
-            <DownloadProgressPanel state={download} />
+            <DownloadProgressPanel state={download} client={item.download_client ?? "nzbget"} />
           ) : (
             <p className="text-sm text-muted-foreground">{t("queue.details.notSent")}</p>
           )}

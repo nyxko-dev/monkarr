@@ -18,7 +18,7 @@ const INSPECTION: NzbInspection = {
   category_label: "Séries",
   category_target: "sonarr",
   target_source: "meta",
-  nzbget_category: "tv",
+  client_category: "tv",
   summary: { file_count: 2, total_bytes: 751000, segment_count: 3, groups: ["alt.binaries.example"], posters: [], posted_at: null, has_par2: true },
   warnings: ["nzb_password_from_meta"],
   duplicate: null,

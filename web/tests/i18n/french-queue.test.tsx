@@ -25,9 +25,9 @@ vi.mock("next/navigation", () => ({
 
 const ITEM: QueueItem = {
   id: 1, source: "manual", priority: true, feed_id: null, feed_name: null, release_name: "Release.Fictive", filename: "sujet",
-  groups: [], pub_date: null, post_date: "05.12.2025", category_label: null, category_target: "sonarr", nzbget_category: null,
+  groups: [], pub_date: null, post_date: "05.12.2025", category_label: null, category_target: "sonarr", client_category: null,
   status: "error", triggered_at: null, started_at: "2026-12-10T08:01:00Z", sending_at: null, finished_at: null, attempts: 1,
-  error_code: "nzb_not_found", error_message: null, nzbget_id: null, download_phase: null, download_gone: false, download_final_status: null, run_id: null, log_lines: 2,
+  error_code: "nzb_not_found", error_message: null, download_client: null, download_id: null, download_phase: null, download_gone: false, download_final_status: null, run_id: null, log_lines: 2,
 };
 
 beforeEach(() => {
@@ -43,6 +43,8 @@ beforeEach(() => {
   endpoints.getSettings.mockResolvedValue({
     usenet: { host: null, port: 563, ssl: true, username: null, password: { configured: false }, connections: 4 },
     nzbget: { host: "nzbget", port: 6789, ssl: false, username: null, password: { configured: false } },
+    download_client: { active: "nzbget" },
+    sabnzbd: { host: "sabnzbd", port: 8080, ssl: false, url_base: "", api_key: { configured: false } },
     categories: { sonarr_category: "tv", radarr_category: "movies", rules: [] },
     search_window: { timestamp_hours_back: 1, timestamp_hours_forward: 1, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3 },
     indexer: { api_key_configured: false, public_url: null, rss_cache_seconds: 300 },
@@ -82,11 +84,11 @@ describe("French rendering of the queue entries", () => {
 
   it("offers to force a download deleted as a copy in French", async () => {
     endpoints.getQueue.mockResolvedValue({
-      items: [{ ...ITEM, status: "sent_to_nzbget", error_code: null, nzbget_id: 7, download_phase: "deleted", download_final_status: "DELETED/COPY" }],
+      items: [{ ...ITEM, status: "sent_to_client", error_code: null, download_client: "nzbget", download_id: "7", download_phase: "deleted", download_final_status: "DELETED/COPY" }],
     });
     // The entry is expanded (`?item=1`): its download panel reads NZBGet, so answer it.
     endpoints.getQueueDownload.mockResolvedValue({
-      nzbget_id: 7, phase: "deleted", nzbget_status: "DELETED/COPY", total_bytes: 1000, downloaded_bytes: 0, remaining_bytes: null,
+      client: "nzbget", download_id: "7", phase: "deleted", client_status: "DELETED/COPY", total_bytes: 1000, downloaded_bytes: 0, remaining_bytes: null,
       percent: 100, download_rate_bps: null, eta_seconds: null, health_permille: 1000, post_stage: null, post_stage_progress_permille: null,
       post_info: null, final_status: "DELETED/COPY", messages: [], checked_at: "2026-12-10T08:05:00Z", saved: false,
     });
@@ -97,10 +99,10 @@ describe("French rendering of the queue entries", () => {
 
   it("asks to stop a download in French", async () => {
     endpoints.getQueue.mockResolvedValue({
-      items: [{ ...ITEM, status: "sent_to_nzbget", error_code: null, nzbget_id: 7, download_phase: "downloading" }],
+      items: [{ ...ITEM, status: "sent_to_client", error_code: null, download_client: "nzbget", download_id: "7", download_phase: "downloading" }],
     });
     endpoints.getQueueDownload.mockResolvedValue({
-      nzbget_id: 7, phase: "downloading", nzbget_status: "DOWNLOADING", total_bytes: 1000, downloaded_bytes: 500, remaining_bytes: 500,
+      client: "nzbget", download_id: "7", phase: "downloading", client_status: "DOWNLOADING", total_bytes: 1000, downloaded_bytes: 500, remaining_bytes: 500,
       percent: 50, download_rate_bps: 100, eta_seconds: 5, health_permille: 1000, post_stage: null, post_stage_progress_permille: null,
       post_info: null, final_status: null, messages: [], checked_at: "2026-12-10T08:05:00Z", saved: false,
     });

@@ -12,27 +12,27 @@ CLEAR = "/api/queue/clear"
 _STATES = {
     "error": "status = 'error', error_code = 'nzb_not_found'",
     "cancelled": "status = 'cancelled'",
-    "sent_completed": "status = 'sent_to_nzbget', nzbget_id = 41, download_phase = 'completed'",
-    "sent_warning": "status = 'sent_to_nzbget', nzbget_id = 41, download_phase = 'warning'",
-    "sent_failed": "status = 'sent_to_nzbget', nzbget_id = 41, download_phase = 'failed'",
-    "sent_deleted": "status = 'sent_to_nzbget', nzbget_id = 41, download_phase = 'deleted'",
+    "sent_completed": "status = 'sent_to_client', download_client = 'nzbget', download_id = '41', download_phase = 'completed'",
+    "sent_warning": "status = 'sent_to_client', download_client = 'nzbget', download_id = '41', download_phase = 'warning'",
+    "sent_failed": "status = 'sent_to_client', download_client = 'nzbget', download_id = '41', download_phase = 'failed'",
+    "sent_deleted": "status = 'sent_to_client', download_client = 'nzbget', download_id = '41', download_phase = 'deleted'",
     "sent_gone": (
-        "status = 'sent_to_nzbget', nzbget_id = 41, download_phase = 'downloading',"
+        "status = 'sent_to_client', download_client = 'nzbget', download_id = '41', download_phase = 'downloading',"
         " download_gone_at = '2026-01-12T21:00:00Z'"
     ),
     "sent_gone_without_phase": (
-        "status = 'sent_to_nzbget', nzbget_id = 41, download_gone_at = '2026-01-12T21:00:00Z'"
+        "status = 'sent_to_client', download_client = 'nzbget', download_id = '41', download_gone_at = '2026-01-12T21:00:00Z'"
     ),
     "queued": "status = 'queued'",
     "searching": "status = 'searching'",
     "sending": "status = 'sending'",
-    "sent_not_polled": "status = 'sent_to_nzbget', nzbget_id = 41",
-    "sent_downloading": "status = 'sent_to_nzbget', nzbget_id = 41, download_phase = 'downloading'",
-    "sent_paused": "status = 'sent_to_nzbget', nzbget_id = 41, download_phase = 'paused'",
+    "sent_not_polled": "status = 'sent_to_client', download_client = 'nzbget', download_id = '41'",
+    "sent_downloading": "status = 'sent_to_client', download_client = 'nzbget', download_id = '41', download_phase = 'downloading'",
+    "sent_paused": "status = 'sent_to_client', download_client = 'nzbget', download_id = '41', download_phase = 'paused'",
     "sent_post_processing": (
-        "status = 'sent_to_nzbget', nzbget_id = 41, download_phase = 'post_processing'"
+        "status = 'sent_to_client', download_client = 'nzbget', download_id = '41', download_phase = 'post_processing'"
     ),
-    "sent_unknown": "status = 'sent_to_nzbget', nzbget_id = 41, download_phase = 'unknown'",
+    "sent_unknown": "status = 'sent_to_client', download_client = 'nzbget', download_id = '41', download_phase = 'unknown'",
 }
 FINISHED = ["error", "cancelled", "sent_completed", "sent_warning", "sent_failed", "sent_deleted",
             "sent_gone", "sent_gone_without_phase"]  # fmt: skip

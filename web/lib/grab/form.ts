@@ -31,7 +31,7 @@ export interface GrabFormValues {
   /** Raw post age shown next to the date (display only). */
   postAge: string;
   categoryTarget: CategoryTarget;
-  /** Forum category label (displayed, sent so that a rule's NZBGet category applies). */
+  /** Forum category label (displayed, sent so that a rule's client category applies). */
   categoryLabel: string;
   /** Optional; never prefilled, never stored; only ever lives in this form state. */
   referencePassword: string;

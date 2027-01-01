@@ -53,7 +53,7 @@ class NzbInspection(BaseModel):
     category_label: str | None
     category_target: CategoryTarget
     target_source: TargetSource
-    nzbget_category: str | None
+    client_category: str | None
     summary: NzbSummaryOut
     warnings: list[NzbWarning]
     duplicate: NzbDuplicate | None
@@ -70,15 +70,15 @@ class NzbQueueRequest(BaseModel):
     reference_password: SecretStr | None = Field(default=None, max_length=MAX_FIELD_LENGTH)
     category_target: CategoryTarget = "none"
     category_label: str | None = Field(default=None, max_length=MAX_FIELD_LENGTH)
-    nzbget_category: str | None = Field(default=None, max_length=MAX_FIELD_LENGTH)
+    client_category: str | None = Field(default=None, max_length=MAX_FIELD_LENGTH)
     priority: bool = Field(default=False, strict=True)
 
-    @field_validator("title", "category_label", "nzbget_category", mode="before")
+    @field_validator("title", "category_label", "client_category", mode="before")
     @classmethod
     def _trim(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
 
-    @field_validator("title", "category_label", "nzbget_category")
+    @field_validator("title", "category_label", "client_category")
     @classmethod
     def _text_valid(cls, value: str | None) -> str | None:
         if value is None:

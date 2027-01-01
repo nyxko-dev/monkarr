@@ -27,7 +27,8 @@ def _sent(data_dir: Path, item_id: str | int, final_status: str | None) -> None:
     """Make the entry a sent one whose NZBGet history status is `final_status`."""
     raw_execute(
         data_dir,
-        "UPDATE rss_items SET status = 'sent_to_nzbget', nzbget_id = 41, finished_at = ?,"
+        "UPDATE rss_items SET status = 'sent_to_client', download_client = 'nzbget',"
+        " download_id = '41', finished_at = ?,"
         " download_phase = 'deleted', download_final_status = ? WHERE id = ?",
         ("2026-01-10T12:00:00Z", final_status, item_id),
     )
@@ -62,7 +63,7 @@ def test_the_requeued_entry_forgets_its_previous_download(
     item_id = _queued(idle_indexer)
     _sent(data_dir, item_id, "DELETED/COPY")
     shown = _redownload(idle_indexer, item_id).json()
-    assert (shown["nzbget_id"], shown["download_phase"], shown["download_final_status"]) == (
+    assert (shown["download_id"], shown["download_phase"], shown["download_final_status"]) == (
         None,
         None,
         None,
@@ -128,7 +129,7 @@ def test_the_route_needs_a_session(idle_indexer: Indexer) -> None:
 
 def test_a_first_send_keeps_the_duplicate_check(indexer: Indexer) -> None:
     item_id = _queued(indexer)
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     assert indexer.pusher.calls[-1][1].force_duplicate is False
 
 
@@ -136,10 +137,10 @@ def test_a_forced_entry_is_searched_again_and_sent_without_duplicate_check(
     indexer: Indexer, data_dir: Path
 ) -> None:
     item_id = _queued(indexer)
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     _sent(data_dir, item_id, "DELETED/COPY")
     _redownload(indexer, item_id)
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     second = raw_query(
         data_dir, "SELECT message FROM queue_logs WHERE item_id = ? AND attempt = 2", (item_id,)
     )
@@ -149,10 +150,10 @@ def test_a_forced_entry_is_searched_again_and_sent_without_duplicate_check(
 
 def test_the_force_ends_once_the_entry_is_sent(indexer: Indexer, data_dir: Path) -> None:
     item_id = _queued(indexer)
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     _sent(data_dir, item_id, "DELETED/COPY")
     _redownload(indexer, item_id)
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     assert _column(data_dir, item_id, "force_duplicate") == 0
 
 
@@ -160,7 +161,7 @@ def test_a_forced_entry_that_fails_stays_forced_for_its_retry(
     indexer: Indexer, data_dir: Path
 ) -> None:
     item_id = _queued(indexer)
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     _sent(data_dir, item_id, "DELETED/COPY")
     indexer.binary.configure(no_nzb=True)
     _redownload(indexer, item_id)
@@ -170,10 +171,10 @@ def test_a_forced_entry_that_fails_stays_forced_for_its_retry(
 
 def test_a_forced_nzb_file_entry_sends_its_own_nzb_again(indexer: Indexer, data_dir: Path) -> None:
     created = added(indexer)
-    indexer.wait_status(created["id"], "sent_to_nzbget")
+    indexer.wait_status(created["id"], "sent_to_client")
     _sent(data_dir, created["id"], "DELETED/DUPE")
     _redownload(indexer, created["id"])
-    indexer.wait_status(created["id"], "sent_to_nzbget")
+    indexer.wait_status(created["id"], "sent_to_client")
     request = indexer.pusher.calls[-1][1]
     assert (request.nzb, request.force_duplicate) == (NZB, True)
 
@@ -197,14 +198,14 @@ def deleted_copy(
     )
 
 
-def test_the_nzbget_status_of_a_settled_download_is_listed(deleted_copy: Indexer) -> None:
+def test_the_client_status_of_a_settled_download_is_listed(deleted_copy: Indexer) -> None:
     item_id = _queued(deleted_copy)
-    deleted_copy.wait_status(item_id, "sent_to_nzbget")
+    deleted_copy.wait_status(item_id, "sent_to_client")
     assert deleted_copy.client.get(f"/api/queue/{item_id}/download").status_code == 200
     assert deleted_copy.queue_item(item_id)["download_final_status"] == "DELETED/COPY"
 
 
-def test_a_retry_clears_the_nzbget_status(idle_indexer: Indexer, data_dir: Path) -> None:
+def test_a_retry_clears_the_client_status(idle_indexer: Indexer, data_dir: Path) -> None:
     item_id = _queued(idle_indexer)
     raw_execute(
         data_dir,

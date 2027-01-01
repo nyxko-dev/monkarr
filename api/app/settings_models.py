@@ -1,11 +1,12 @@
 """Persistent settings models, their public (secret-free) view and update semantics.
 
-Secrets (Usenet password, NZBGet password) are `SecretStr`: they never appear in
+Secrets (Usenet password, NZBGet password, SABnzbd API key) are `SecretStr`: they never appear in
 repr, in a default dump or in validation errors. They are write-only through the
 update model and only readable as a `configured` flag through the public view.
 """
 
-from typing import Annotated, Any
+import re
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import (
@@ -50,11 +51,17 @@ refused."""
 DEFAULT_USENET_PORT = 563
 DEFAULT_NZBGET_HOST = "nzbget"
 DEFAULT_NZBGET_PORT = 6789
+DEFAULT_SABNZBD_HOST = "sabnzbd"
+DEFAULT_SABNZBD_PORT = 8080
+MAX_URL_BASE_LENGTH = 100
+ClientKind = Literal["nzbget", "sabnzbd"]
+"""The download clients Monkarr can send NZBs to; one is active at a time (ADR 0022)."""
+DEFAULT_CLIENT: ClientKind = "nzbget"
 REVEAL_SECRETS_CONTEXT = "reveal_secrets"
 """Serialization context key: set to True to dump secrets in clear (storage only)."""
 SECRET_MASK = "**********"  # noqa: S105 - display mask, not a secret
 SECRET_FIELDS: frozenset[tuple[str, str]] = frozenset(
-    {("usenet", "password"), ("nzbget", "password")}
+    {("usenet", "password"), ("nzbget", "password"), ("sabnzbd", "api_key")}
 )
 """(section, field) of every secret: stored encrypted one by one, never in clear at rest.
 `indexer.api_key_hash` is not listed: it is a SHA-256 hash of a random 256-bit key."""
@@ -85,6 +92,22 @@ def _category_name(value: str) -> str:
 def _secret(value: SecretStr) -> SecretStr:
     check_field(value.get_secret_value(), "password")
     return value
+
+
+def _api_key(value: SecretStr) -> SecretStr:
+    check_field(value.get_secret_value(), "api_key")
+    return value
+
+
+_URL_BASE_RE = re.compile(r"^(/[A-Za-z0-9._~-]+)*/?$")
+
+
+def _url_base(value: str) -> str:
+    """Empty, or a path such as `/sabnzbd` (letters, digits, `._~-`, no `..`); trailing `/`
+    dropped."""
+    if not _URL_BASE_RE.match(value) or any(part == ".." for part in value.split("/")):
+        raise ValueError("url_base must be empty or a path such as /sabnzbd")
+    return value.rstrip("/")
 
 
 def _public_url(value: str) -> str:
@@ -127,6 +150,8 @@ Port = Annotated[int, Field(strict=True, ge=1, le=65535)]
 Connections = Annotated[int, Field(strict=True, ge=1, le=MAX_CONNECTIONS)]
 Login = Annotated[str, Field(min_length=1, max_length=300), AfterValidator(_login)]
 Secret = Annotated[SecretStr, Field(min_length=1, max_length=300), AfterValidator(_secret)]
+ApiKey = Annotated[SecretStr, Field(min_length=1, max_length=300), AfterValidator(_api_key)]
+UrlBase = Annotated[str, Field(max_length=MAX_URL_BASE_LENGTH), AfterValidator(_url_base)]
 CategoryName = Annotated[str, Field(max_length=300), AfterValidator(_category_name)]
 HoursBack = Annotated[int, Field(strict=True, ge=MIN_HOURS_BACK, le=MAX_WINDOW_HOURS)]
 OverviewTimeout = Annotated[
@@ -184,8 +209,33 @@ class NzbgetSettings(BaseModel):
         return _dump_secret(value, info)
 
 
+class SabnzbdSettings(BaseModel):
+    """SABnzbd instance receiving the NZB (ADR 0022): its API answers at
+    `http(s)://host:port{url_base}/api` and authenticates with the full API key."""
+
+    model_config = _BASE_CONFIG
+
+    host: Host = DEFAULT_SABNZBD_HOST
+    port: Port = DEFAULT_SABNZBD_PORT
+    ssl: bool = False
+    url_base: UrlBase = ""
+    api_key: ApiKey | None = None
+
+    @field_serializer("api_key")
+    def _serialize_api_key(self, value: SecretStr | None, info: SerializationInfo) -> str | None:
+        return _dump_secret(value, info)
+
+
+class DownloadClientSettings(BaseModel):
+    """Which download client receives the NZBs (ADR 0022): NZBGet by default."""
+
+    model_config = _BASE_CONFIG
+
+    active: ClientKind = DEFAULT_CLIENT
+
+
 class CategorySettings(BaseModel):
-    """NZBGet category names and forum label rules."""
+    """Download client category names and forum label rules."""
 
     model_config = _BASE_CONFIG
 
@@ -243,7 +293,9 @@ class AppSettings(BaseModel):
     model_config = _BASE_CONFIG
 
     usenet: UsenetSettings = Field(default_factory=UsenetSettings)
+    download_client: DownloadClientSettings = Field(default_factory=DownloadClientSettings)
     nzbget: NzbgetSettings = Field(default_factory=NzbgetSettings)
+    sabnzbd: SabnzbdSettings = Field(default_factory=SabnzbdSettings)
     categories: CategorySettings = Field(default_factory=CategorySettings)
     search_window: SearchWindowSettings = Field(default_factory=SearchWindowSettings)
     indexer: IndexerSettings = Field(default_factory=IndexerSettings)
@@ -290,6 +342,16 @@ class PublicNzbgetSettings(BaseModel):
     password: SecretStatus
 
 
+class PublicSabnzbdSettings(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    host: str
+    port: int
+    ssl: bool
+    url_base: str
+    api_key: SecretStatus
+
+
 class PublicIndexerSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -304,7 +366,9 @@ class PublicSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     usenet: PublicUsenetSettings
+    download_client: DownloadClientSettings
     nzbget: PublicNzbgetSettings
+    sabnzbd: PublicSabnzbdSettings
     categories: CategorySettings
     search_window: SearchWindowSettings
     indexer: PublicIndexerSettings
@@ -316,7 +380,7 @@ class PublicSettings(BaseModel):
 
 def to_public(settings: AppSettings) -> PublicSettings:
     """Build the read-only view where each secret becomes `{"configured": bool}`."""
-    usenet, nzbget = settings.usenet, settings.nzbget
+    usenet, nzbget, sabnzbd = settings.usenet, settings.nzbget, settings.sabnzbd
     return PublicSettings(
         usenet=PublicUsenetSettings(
             host=usenet.host,
@@ -332,6 +396,14 @@ def to_public(settings: AppSettings) -> PublicSettings:
             ssl=nzbget.ssl,
             username=nzbget.username,
             password=SecretStatus(configured=nzbget.password is not None),
+        ),
+        download_client=settings.download_client,
+        sabnzbd=PublicSabnzbdSettings(
+            host=sabnzbd.host,
+            port=sabnzbd.port,
+            ssl=sabnzbd.ssl,
+            url_base=sabnzbd.url_base,
+            api_key=SecretStatus(configured=sabnzbd.api_key is not None),
         ),
         categories=settings.categories,
         search_window=settings.search_window,
@@ -388,6 +460,34 @@ class NzbgetUpdate(_SecretUpdate):
     username: Login | None = None
 
 
+class SabnzbdUpdate(BaseModel):
+    """Partial update: only explicitly set fields change. `api_key` follows the write-only
+    semantics of `_SecretUpdate` (absent keeps, a value replaces, `clear_api_key` removes)."""
+
+    model_config = _BASE_CONFIG
+
+    host: Host = DEFAULT_SABNZBD_HOST
+    port: Port = DEFAULT_SABNZBD_PORT
+    ssl: bool = False
+    url_base: UrlBase = ""
+    api_key: ApiKey | None = None
+    clear_api_key: bool = False
+
+    @model_validator(mode="after")
+    def _key_or_clear(self) -> SabnzbdUpdate:
+        if self.api_key is not None and self.clear_api_key:
+            raise ValueError("api_key and clear_api_key are mutually exclusive")
+        return self
+
+
+class DownloadClientUpdate(BaseModel):
+    """Partial update: only explicitly set fields change."""
+
+    model_config = _BASE_CONFIG
+
+    active: ClientKind = DEFAULT_CLIENT
+
+
 class CategoriesUpdate(BaseModel):
     """Partial update: only fields that are explicitly set are changed."""
 
@@ -442,7 +542,9 @@ class SettingsUpdate(BaseModel):
     model_config = _BASE_CONFIG
 
     usenet: UsenetUpdate | None = None
+    download_client: DownloadClientUpdate | None = None
     nzbget: NzbgetUpdate | None = None
+    sabnzbd: SabnzbdUpdate | None = None
     categories: CategoriesUpdate | None = None
     search_window: SearchWindowUpdate | None = None
     indexer: IndexerUpdate | None = None
@@ -454,7 +556,9 @@ class SettingsUpdate(BaseModel):
 
 SECTIONS = (
     "usenet",
+    "download_client",
     "nzbget",
+    "sabnzbd",
     "categories",
     "search_window",
     "indexer",
@@ -470,7 +574,7 @@ def apply_update(current: AppSettings, update: SettingsUpdate) -> AppSettings:
 
     Non-secret fields change only when explicitly set (an explicit None on an
     optional field clears it). A secret changes only through a non-None
-    `password` (replace) or `clear_password=True` (remove).
+    `password` / `api_key` (replace) or `clear_password` / `clear_api_key` (remove).
     """
     data = dump_for_storage(current)
     for name in SECTIONS:
@@ -478,9 +582,16 @@ def apply_update(current: AppSettings, update: SettingsUpdate) -> AppSettings:
         if section is None:
             continue
         changes = section.model_dump(
-            mode="json", exclude_unset=True, exclude={"password", "clear_password"}
+            mode="json",
+            exclude_unset=True,
+            exclude={"password", "clear_password", "api_key", "clear_api_key"},
         )
         data[name].update(changes)
+        if isinstance(section, SabnzbdUpdate):
+            if section.clear_api_key:
+                data[name]["api_key"] = None
+            elif section.api_key is not None:
+                data[name]["api_key"] = section.api_key.get_secret_value()
         if isinstance(section, _SecretUpdate):
             if section.clear_password:
                 data[name]["password"] = None

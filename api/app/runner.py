@@ -104,8 +104,8 @@ def build_argv(binary_path: str, config_path: Path, spec: RunSpec) -> list[str]:
         "--date",
         spec.window.date_argument,
     ]
-    if spec.nzbget_category:
-        argv += ["--category", spec.nzbget_category]
+    if spec.client_category:
+        argv += ["--category", spec.client_category]
     return argv
 
 
@@ -119,8 +119,10 @@ def collect_secrets(spec: RunSpec) -> list[str]:
         secrets.append(settings.usenet.password.get_secret_value())
     if settings.nzbget.password:
         secrets.append(settings.nzbget.password.get_secret_value())
+    if settings.sabnzbd.api_key:
+        secrets.append(settings.sabnzbd.api_key.get_secret_value())
     secrets += [settings.usenet.username or "", settings.nzbget.username or ""]
-    # NZBGet credentials never reach the binary any more; they stay masked as a precaution.
+    # The download client credentials never reach the binary; they stay masked as a precaution.
     return [s for s in secrets if s]
 
 

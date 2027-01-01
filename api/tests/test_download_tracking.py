@@ -71,7 +71,7 @@ def indexer(
 
 def _sent(indexer: Indexer) -> int:
     item_id: int = launch(indexer)["id"]
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     return item_id
 
 
@@ -312,13 +312,13 @@ def test_a_hanging_monitor_never_delays_a_queued_search(
         client_factory, service_options, upstream, pusher, fake_binary, worker=True, nzbget=hanging
     )
     first = _sent(indexer)
-    indexer.wait_status(first, "sent_to_nzbget")
+    indexer.wait_status(first, "sent_to_client")
     deadline = datetime.now(UTC) + timedelta(seconds=10)
     while hanging.calls == 0 and datetime.now(UTC) < deadline:
         indexer.client.get("/api/queue")  # lets the app's loop run the monitor
     assert hanging.calls >= 1  # the monitor is stuck on the first entry
     second = launch(indexer)["id"]
-    assert indexer.wait_status(second, "sent_to_nzbget")["nzbget_id"] == NZBGET_ID
+    assert indexer.wait_status(second, "sent_to_client")["download_id"] == str(NZBGET_ID)
 
 
 # --- GET /api/queue/{id}/download ---------------------------------------------------------------
@@ -344,7 +344,11 @@ def test_the_stored_snapshot_is_answered_when_nzbget_forgot_the_nzb(
     nzbget.queue = []
     moment.value = START + timedelta(hours=1)  # past the 1 s cache of live answers
     body = indexer.client.get(_url(item_id)).json()
-    assert (body["phase"], body["saved"], body["nzbget_id"]) == ("downloading", True, NZBGET_ID)
+    assert (body["phase"], body["saved"], body["download_id"]) == (
+        "downloading",
+        True,
+        str(NZBGET_ID),
+    )
 
 
 def test_the_saved_answer_keeps_the_time_of_the_last_live_read(

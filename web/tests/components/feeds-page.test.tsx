@@ -15,7 +15,7 @@ vi.mock("@/lib/api/endpoints", () => endpoints);
 
 const FEED: Feed = {
   id: 1, name: "Fictional forum", url: "https://forum.example.invalid/rss", media_type: "tv",
-  newznab_category: 5000, category_target: "sonarr", nzbget_category: null, user_agent: null,
+  newznab_category: 5000, category_target: "sonarr", client_category: null, user_agent: null,
   headers: [{ name: "Cookie", configured: true }], use_byparr: false, enabled: true,
   mapping: { subject: ["filename"], release: ["release", "title"], groups: ["group"], password: ["password"], pub_date: ["pubDate"], title: ["title"], guid: ["guid"], link: ["link"], category: ["category"], language: ["language"], subtitles: ["subtitles"], size: ["size", "enclosure@length"] },
   last_checked_at: "2026-12-10T08:30:00Z",
@@ -163,7 +163,7 @@ describe("create a feed", () => {
     await waitFor(() => expect(endpoints.createFeed).toHaveBeenCalled());
     expect(endpoints.createFeed.mock.calls[0]![0]).toEqual({
       name: "New one", url: "https://new.example.invalid/rss", media_type: "movie", newznab_category: 2000,
-      category_target: "radarr", nzbget_category: null, user_agent: "TestAgent/1.0",
+      category_target: "radarr", client_category: null, user_agent: "TestAgent/1.0",
       headers: { "X-Token": "secret-value" }, use_byparr: false, enabled: true,
       mapping: DEFAULT_MAPPING,
     });
@@ -191,7 +191,7 @@ describe("Byparr fields", () => {
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "Use Byparr" })).toBeDisabled());
     const status = screen.getByTestId("feed-byparr-status");
     expect(status).toHaveTextContent(/Byparr is not configured/);
-    expect(within(status).getByRole("link", { name: "Settings > Byparr" })).toHaveAttribute("href", "/settings");
+    expect(within(status).getByRole("link", { name: "Settings > Byparr" })).toHaveAttribute("href", "/settings?tab=byparr");
   });
 
   it("shows the Byparr URL of the Settings and sends use_byparr only", async () => {

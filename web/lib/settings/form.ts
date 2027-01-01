@@ -210,7 +210,7 @@ export function categoriesFormFrom(settings: CategorySettings): CategoriesFormVa
       key: newRuleKey(),
       pattern: rule.pattern,
       target: rule.target,
-      nzbgetCategory: rule.nzbget_category ?? "",
+      nzbgetCategory: rule.client_category ?? "",
     })),
   };
 }
@@ -268,7 +268,7 @@ export function buildCategoriesUpdate(values: CategoriesFormValues): CategorySet
     return {
       pattern: rule.pattern.trim(),
       target: rule.target,
-      nzbget_category: nzbget === "" ? null : nzbget,
+      client_category: nzbget === "" ? null : nzbget,
     };
   });
   return { sonarr_category: values.sonarr, radarr_category: values.radarr, rules };

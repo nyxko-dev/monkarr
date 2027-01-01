@@ -18,9 +18,9 @@ from tests.queue_support import Factory, FakePusher, Indexer, Upstream, build_in
 
 QUEUE_KEYS = {
     "id", "source", "priority", "feed_id", "feed_name", "release_name", "filename", "groups",
-    "pub_date", "post_date", "category_label", "category_target", "nzbget_category", "status",
+    "pub_date", "post_date", "category_label", "category_target", "client_category", "status",
     "triggered_at", "started_at", "sending_at", "finished_at", "attempts", "error_code", "error_message",
-    "nzbget_id", "run_id", "log_lines", "download_phase", "download_gone", "download_final_status",
+    "download_client", "download_id", "run_id", "log_lines", "download_phase", "download_gone", "download_final_status",
 }  # fmt: skip
 
 
@@ -34,7 +34,7 @@ def _queued(indexer: Indexer, q: str = "S01E02") -> str:
 def _force(data_dir: Path, item_id: str, status: str, **columns: Any) -> None:
     raw_execute(data_dir, "UPDATE rss_items SET status = ? WHERE id = ?", (status, item_id))
     for column, value in columns.items():
-        assert column in {"nzbget_id", "run_id", "error_code", "hidden_at"}
+        assert column in {"download_id", "run_id", "error_code", "hidden_at"}
         raw_execute(data_dir, f"UPDATE rss_items SET {column} = ? WHERE id = ?", (value, item_id))  # noqa: S608
 
 
@@ -104,7 +104,7 @@ def test_a_queue_item_values(idle_indexer: Indexer) -> None:
 def test_the_category_is_the_feed_target_and_the_settings_category(idle_indexer: Indexer) -> None:
     item_id = _queued(idle_indexer)
     shown = idle_indexer.queue_item(item_id)
-    assert (shown["category_target"], shown["nzbget_category"]) == ("none", None)
+    assert (shown["category_target"], shown["client_category"]) == ("none", None)
 
 
 def test_a_tv_feed_shows_the_sonarr_category(idle_indexer: Indexer) -> None:
@@ -112,14 +112,14 @@ def test_a_tv_feed_shows_the_sonarr_category(idle_indexer: Indexer) -> None:
     item_id = next(iter(idle_indexer.item_ids(q="S01E02").values()))
     idle_indexer.trigger(item_id)
     shown = idle_indexer.queue_item(item_id)
-    assert (shown["category_target"], shown["nzbget_category"]) == ("sonarr", "tv")
+    assert (shown["category_target"], shown["client_category"]) == ("sonarr", "tv")
 
 
-def test_the_feed_nzbget_category_is_shown(idle_indexer: Indexer) -> None:
-    idle_indexer.add_feed(media_type="tv", nzbget_category="mon-tv")
+def test_the_feed_client_category_is_shown(idle_indexer: Indexer) -> None:
+    idle_indexer.add_feed(media_type="tv", client_category="mon-tv")
     item_id = next(iter(idle_indexer.item_ids(q="S01E02").values()))
     idle_indexer.trigger(item_id)
-    assert idle_indexer.queue_item(item_id)["nzbget_category"] == "mon-tv"
+    assert idle_indexer.queue_item(item_id)["client_category"] == "mon-tv"
 
 
 def test_the_queue_lists_the_most_recently_triggered_first(
@@ -174,7 +174,7 @@ def test_retry_requeues_a_failed_or_cancelled_item(
     assert (body["status"], body["attempts"], body["error_code"]) == ("queued", 2, None)
 
 
-@pytest.mark.parametrize("status", ["queued", "searching", "sending", "sent_to_nzbget"])
+@pytest.mark.parametrize("status", ["queued", "searching", "sending", "sent_to_client"])
 def test_retry_refuses_the_other_statuses(
     idle_indexer: Indexer, data_dir: Path, status: str
 ) -> None:
@@ -204,7 +204,7 @@ def test_a_retried_item_is_processed_by_the_worker(indexer: Indexer) -> None:
     indexer.wait_status(item_id, "error")
     indexer.pusher.result = indexer.pusher.result.__class__("ok", 77)
     assert _post(indexer, item_id, "retry").status_code == 200
-    assert indexer.wait_status(item_id, "sent_to_nzbget")["nzbget_id"] == 77
+    assert indexer.wait_status(item_id, "sent_to_client")["download_id"] == "77"
 
 
 # --- cancel ----------------------------------------------------------------------------------
@@ -250,7 +250,7 @@ def test_the_worker_moves_on_after_a_cancelled_search(indexer: Indexer) -> None:
     indexer.trigger(second)
     indexer.binary.configure()  # the next search finds its NZB
     _post(indexer, first, "cancel")
-    assert indexer.wait_status(second, "sent_to_nzbget")["nzbget_id"] == 41
+    assert indexer.wait_status(second, "sent_to_client")["download_id"] == "41"
 
 
 def test_cancel_of_a_sending_item(idle_indexer: Indexer, data_dir: Path) -> None:
@@ -260,7 +260,7 @@ def test_cancel_of_a_sending_item(idle_indexer: Indexer, data_dir: Path) -> None
     assert (response.status_code, response.json()["status"]) == (200, "cancelled")
 
 
-@pytest.mark.parametrize("status", ["sent_to_nzbget", "error", "cancelled"])
+@pytest.mark.parametrize("status", ["sent_to_client", "error", "cancelled"])
 def test_cancel_of_a_finished_item_is_a_409(
     idle_indexer: Indexer, data_dir: Path, status: str
 ) -> None:
@@ -276,7 +276,7 @@ def test_cancel_of_an_unknown_item_is_a_404(idle_indexer: Indexer) -> None:
 # --- remove ----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("status", ["sent_to_nzbget", "error", "cancelled"])
+@pytest.mark.parametrize("status", ["sent_to_client", "error", "cancelled"])
 def test_remove_hides_a_finished_item_from_the_queue(
     idle_indexer: Indexer, data_dir: Path, status: str
 ) -> None:
@@ -338,7 +338,7 @@ def test_a_removed_sent_item_stays_out_of_the_queue_after_a_trigger(
     idle_indexer: Indexer, data_dir: Path
 ) -> None:
     item_id = _queued(idle_indexer)
-    _force(data_dir, item_id, "sent_to_nzbget")
+    _force(data_dir, item_id, "sent_to_client")
     idle_indexer.client.delete(f"/api/queue/{item_id}", headers=idle_indexer.csrf)
     idle_indexer.trigger(item_id)
     assert idle_indexer.queue() == []
@@ -366,16 +366,18 @@ def followed(
 def test_the_download_progress_of_a_sent_item(followed: tuple[Indexer, FakeNzbget]) -> None:
     indexer, _ = followed
     item_id = _queued(indexer)
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     response = indexer.client.get(f"/api/queue/{item_id}/download")
     assert response.status_code == 200
-    assert (response.json()["nzbget_id"], response.json()["phase"]) == (41, "downloading")
+    assert (response.json()["download_id"], response.json()["phase"]) == ("41", "downloading")
 
 
-def test_the_progress_reads_the_nzbget_id_of_the_item(followed: tuple[Indexer, FakeNzbget]) -> None:
+def test_the_progress_reads_the_download_id_of_the_item(
+    followed: tuple[Indexer, FakeNzbget],
+) -> None:
     indexer, nzbget = followed
     item_id = _queued(indexer)
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     indexer.client.get(f"/api/queue/{item_id}/download")
     assert "listgroups" in nzbget.methods
 
@@ -401,9 +403,9 @@ def test_an_unreachable_nzbget_is_a_502(
 ) -> None:
     indexer, nzbget = followed
     item_id = _queued(indexer)
-    indexer.wait_status(item_id, "sent_to_nzbget")
+    indexer.wait_status(item_id, "sent_to_client")
     nzbget.failures = {"listgroups": diagnostic}
     response = indexer.client.get(f"/api/queue/{item_id}/download")
     assert response.status_code == 502
-    assert response.json()["error"]["code"] == "nzbget_failed"
+    assert response.json()["error"]["code"] == "client_failed"
     assert response.json()["error"]["details"] == {"diagnostic": diagnostic}

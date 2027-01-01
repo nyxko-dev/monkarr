@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ValidationError
 
-from app.api_models import ConnectionTestResult, NzbgetTestResult
+from app.api_models import ClientTestResult, ConnectionTestResult
 from app.config_store import ConfigStoreError
 from app.deps import ServicesDep, SessionDep, load_settings
 from app.errors import ApiError
@@ -45,10 +45,22 @@ async def test_usenet(services: ServicesDep, _: SessionDep) -> ConnectionTestRes
     return await services.nntp_checker(load_settings(services).usenet)
 
 
-@router.post("/nzbget/test", response_model=NzbgetTestResult)
-async def test_nzbget(services: ServicesDep, _: SessionDep) -> NzbgetTestResult:
+@router.post("/nzbget/test", response_model=ClientTestResult)
+async def test_nzbget(services: ServicesDep, _: SessionDep) -> ClientTestResult:
     """Test the SAVED NZBGet settings (JSON-RPC `version`)."""
     return await services.nzbget_checker(load_settings(services).nzbget)
+
+
+@router.post("/sabnzbd/test", response_model=ClientTestResult)
+async def test_sabnzbd(services: ServicesDep, _: SessionDep) -> ClientTestResult:
+    """Test the SAVED SABnzbd settings (`version`, then `get_cats` with the API key)."""
+    return await services.sabnzbd_checker(load_settings(services).sabnzbd)
+
+
+@router.post("/byparr/test", response_model=ClientTestResult)
+async def test_byparr(services: ServicesDep, _: SessionDep) -> ClientTestResult:
+    """Test the SAVED Byparr URL (its `/health` route; nothing is solved)."""
+    return await services.byparr_checker(load_settings(services).byparr.url)
 
 
 class ApiKeyResponse(BaseModel):

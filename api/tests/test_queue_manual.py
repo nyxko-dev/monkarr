@@ -31,7 +31,7 @@ def _argv(binary: FakeBinary, option: str) -> str:
 
 def _sent(indexer: Indexer, **overrides: Any) -> dict[str, Any]:
     created = launch(indexer, **overrides)
-    return indexer.wait_status(created["id"], "sent_to_nzbget")
+    return indexer.wait_status(created["id"], "sent_to_client")
 
 
 # --- the search receives what was typed ------------------------------------------------------
@@ -93,8 +93,8 @@ def test_the_target_gives_the_settings_category(indexer: Indexer) -> None:
     assert _argv(indexer.binary, "--category") == "movies"
 
 
-def test_a_forced_nzbget_category_wins(indexer: Indexer) -> None:
-    _sent(indexer, nzbget_category="mon-tv")
+def test_a_forced_client_category_wins(indexer: Indexer) -> None:
+    _sent(indexer, client_category="mon-tv")
     assert _argv(indexer.binary, "--category") == "mon-tv"
 
 
@@ -106,9 +106,13 @@ def test_without_target_the_search_has_no_category(indexer: Indexer) -> None:
 # --- sent to NZBGet without review -----------------------------------------------------------
 
 
-def test_the_found_nzb_is_sent_and_the_nzbget_id_recorded(indexer: Indexer) -> None:
+def test_the_found_nzb_is_sent_and_the_download_id_recorded(indexer: Indexer) -> None:
     done = _sent(indexer)
-    assert (done["status"], done["nzbget_id"], done["error_code"]) == ("sent_to_nzbget", 41, None)
+    assert (done["status"], done["download_id"], done["error_code"]) == (
+        "sent_to_client",
+        "41",
+        None,
+    )
     assert len(indexer.pusher.calls) == 1
 
 
@@ -139,10 +143,10 @@ def test_a_search_without_nzb_is_nzb_not_found(indexer: Indexer) -> None:
     assert indexer.pusher.calls == []
 
 
-def test_nzbget_refusing_the_nzb_is_nzbget_failed(indexer: Indexer) -> None:
+def test_nzbget_refusing_the_nzb_is_client_failed(indexer: Indexer) -> None:
     indexer.pusher.result = PushResult("rejected")
     failed = indexer.wait_status(launch(indexer)["id"], "error")
-    assert (failed["error_code"], failed["nzbget_id"]) == ("nzbget_failed", None)
+    assert (failed["error_code"], failed["download_id"]) == ("client_failed", None)
 
 
 def test_a_failed_manual_entry_can_be_retried_and_goes_through(indexer: Indexer) -> None:
@@ -152,7 +156,7 @@ def test_a_failed_manual_entry_can_be_retried_and_goes_through(indexer: Indexer)
     indexer.binary.configure()
     retried = indexer.client.post(f"/api/queue/{item_id}/retry", headers=indexer.csrf)
     assert retried.status_code == 200
-    assert indexer.wait_status(item_id, "sent_to_nzbget")["attempts"] == 2
+    assert indexer.wait_status(item_id, "sent_to_client")["attempts"] == 2
 
 
 def test_a_manual_entry_interrupted_by_a_restart_is_requeued_and_sent(
@@ -172,7 +176,7 @@ def test_a_manual_entry_interrupted_by_a_restart_is_requeued_and_sent(
         idle_indexer.binary,
         worker=True,
     )
-    assert restarted.wait_status(item_id, "sent_to_nzbget")["nzbget_id"] == 41
+    assert restarted.wait_status(item_id, "sent_to_client")["download_id"] == "41"
     assert _argv(restarted.binary, "--password") == REFERENCE_PASSWORD
 
 
@@ -194,7 +198,7 @@ def test_entries_are_processed_in_arrival_order(indexer: Indexer) -> None:
     indexer.binary.configure(sleep=0.3)
     ids = [launch(indexer, title=f"T-{n}")["id"] for n in range(3)]
     for item_id in ids:
-        indexer.wait_status(item_id, "sent_to_nzbget")
+        indexer.wait_status(item_id, "sent_to_client")
     assert _titles(indexer) == ["T-0", "T-1", "T-2"]
 
 
@@ -205,7 +209,7 @@ def test_a_priority_entry_goes_before_the_older_waiting_entries(indexer: Indexer
     waiting = launch(indexer, title="T-WAITING")["id"]
     urgent = launch(indexer, title="T-URGENT", priority=True)["id"]
     for item_id in (first, waiting, urgent):
-        indexer.wait_status(item_id, "sent_to_nzbget")
+        indexer.wait_status(item_id, "sent_to_client")
     assert _titles(indexer) == ["T-RUNNING", "T-URGENT", "T-WAITING"]
 
 
@@ -217,7 +221,7 @@ def test_a_priority_entry_never_interrupts_the_one_in_progress(indexer: Indexer)
     time.sleep(0.3)
     assert indexer.queue_item(first)["status"] == "searching"
     assert indexer.queue_item(urgent)["status"] == "queued"
-    indexer.wait_status(urgent, "sent_to_nzbget")
+    indexer.wait_status(urgent, "sent_to_client")
 
 
 def test_a_priority_entry_goes_before_an_older_rss_item(indexer: Indexer) -> None:
@@ -228,8 +232,8 @@ def test_a_priority_entry_goes_before_an_older_rss_item(indexer: Indexer) -> Non
     rss = indexer.item_ids(q="S01E02")["Serie.Fictive.S01E02.1080p"]
     assert indexer.trigger(rss).status_code == 200
     urgent = launch(indexer, title="T-URGENT", priority=True)["id"]
-    indexer.wait_status(urgent, "sent_to_nzbget")
-    indexer.wait_status(rss, "sent_to_nzbget")
+    indexer.wait_status(urgent, "sent_to_client")
+    indexer.wait_status(rss, "sent_to_client")
     assert _titles(indexer) == ["T-RUNNING", "T-URGENT", "Serie.Fictive.S01E02.1080p"]
 
 
@@ -240,7 +244,7 @@ def test_two_priority_entries_keep_their_arrival_order(indexer: Indexer) -> None
     one = launch(indexer, title="T-URGENT-1", priority=True)["id"]
     two = launch(indexer, title="T-URGENT-2", priority=True)["id"]
     for item_id in (one, two):
-        indexer.wait_status(item_id, "sent_to_nzbget")
+        indexer.wait_status(item_id, "sent_to_client")
     assert _titles(indexer)[1:] == ["T-URGENT-1", "T-URGENT-2"]
 
 
@@ -279,7 +283,7 @@ def test_the_password_is_in_no_api_response(idle_indexer: Indexer) -> None:
 def test_a_manual_entry_repr_hides_the_password() -> None:
     entry = ManualEntry(
         subject="S", release="R", groups=("a.b",), password=REFERENCE_PASSWORD, post_date="10.01.2026",
-        post_timestamp=None, category_target="none", category_label=None, nzbget_category=None,
+        post_timestamp=None, category_target="none", category_label=None, client_category=None,
         priority=False,
     )  # fmt: skip
     assert REFERENCE_PASSWORD not in repr(entry)

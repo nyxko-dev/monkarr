@@ -127,7 +127,7 @@ export interface NzbInspection {
   category_label: string | null;
   category_target: CategoryTarget;
   target_source: NzbTargetSource;
-  nzbget_category: string | null;
+  client_category: string | null;
   summary: NzbSummary;
   warnings: NzbWarning[];
   duplicate: NzbDuplicate | null;
@@ -149,7 +149,7 @@ export type LogLevel = "info" | "warning" | "error";
 export interface CategoryRule {
   pattern: string;
   target: CategoryTarget;
-  nzbget_category: string | null;
+  client_category: string | null;
 }
 
 export interface PublicUsenetSettings {
@@ -167,6 +167,25 @@ export interface PublicNzbgetSettings {
   ssl: boolean;
   username: string | null;
   password: { configured: boolean };
+}
+
+/** The download clients Monkarr can send NZBs to; one is active at a time (ADR 0022). */
+export type ClientKind = "nzbget" | "sabnzbd";
+
+/** Product names of the clients: never translated. */
+export const CLIENT_LABELS: Record<ClientKind, string> = { nzbget: "NZBGet", sabnzbd: "SABnzbd" };
+
+export interface DownloadClientSettings {
+  active: ClientKind;
+}
+
+export interface PublicSabnzbdSettings {
+  host: string;
+  port: number;
+  ssl: boolean;
+  /** Empty, or a path such as `/sabnzbd`: the API answers at `{url_base}/api`. */
+  url_base: string;
+  api_key: { configured: boolean };
 }
 
 export interface CategorySettings {
@@ -188,7 +207,9 @@ export interface SearchWindowSettings {
 
 export interface PublicSettings {
   usenet: PublicUsenetSettings;
+  download_client: DownloadClientSettings;
   nzbget: PublicNzbgetSettings;
+  sabnzbd: PublicSabnzbdSettings;
   categories: CategorySettings;
   search_window: SearchWindowSettings;
   indexer: IndexerSettings;
@@ -274,9 +295,21 @@ export interface NzbgetUpdate {
   clear_password?: boolean;
 }
 
+/** Write-only `api_key`: omitted keeps it, a value replaces it, `clear_api_key` removes it. */
+export interface SabnzbdUpdate {
+  host: string;
+  port: number;
+  ssl: boolean;
+  url_base: string;
+  api_key?: string;
+  clear_api_key?: boolean;
+}
+
 export interface SettingsUpdate {
   usenet?: UsenetUpdate;
+  download_client?: DownloadClientSettings;
   nzbget?: NzbgetUpdate;
+  sabnzbd?: SabnzbdUpdate;
   categories?: CategorySettings;
   search_window?: Partial<SearchWindowSettings>;
   indexer?: Partial<IndexerSettings>;
@@ -340,21 +373,25 @@ export type DownloadPhase =
   | "deleted"
   | "unknown";
 
-/** Phases after which NZBGet will not change anything any more: polling stops. */
+/** Phases after which the download client will not change anything any more: polling stops. */
 export const TERMINAL_DOWNLOAD_PHASES: readonly DownloadPhase[] = ["completed", "warning", "failed", "deleted"];
 
 export interface DownloadMessage {
-  kind: "warning" | "error";
+  /** `info`: a SABnzbd post-processing stage line (ADR 0022). */
+  kind: "info" | "warning" | "error";
   /** ISO UTC. */
   time: string;
   text: string;
 }
 
-/** GET /api/queue/{id}/download: live NZBGet state of the NZB sent for a queue entry. */
+/** GET /api/queue/{id}/download: live state of the NZB sent for a queue entry, in its client. */
 export interface DownloadProgress {
-  nzbget_id: number;
+  /** The client that has the NZB (ADR 0022). */
+  client: ClientKind;
+  /** The client's id of the NZB: NZBGet's NZBID as text, SABnzbd's `nzo_id`. */
+  download_id: string;
   phase: DownloadPhase;
-  nzbget_status: string | null;
+  client_status: string | null;
   total_bytes: number | null;
   downloaded_bytes: number | null;
   remaining_bytes: number | null;
@@ -362,16 +399,16 @@ export interface DownloadProgress {
   download_rate_bps: number | null;
   eta_seconds: number | null;
   health_permille: number | null;
-  /** NZBGet post-processing stage, e.g. "UNPACKING", "REPAIRING". */
+  /** Post-processing stage: NZBGet "UNPACKING", "REPAIRING"...; SABnzbd "Extracting", "Repairing"... */
   post_stage: string | null;
   post_stage_progress_permille: number | null;
   post_info: string | null;
-  /** NZBGet final status, e.g. "SUCCESS/ALL", "WARNING/PASSWORD", "FAILURE/UNPACK". */
+  /** Final status: NZBGet "SUCCESS/ALL", "WARNING/PASSWORD", "FAILURE/UNPACK"...; SABnzbd "Completed", "Failed". */
   final_status: string | null;
   messages: DownloadMessage[];
   /** ISO UTC. */
   checked_at: string;
-  /** ADR 0014: true when NZBGet no longer knows the NZB and this is the last stored snapshot. */
+  /** ADR 0014: true when the client no longer knows the NZB and this is the last stored snapshot. */
   saved?: boolean;
 }
 
@@ -420,7 +457,7 @@ export interface FeedItemStats {
   indexed: number;
   /** Grabbed, waiting or in progress (queued, searching, sending). */
   active: number;
-  /** Sent to NZBGet. */
+  /** Sent to the download client. */
   sent: number;
   /** In error or cancelled. */
   failed: number;
@@ -433,7 +470,7 @@ export interface Feed {
   media_type: MediaType;
   newznab_category: number;
   category_target: CategoryTarget;
-  nzbget_category: string | null;
+  client_category: string | null;
   user_agent: string | null;
   headers: FeedHeader[];
   /** Fetch through Byparr; its URL is the one of Settings > Byparr. */
@@ -456,7 +493,7 @@ export interface FeedWrite {
   media_type: MediaType;
   newznab_category: number;
   category_target: CategoryTarget;
-  nzbget_category: string | null;
+  client_category: string | null;
   user_agent: string | null;
   headers: Record<string, string | null>;
   use_byparr: boolean;
@@ -497,7 +534,7 @@ export interface FeedTestResult {
   available_sources: string[];
 }
 
-export type QueueStatus = "queued" | "searching" | "sending" | "sent_to_nzbget" | "error" | "cancelled";
+export type QueueStatus = "queued" | "searching" | "sending" | "sent_to_client" | "error" | "cancelled";
 
 /** Where a queue entry comes from: a forum RSS feed, a manual search (ADR 0013) or an NZB file
  * provided by the user (ADR 0018). */
@@ -519,22 +556,24 @@ export interface QueueItem {
   post_date: string | null;
   category_label: string | null;
   category_target: CategoryTarget;
-  nzbget_category: string | null;
+  client_category: string | null;
   status: QueueStatus;
   triggered_at: string | null;
   started_at: string | null;
-  /** When the NZB was ready and its send to NZBGet started (after the search). */
+  /** When the NZB was ready and its send to the download client started (after the search). */
   sending_at: string | null;
   finished_at: string | null;
   attempts: number;
   error_code: string | null;
   error_message: string | null;
-  nzbget_id: number | null;
-  /** ADR 0014: last NZBGet phase followed by the server (null while none is known). */
+  /** ADR 0022: the client that accepted the NZB, null until sent. */
+  download_client: ClientKind | null;
+  download_id: string | null;
+  /** ADR 0014: last phase followed by the server in the entry's client (null while none is known). */
   download_phase: DownloadPhase | null;
-  /** ADR 0014: NZBGet no longer knows the NZB (the last phase and snapshot are kept). */
+  /** ADR 0014: the client no longer knows the NZB (the last phase and snapshot are kept). */
   download_gone: boolean;
-  /** ADR 0019: NZBGet's history status of the download (e.g. "DELETED/COPY"), null before it is final. */
+  /** ADR 0019/0022: the client's final status (e.g. NZBGet "DELETED/COPY"), null before it is final. */
   download_final_status: string | null;
   run_id: string | null;
   /** Number of log lines kept for the entry (all attempts). */

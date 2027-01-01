@@ -3,6 +3,9 @@ import type { ByparrSettings } from "@/lib/api/types";
 import { hasControlChars } from "@/lib/validation";
 import { isHttpUrl } from "@/lib/rss/form";
 
+/** The official Byparr project, linked from the Byparr tab. */
+export const BYPARR_REPO_URL = "https://github.com/ThePhaseless/Byparr";
+
 export type ByparrSettingsIssue = "invalid_url" | "control_chars";
 
 export interface ByparrFormValues {

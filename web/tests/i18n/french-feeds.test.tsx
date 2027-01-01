@@ -21,7 +21,7 @@ vi.mock("@/lib/api/endpoints", () => endpoints);
 
 const FEED: Feed = {
   id: 1, name: "Forum fictif", url: "https://forum.example.invalid/rss", media_type: "movie",
-  newznab_category: 2000, category_target: "radarr", nzbget_category: null, user_agent: null, headers: [],
+  newznab_category: 2000, category_target: "radarr", client_category: null, user_agent: null, headers: [],
   use_byparr: false, enabled: true,
   mapping: { subject: ["filename"], release: ["release", "title"], groups: ["group"], password: ["password"], pub_date: ["pubDate"], title: ["title"], guid: ["guid"], link: ["link"], category: ["category"], language: ["language"], subtitles: ["subtitles"], size: ["size", "enclosure@length"] },
   last_checked_at: "2026-12-10T08:30:00Z",
@@ -31,8 +31,8 @@ const FEED: Feed = {
 };
 const QUEUED: QueueItem = {
   id: 1, source: "rss", priority: false, feed_id: 1, feed_name: "Forum fictif", release_name: "Release.Fictive", filename: "fichier", groups: [],
-  pub_date: null, post_date: null, category_label: null, log_lines: 0, category_target: "radarr", nzbget_category: null, status: "searching", triggered_at: null,
-  started_at: null, sending_at: null, finished_at: null, attempts: 2, error_code: null, error_message: null, nzbget_id: null, download_phase: null, download_gone: false, download_final_status: null, run_id: null,
+  pub_date: null, post_date: null, category_label: null, log_lines: 0, category_target: "radarr", client_category: null, status: "searching", triggered_at: null,
+  started_at: null, sending_at: null, finished_at: null, attempts: 2, error_code: null, error_message: null, download_client: null, download_id: null, download_phase: null, download_gone: false, download_final_status: null, run_id: null,
 };
 
 beforeEach(() => {
@@ -44,6 +44,8 @@ beforeEach(() => {
   endpoints.getSettings.mockResolvedValue({
     usenet: { host: null, port: 563, ssl: true, username: null, password: { configured: false }, connections: 4 },
     nzbget: { host: "nzbget", port: 6789, ssl: false, username: null, password: { configured: false } },
+    download_client: { active: "nzbget" },
+    sabnzbd: { host: "sabnzbd", port: 8080, ssl: false, url_base: "", api_key: { configured: false } },
     categories: { sonarr_category: "tv", radarr_category: "movies", rules: [] },
     search_window: { timestamp_hours_back: 1, timestamp_hours_forward: 1, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3 },
     indexer: { api_key_configured: true, public_url: null, rss_cache_seconds: 300 },

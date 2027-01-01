@@ -52,7 +52,9 @@ const PARSED: ParseResponse = {
 const SETTINGS: PublicSettings = {
   usenet: { host: "news.example.invalid", port: 563, ssl: true, username: "user", password: { configured: true }, connections: 4 },
   nzbget: { host: "nzbget", port: 6789, ssl: false, username: null, password: { configured: false } },
-  categories: { sonarr_category: "tv", radarr_category: "movies", rules: [{ pattern: "*Séries*", target: "sonarr", nzbget_category: null }] },
+  download_client: { active: "nzbget" },
+  sabnzbd: { host: "sabnzbd", port: 8080, ssl: false, url_base: "", api_key: { configured: false } },
+  categories: { sonarr_category: "tv", radarr_category: "movies", rules: [{ pattern: "*Séries*", target: "sonarr", client_category: null }] },
   search_window: { timestamp_hours_back: 1, timestamp_hours_forward: 1, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3 },
   indexer: { api_key_configured: false, public_url: null, rss_cache_seconds: 300 },
   queue: { history_days: 30 }, byparr: { url: null },
@@ -146,7 +148,7 @@ describe("French rendering", () => {
     render(<I18nProvider><SettingsPage /></I18nProvider>);
     expect(await screen.findByRole("heading", { level: 1, name: "Paramètres" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Fournisseur Usenet" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Client NZBGet" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Client de téléchargement" })).toBeInTheDocument();
     expect(screen.getByText("••••• configuré")).toBeInTheDocument();
     expect(screen.getByText(/« 502 too many connections »/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Effacer le mot de passe" })).toBeInTheDocument();

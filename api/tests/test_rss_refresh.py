@@ -127,15 +127,16 @@ async def test_a_refresh_keeps_the_status_and_queue_data_of_known_items(env: Env
     await env.refresher.refresh_feed(feed)
     raw_execute(
         env.data,
-        "UPDATE rss_items SET status = 'sent_to_nzbget', attempts = 2, nzbget_id = 7,"
+        "UPDATE rss_items SET status = 'sent_to_client', attempts = 2, download_client = 'nzbget', download_id = '7',"
         " triggered_at = 'x' WHERE filename = 'FICTIFSUBJ01'",
     )
     env.clock.advance(60)
     await env.refresher.refresh_feed(feed)
     (row,) = raw_query(
-        env.data, "SELECT status, attempts, nzbget_id FROM rss_items WHERE filename='FICTIFSUBJ01'"
+        env.data,
+        "SELECT status, attempts, download_id FROM rss_items WHERE filename='FICTIFSUBJ01'",
     )
-    assert (row["status"], row["attempts"], row["nzbget_id"]) == ("sent_to_nzbget", 2, 7)
+    assert (row["status"], row["attempts"], row["download_id"]) == ("sent_to_client", 2, "7")
 
 
 async def test_a_refresh_updates_last_seen_at(env: Env) -> None:
@@ -311,7 +312,7 @@ async def test_purge_removes_old_indexed_items_only(env: Env) -> None:
     feed = await env.feed()
     env.fetch.body = feed_with(*(item(guid=f"g{n}", title=f"T{n}") for n in range(7)))
     await env.refresher.refresh_feed(feed)
-    statuses = ["indexed", "queued", "searching", "sending", "sent_to_nzbget", "error", "cancelled"]
+    statuses = ["indexed", "queued", "searching", "sending", "sent_to_client", "error", "cancelled"]
     for n, status in enumerate(statuses):
         raw_execute(
             env.data,

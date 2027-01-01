@@ -9,18 +9,20 @@ import httpx2
 from argon2 import PasswordHasher
 
 from app.api_key import ApiKeyService
-from app.api_models import ConnectionTestResult, NzbgetTestResult
+from app.api_models import ClientTestResult, ConnectionTestResult
 from app.auth import AuthPolicy, AuthService, LoginThrottle
+from app.byparr_check import check_byparr
 from app.config import AppConfig
 from app.config_store import ConfigStore
+from app.download_clients import DownloadClients
 from app.download_monitor import DEFAULT_INTERVAL_SECONDS, DownloadMonitor
 from app.download_service import DownloadProgressService
 from app.nntp_check import check_nntp
 from app.nzbget_check import check_nzbget
+from app.nzbget_client import NzbgetPusher
 from app.nzbget_progress import JsonRpcTransport
 from app.nzbget_push import push_nzb
 from app.nzbget_rpc import post_jsonrpc
-from app.nzbget_send import NzbgetPusher
 from app.ocr import OcrEngine
 from app.queue_logs import QueueLogStore
 from app.queue_store import QueueStore
@@ -30,11 +32,15 @@ from app.rss_fetch import FeedFetcher
 from app.rss_items import ItemStore
 from app.rss_refresh import FeedRefresher
 from app.runner import NzbMonkeyRunner, RunnerConfig
+from app.sabnzbd_check import check_sabnzbd
+from app.sabnzbd_http import SabnzbdTransport, call_api
 from app.sessions import SessionStore
-from app.settings_models import NzbgetSettings, UsenetSettings
+from app.settings_models import NzbgetSettings, SabnzbdSettings, UsenetSettings
 
 NntpChecker = Callable[[UsenetSettings], Awaitable[ConnectionTestResult]]
-NzbgetChecker = Callable[[NzbgetSettings], Awaitable[NzbgetTestResult]]
+NzbgetChecker = Callable[[NzbgetSettings], Awaitable[ClientTestResult]]
+SabnzbdChecker = Callable[[SabnzbdSettings], Awaitable[ClientTestResult]]
+ByparrChecker = Callable[[str | None], Awaitable[ClientTestResult]]
 
 
 @dataclass
@@ -52,13 +58,16 @@ class ServiceOptions:
     nzbget_checker: NzbgetChecker | None = None
     nzbget_pusher: NzbgetPusher | None = None
     nzbget_transport: JsonRpcTransport | None = None
-    """JSON-RPC transport of the download progress calls (tests inject a fake)."""
+    """JSON-RPC transport of the NZBGet progress and edit calls (tests inject a fake)."""
+    sabnzbd_checker: SabnzbdChecker | None = None
+    sabnzbd_transport: SabnzbdTransport | None = None
+    """Transport of every SABnzbd API call (tests inject a fake; no real network)."""
     rss_transport: httpx2.AsyncBaseTransport | None = None
     """Transport of the feed fetches and Byparr calls (tests inject a mock; no real network)."""
     worker_poll_seconds: float = DEFAULT_POLL_SECONDS
     """How often the queue worker looks at the queue when nothing woke it."""
     download_poll_seconds: float = DEFAULT_INTERVAL_SECONDS
-    """How often the download monitor reads NZBGet for the sent entries (ADR 0014)."""
+    """How often the download monitor reads the clients for the sent entries (ADR 0014)."""
     worker_enabled: bool = True
     """False: the worker loop does not run (tests drive `run_once` by hand)."""
 
@@ -75,10 +84,11 @@ class Services:
     now: Callable[[], datetime]
     nntp_checker: NntpChecker
     nzbget_checker: NzbgetChecker
-    nzbget_pusher: NzbgetPusher
+    sabnzbd_checker: SabnzbdChecker
+    byparr_checker: ByparrChecker
+    clients: DownloadClients
+    """The download clients (NZBGet, SABnzbd, ADR 0022) bound to their transports."""
     downloads: DownloadProgressService
-    nzbget_transport: JsonRpcTransport
-    """JSON-RPC transport of the calls that read or edit the NZBGet queue."""
     feeds: FeedService
     items: ItemStore
     refresher: FeedRefresher
@@ -123,11 +133,15 @@ def build_services(
     items = ItemStore(database, store.box)
     queue = QueueStore(database)
     queue_logs = QueueLogStore(database)
-    pusher = options.nzbget_pusher or push_nzb
+    clients = DownloadClients(
+        nzbget_pusher=options.nzbget_pusher or push_nzb,
+        nzbget_transport=options.nzbget_transport or post_jsonrpc,
+        sabnzbd_transport=options.sabnzbd_transport or call_api,
+    )
     monitor = DownloadMonitor(
         queue=queue,
         store=store,
-        transport=options.nzbget_transport or post_jsonrpc,
+        clients=clients,
         now=options.now,
         interval=options.download_poll_seconds,
     )
@@ -138,12 +152,11 @@ def build_services(
         store=store,
         runner=NzbMonkeyRunner(RunnerConfig.from_env(environ)),
         logs=queue_logs,
-        pusher=pusher,
+        clients=clients,
         now=options.now,
         poll_seconds=options.worker_poll_seconds,
         enabled=options.worker_enabled,
         monitor=monitor,
-        nzbget_transport=options.nzbget_transport or post_jsonrpc,
     )
     return Services(
         config=config,
@@ -161,11 +174,10 @@ def build_services(
         now=options.now,
         nntp_checker=options.nntp_checker or check_nntp,
         nzbget_checker=options.nzbget_checker or check_nzbget,
-        nzbget_pusher=pusher,
-        downloads=DownloadProgressService(
-            options.nzbget_transport or post_jsonrpc, clock=options.clock, now=options.now
-        ),
-        nzbget_transport=options.nzbget_transport or post_jsonrpc,
+        sabnzbd_checker=options.sabnzbd_checker or _sabnzbd_checker(clients.sabnzbd_transport),
+        byparr_checker=_byparr_checker(options.rss_transport),
+        clients=clients,
+        downloads=DownloadProgressService(clock=options.clock, now=options.now),
         feeds=feeds,
         items=items,
         refresher=FeedRefresher(
@@ -177,3 +189,21 @@ def build_services(
         worker=worker,
         download_monitor=monitor,
     )
+
+
+def _sabnzbd_checker(transport: SabnzbdTransport) -> SabnzbdChecker:
+    """The SABnzbd test bound to the SABnzbd transport (the fake one in the tests)."""
+
+    async def check(settings: SabnzbdSettings) -> ClientTestResult:
+        return await check_sabnzbd(settings, transport=transport)
+
+    return check
+
+
+def _byparr_checker(transport: httpx2.AsyncBaseTransport | None) -> ByparrChecker:
+    """The Byparr test bound to the feed transport (a mock in the tests)."""
+
+    async def check(url: str | None) -> ClientTestResult:
+        return await check_byparr(url, transport=transport)
+
+    return check

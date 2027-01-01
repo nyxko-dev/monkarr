@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { cancelQueueItem, clearQueue, redownloadQueueItem, removeQueueItem, retryQueueItem } from "@/lib/api/endpoints";
 import { describeApiError } from "@/lib/api/errors";
-import type { QueueItem } from "@/lib/api/types";
+import { CLIENT_LABELS, type QueueItem } from "@/lib/api/types";
 import { formatLocalDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/provider";
@@ -78,13 +78,18 @@ function QueueRow({ item, busy, expanded, onToggle, onRetry, onRedownload, onCan
             <Badge
               variant={badge.variant}
               data-status={item.status}
-              data-phase={item.status === "sent_to_nzbget" ? (item.download_phase ?? undefined) : undefined}
+              data-phase={item.status === "sent_to_client" ? (item.download_phase ?? undefined) : undefined}
             >
               {t(badge.key)}
             </Badge>
-            {item.status === "sent_to_nzbget" && item.download_gone ? (
+            {item.status === "sent_to_client" && item.download_client !== null ? (
+              <span data-client={item.download_client} className="text-xs text-muted-foreground">
+                {t("queue.status.in", { client: CLIENT_LABELS[item.download_client] })}
+              </span>
+            ) : null}
+            {item.status === "sent_to_client" && item.download_gone ? (
               <span data-gone="" className="text-xs text-muted-foreground">
-                {t("queue.status.gone")}
+                {t("queue.status.gone", { client: CLIENT_LABELS[item.download_client ?? "nzbget"] })}
               </span>
             ) : null}
           </div>
@@ -113,7 +118,7 @@ function QueueRow({ item, busy, expanded, onToggle, onRetry, onRedownload, onCan
         <td className="px-3 py-3 text-xs">
           <dl className="flex flex-col gap-0.5">
             <Time label={t("queue.time.triggered")} iso={item.triggered_at} locale={locale} />
-            {/* After the search, right before the send to NZBGet (an NZB file entry is never searched). */}
+            {/* After the search, right before the send to the client (an NZB file entry is never searched). */}
             <Time label={t("queue.time.sending")} iso={item.sending_at} locale={locale} />
             <Time label={t("queue.time.finished")} iso={item.finished_at} locale={locale} />
           </dl>
@@ -234,7 +239,7 @@ export function QueuePage() {
   const [actionError, setActionError] = React.useState<{ error: unknown } | null>(null);
   const [cancelling, setCancelling] = React.useState<QueueItem | null>(null);
   // The same route cancels a search and stops a download (ADR 0020); only the dialog differs.
-  const stopping = cancelling !== null && cancelling.status === "sent_to_nzbget";
+  const stopping = cancelling !== null && cancelling.status === "sent_to_client";
   const [removing, setRemoving] = React.useState<QueueItem | null>(null);
   const [clearing, setClearing] = React.useState(false);
   const [clearBusy, setClearBusy] = React.useState(false);
@@ -397,7 +402,10 @@ export function QueuePage() {
           <DialogDescription>
             {t(
               stopping ? "queue.stop.body" : cancelling?.status === "sending" ? "queue.cancel.bodySending" : "queue.cancel.body",
-              { release: cancelling?.release_name ?? "" },
+              {
+                release: cancelling?.release_name ?? "",
+                client: CLIENT_LABELS[cancelling?.download_client ?? "nzbget"],
+              },
             )}
           </DialogDescription>
           <div className="flex flex-wrap justify-end gap-2">

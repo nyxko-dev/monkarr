@@ -5,7 +5,7 @@ from datetime import datetime
 
 from pydantic import SecretStr
 
-from app.categories import CategoryTarget, match_rule, resolve_nzbget_category
+from app.categories import CategoryTarget, match_rule, resolve_client_category
 from app.schemas import RunRequest
 from app.search_window import SearchWindow, compute_search_window, parse_post_day
 from app.settings_models import AppSettings
@@ -20,7 +20,7 @@ class RunSpec:
     groups: tuple[str, ...]
     reference_password: SecretStr | None
     window: SearchWindow
-    nzbget_category: str | None
+    client_category: str | None
     settings: AppSettings
     category_target: CategoryTarget = "none"
     category_label: str | None = None
@@ -36,10 +36,10 @@ def resolve_category(
     """NZBGet category for a destination, from the forum label and the saved settings.
 
     A rule may name its own NZBGet category; it only applies if the chosen target
-    is the one that rule selects (resolve_nzbget_category checks it).
+    is the one that rule selects (resolve_client_category checks it).
     """
     rule = match_rule(category_label, settings.categories.rules) if category_label else None
-    return resolve_nzbget_category(
+    return resolve_client_category(
         target,
         settings.categories.sonarr_category,
         settings.categories.radarr_category,
@@ -67,7 +67,7 @@ def prepare_run(request: RunRequest, settings: AppSettings, now: datetime) -> Ru
         groups=tuple(request.groups),
         reference_password=request.reference_password,
         window=window,
-        nzbget_category=resolve_category(settings, request.category_target, request.category_label),
+        client_category=resolve_category(settings, request.category_target, request.category_label),
         settings=settings,
         category_target=request.category_target,
         category_label=request.category_label,

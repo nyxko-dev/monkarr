@@ -23,7 +23,7 @@ class CategoryRule(BaseModel):
 
     pattern: str = Field(min_length=1, max_length=300)
     target: CategoryTarget
-    nzbget_category: str | None = Field(default=None, max_length=300)
+    client_category: str | None = Field(default=None, max_length=300)
     """Explicit NZBGet category; None means the configured Sonarr/Radarr name."""
 
     @field_validator("pattern")
@@ -34,10 +34,10 @@ class CategoryRule(BaseModel):
             raise ValueError("pattern must contain text besides '*'")
         return value
 
-    @field_validator("nzbget_category")
+    @field_validator("client_category")
     @classmethod
     def _category_valid(cls, value: str | None) -> str | None:
-        return None if value is None else check_field(value, "nzbget_category")
+        return None if value is None else check_field(value, "client_category")
 
 
 # Forum category labels are paths such as « Vidéos >> Séries VF »: the keyword
@@ -98,7 +98,7 @@ def match_rule(
     return None
 
 
-def resolve_nzbget_category(
+def resolve_client_category(
     target: CategoryTarget,
     sonarr_category: str,
     radarr_category: str,
@@ -110,7 +110,7 @@ def resolve_nzbget_category(
     """
     if target == "none":
         return None
-    if rule is not None and rule.target == target and rule.nzbget_category:
-        return rule.nzbget_category
+    if rule is not None and rule.target == target and rule.client_category:
+        return rule.client_category
     name = sonarr_category if target == "sonarr" else radarr_category
     return name or None

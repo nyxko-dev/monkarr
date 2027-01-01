@@ -48,14 +48,14 @@ def test_a_finished_entry_older_than_the_history_is_purged(
     idle_indexer: Indexer, data_dir: Path
 ) -> None:
     item_id = launch(idle_indexer)["id"]
-    _finish(data_dir, item_id, "sent_to_nzbget", 31)
+    _finish(data_dir, item_id, "sent_to_client", 31)
     _purge(idle_indexer)
     assert item_id not in _ids(data_dir)
 
 
 def test_a_finished_entry_within_the_history_is_kept(idle_indexer: Indexer, data_dir: Path) -> None:
     item_id = launch(idle_indexer)["id"]
-    _finish(data_dir, item_id, "sent_to_nzbget", 29)
+    _finish(data_dir, item_id, "sent_to_client", 29)
     _purge(idle_indexer)
     assert item_id in _ids(data_dir)
 
@@ -81,7 +81,7 @@ def test_a_longer_history_keeps_what_30_days_would_purge(
 
 def test_every_finished_status_is_purged(idle_indexer: Indexer, data_dir: Path) -> None:
     ids = [launch(idle_indexer)["id"] for _ in range(3)]
-    for item_id, status in zip(ids, ("sent_to_nzbget", "error", "cancelled"), strict=True):
+    for item_id, status in zip(ids, ("sent_to_client", "error", "cancelled"), strict=True):
         _finish(data_dir, item_id, status, 40)
     _purge(idle_indexer)
     assert _ids(data_dir) == set()
@@ -98,7 +98,7 @@ def test_a_hidden_old_entry_is_purged_too(idle_indexer: Indexer, data_dir: Path)
 def test_the_logs_are_purged_with_their_entry(idle_indexer: Indexer, data_dir: Path) -> None:
     item_id = launch(idle_indexer)["id"]
     _add_log(idle_indexer, item_id)
-    _finish(data_dir, item_id, "sent_to_nzbget", 40)
+    _finish(data_dir, item_id, "sent_to_client", 40)
     _purge(idle_indexer)
     assert raw_query(data_dir, "SELECT COUNT(*) FROM queue_logs")[0][0] == 0
 
@@ -106,7 +106,7 @@ def test_the_logs_are_purged_with_their_entry(idle_indexer: Indexer, data_dir: P
 def test_the_logs_of_a_kept_entry_are_kept(idle_indexer: Indexer, data_dir: Path) -> None:
     item_id = launch(idle_indexer)["id"]
     _add_log(idle_indexer, item_id)
-    _finish(data_dir, item_id, "sent_to_nzbget", 5)
+    _finish(data_dir, item_id, "sent_to_client", 5)
     _purge(idle_indexer)
     assert raw_query(data_dir, "SELECT COUNT(*) FROM queue_logs")[0][0] == 1
 
@@ -132,7 +132,7 @@ def test_an_old_rss_item_is_purged_with_the_same_setting(
     idle_indexer.add_feed()
     item_id = int(idle_indexer.item_ids(q="S01E02")["Serie.Fictive.S01E02.1080p"])
     idle_indexer.trigger(item_id)
-    _finish(data_dir, item_id, "sent_to_nzbget", 6)
+    _finish(data_dir, item_id, "sent_to_client", 6)
     _purge(idle_indexer)
     assert item_id not in _ids(data_dir)
 
@@ -166,6 +166,6 @@ def test_the_purge_runs_at_most_once_a_day(idle_indexer: Indexer, data_dir: Path
     services: Services = idle_indexer.client.app.state.services  # type: ignore[attr-defined]
     item_id = launch(idle_indexer)["id"]
     call_in_app(idle_indexer, lambda: services.worker.run_retention(force=True))
-    _finish(data_dir, item_id, "sent_to_nzbget", 40)
+    _finish(data_dir, item_id, "sent_to_client", 40)
     call_in_app(idle_indexer, lambda: services.worker.run_retention(force=False))
     assert item_id in _ids(data_dir)

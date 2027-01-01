@@ -17,7 +17,7 @@ vi.mock("@/lib/api/endpoints", () => endpoints);
 
 const FEED: Feed = {
   id: 1, name: "Fictional forum", url: "https://forum.example.invalid/rss", media_type: "tv",
-  newznab_category: 5000, category_target: "sonarr", nzbget_category: null, user_agent: null,
+  newznab_category: 5000, category_target: "sonarr", client_category: null, user_agent: null,
   headers: [], use_byparr: false, enabled: true,
   mapping: { ...DEFAULT_MAPPING, subject: ["nzb:subject", "enclosure@url"] },
   last_checked_at: null, last_status: null, item_stats: { total: 0, indexed: 0, active: 0, sent: 0, failed: 0 }, created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z",

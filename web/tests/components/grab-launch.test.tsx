@@ -161,7 +161,7 @@ describe("launch refusals", () => {
 
   it.each([
     ["usenet_not_configured", /The Usenet provider is not configured/],
-    ["nzbget_not_configured", /NZBGet is not configured/],
+    ["client_not_configured", /The download client is not configured/],
   ])("explains a 409 %s with a link to Settings", async (code, text) => {
     endpoints.createQueueItem.mockRejectedValue(new ApiError(409, code, "x"));
     const user = await prefilled();

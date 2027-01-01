@@ -80,10 +80,10 @@ describe("provider validation (R8.1)", () => {
 describe("categories", () => {
   const form = categoriesFormFrom({
     sonarr_category: "tv", radarr_category: "movies",
-    rules: [{ pattern: "*Séries*", target: "sonarr", nzbget_category: null }],
+    rules: [{ pattern: "*Séries*", target: "sonarr", client_category: null }],
   });
   it("round-trips the rules", () => {
-    expect(buildCategoriesUpdate(form).rules).toEqual([{ pattern: "*Séries*", target: "sonarr", nzbget_category: null }]);
+    expect(buildCategoriesUpdate(form).rules).toEqual([{ pattern: "*Séries*", target: "sonarr", client_category: null }]);
   });
   it("refuses a pattern made only of wildcards (R5)", () => {
     const bad = { ...form, rules: [{ ...form.rules[0]!, pattern: "**" }] };

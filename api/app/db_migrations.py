@@ -169,5 +169,113 @@ ALTER TABLE rss_items ADD COLUMN size INTEGER;
 UPDATE rss_feeds SET last_checked_at = NULL;
 """
 
-MIGRATIONS: tuple[str, ...] = (_V1, _V2, _V3, _V4, _V5, _V6)
+# v7: several download clients, NZBGet or SABnzbd (ADR 0022). `rss_items` is rebuilt (SQLite
+# cannot alter a CHECK constraint):
+# - status `sent_to_nzbget` becomes `sent_to_client`;
+# - `nzbget_id` INTEGER becomes `download_id` TEXT (NZBGet's NZBID as text, SABnzbd's `nzo_id`),
+#   and `download_client` records the client that accepted the NZB (`nzbget` for every entry
+#   already sent);
+# - `nzbget_category` becomes `client_category` (also in `rss_feeds` and in the category rules
+#   of the settings);
+# - the stored snapshots get `client` and the renamed `download_id` / `client_status` keys.
+_V7 = """
+CREATE TABLE rss_items_v7 (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    feed_id        INTEGER REFERENCES rss_feeds (id) ON DELETE CASCADE,
+    source         TEXT NOT NULL DEFAULT 'rss' CHECK (source IN ('rss', 'manual')),
+    priority       INTEGER NOT NULL DEFAULT 0 CHECK (priority IN (0, 1)),
+    guid           TEXT,
+    dedup_key      TEXT NOT NULL,
+    title          TEXT NOT NULL,
+    release_name   TEXT NOT NULL,
+    filename       TEXT,
+    groups         TEXT NOT NULL DEFAULT '[]',
+    password_enc   TEXT,
+    language       TEXT,
+    subtitles      TEXT,
+    category_label TEXT,
+    pub_date       TEXT,
+    link           TEXT,
+    raw_xml        TEXT,
+    post_date      TEXT,
+    post_timestamp INTEGER,
+    category_target TEXT CHECK (category_target IN ('sonarr', 'radarr', 'none')),
+    client_category TEXT,
+    status         TEXT NOT NULL DEFAULT 'indexed' CHECK (status IN (
+        'indexed', 'queued', 'searching', 'sending', 'sent_to_client', 'error', 'cancelled')),
+    attempts       INTEGER NOT NULL DEFAULT 0,
+    triggered_at   TEXT,
+    started_at     TEXT,
+    finished_at    TEXT,
+    error_code     TEXT,
+    error_message  TEXT,
+    download_client TEXT CHECK (download_client IN ('nzbget', 'sabnzbd')),
+    download_id    TEXT,
+    run_id         TEXT,
+    hidden_at      TEXT,
+    download_phase      TEXT,
+    download_snapshot   TEXT,
+    download_checked_at TEXT,
+    download_gone_at    TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    last_seen_at   TEXT NOT NULL,
+    nzb_enc        TEXT,
+    nzb_sha256     TEXT,
+    download_final_status TEXT,
+    force_duplicate INTEGER NOT NULL DEFAULT 0 CHECK (force_duplicate IN (0, 1)),
+    sending_at     TEXT,
+    size           INTEGER,
+    UNIQUE (feed_id, dedup_key),
+    CHECK ((source = 'rss' AND feed_id IS NOT NULL) OR (source = 'manual' AND feed_id IS NULL))
+);
+INSERT INTO rss_items_v7 (
+    id, feed_id, source, priority, guid, dedup_key, title, release_name, filename, groups,
+    password_enc, language, subtitles, category_label, pub_date, link, raw_xml, post_date,
+    post_timestamp, category_target, client_category, status, attempts, triggered_at,
+    started_at, finished_at, error_code, error_message, download_client, download_id, run_id,
+    hidden_at, download_phase, download_snapshot, download_checked_at, download_gone_at,
+    created_at, updated_at, last_seen_at, nzb_enc, nzb_sha256, download_final_status,
+    force_duplicate, sending_at, size)
+SELECT
+    id, feed_id, source, priority, guid, dedup_key, title, release_name, filename, groups,
+    password_enc, language, subtitles, category_label, pub_date, link, raw_xml, post_date,
+    post_timestamp, category_target, nzbget_category,
+    CASE status WHEN 'sent_to_nzbget' THEN 'sent_to_client' ELSE status END,
+    attempts, triggered_at, started_at, finished_at,
+    CASE error_code WHEN 'nzbget_failed' THEN 'client_failed'
+        WHEN 'nzbget_not_configured' THEN 'client_not_configured' ELSE error_code END,
+    error_message,
+    CASE WHEN nzbget_id IS NOT NULL THEN 'nzbget' END,
+    CAST(nzbget_id AS TEXT), run_id, hidden_at, download_phase,
+    CASE WHEN download_snapshot IS NOT NULL AND json_valid(download_snapshot) THEN json_remove(
+        json_set(download_snapshot,
+            '$.client', 'nzbget',
+            '$.download_id', CAST(json_extract(download_snapshot, '$.nzbget_id') AS TEXT),
+            '$.client_status', json_extract(download_snapshot, '$.nzbget_status')),
+        '$.nzbget_id', '$.nzbget_status')
+        ELSE download_snapshot END,
+    download_checked_at, download_gone_at, created_at, updated_at, last_seen_at, nzb_enc,
+    nzb_sha256, download_final_status, force_duplicate, sending_at, size
+FROM rss_items;
+DROP TABLE rss_items;
+ALTER TABLE rss_items_v7 RENAME TO rss_items;
+CREATE INDEX idx_rss_items_status ON rss_items (status, priority, triggered_at);
+CREATE INDEX idx_rss_items_pub_date ON rss_items (pub_date);
+CREATE INDEX idx_rss_items_nzb_sha256 ON rss_items (nzb_sha256);
+ALTER TABLE rss_feeds RENAME COLUMN nzbget_category TO client_category;
+UPDATE app_settings SET value = (
+    SELECT json_group_array(json(CASE
+        WHEN json_type(rule.value, '$.nzbget_category') IS NULL THEN rule.value
+        ELSE json_remove(
+            json_set(rule.value, '$.client_category',
+                json_extract(rule.value, '$.nzbget_category')),
+            '$.nzbget_category')
+        END))
+    FROM json_each(app_settings.value) AS rule)
+    WHERE section = 'categories' AND key = 'rules' AND json_valid(value)
+    AND json_type(value) = 'array';
+"""
+
+MIGRATIONS: tuple[str, ...] = (_V1, _V2, _V3, _V4, _V5, _V6, _V7)
 SCHEMA_VERSION = len(MIGRATIONS)

@@ -56,7 +56,7 @@ def test_inspecting_prefills_the_release_password_and_category(idle_indexer: Ind
     body = inspect(idle_indexer).json()
     assert (body["release"], body["reference_password"]) == ("Serie.Fictive.S01E02", PASSWORD)
     assert (body["category_target"], body["target_source"]) == ("sonarr", "guess")
-    assert body["nzbget_category"] == "tv"
+    assert body["client_category"] == "tv"
 
 
 def test_inspecting_returns_the_summary(idle_indexer: Indexer) -> None:
@@ -171,7 +171,7 @@ def test_an_unconfigured_nzbget_is_a_409(
     response = add(indexer)
     assert (response.status_code, response.json()["error"]["code"]) == (
         409,
-        "nzbget_not_configured",
+        "client_not_configured",
     )
 
 
@@ -197,8 +197,8 @@ def test_the_usenet_provider_is_not_needed(
 
 def test_the_entry_is_sent_without_any_search(indexer: Indexer) -> None:
     created = added(indexer)
-    sent = indexer.wait_status(created["id"], "sent_to_nzbget", "error")
-    assert (sent["status"], sent["nzbget_id"]) == ("sent_to_nzbget", 41)
+    sent = indexer.wait_status(created["id"], "sent_to_client", "error")
+    assert (sent["status"], sent["download_id"]) == ("sent_to_client", "41")
     assert not indexer.binary.has_record
 
 
@@ -206,22 +206,22 @@ def test_nzbget_receives_the_provided_nzb_with_its_password_and_category(
     indexer: Indexer,
 ) -> None:
     created = added(indexer)
-    indexer.wait_status(created["id"], "sent_to_nzbget")
+    indexer.wait_status(created["id"], "sent_to_client")
     request = indexer.pusher.calls[-1][1]
     assert request.nzb == NZB
     assert (request.title, request.category) == ("Serie.Fictive.S01E02", "tv")
     assert request.password is not None and request.password.get_secret_value() == PASSWORD
 
 
-def test_a_forced_nzbget_category_wins(indexer: Indexer) -> None:
-    created = added(indexer, nzbget_category="series-hd")
-    indexer.wait_status(created["id"], "sent_to_nzbget")
+def test_a_forced_client_category_wins(indexer: Indexer) -> None:
+    created = added(indexer, client_category="series-hd")
+    indexer.wait_status(created["id"], "sent_to_client")
     assert indexer.pusher.calls[-1][1].category == "series-hd"
 
 
 def test_the_log_says_that_no_search_was_made(indexer: Indexer) -> None:
     created = added(indexer)
-    indexer.wait_status(created["id"], "sent_to_nzbget")
+    indexer.wait_status(created["id"], "sent_to_client")
     lines = indexer.client.get(f"/api/queue/{created['id']}/logs").json()["lines"]
     messages = [line["message"] for line in lines]
     assert "NZB file provided: no search, sending it to NZBGet" in messages
@@ -234,7 +234,7 @@ def test_a_refused_send_is_an_nzbget_error(indexer: Indexer) -> None:
     indexer.pusher.result = PushResult("rejected", None)
     created = added(indexer)
     failed = indexer.wait_status(created["id"], "error")
-    assert failed["error_code"] == "nzbget_failed"
+    assert failed["error_code"] == "client_failed"
 
 
 def test_a_retry_sends_the_same_nzb_again(indexer: Indexer) -> None:
@@ -245,5 +245,5 @@ def test_a_retry_sends_the_same_nzb_again(indexer: Indexer) -> None:
     indexer.wait_status(created["id"], "error")
     indexer.pusher.result = PushResult("ok", 42)
     indexer.client.post(f"/api/queue/{created['id']}/retry", headers=indexer.csrf)
-    assert indexer.wait_status(created["id"], "sent_to_nzbget")["nzbget_id"] == 42
+    assert indexer.wait_status(created["id"], "sent_to_client")["download_id"] == "42"
     assert indexer.pusher.calls[-1][1].nzb == NZB

@@ -26,7 +26,7 @@ _SEARCH_SQL = (
 )
 """Fixed text: `{where}` is only ever replaced by clauses built from literals (values are bound)."""
 ItemStatus = str
-"""`indexed`, `queued`, `searching`, `sending`, `sent_to_nzbget`, `error`, `cancelled`."""
+"""`indexed`, `queued`, `searching`, `sending`, `sent_to_client`, `error`, `cancelled`."""
 
 
 @dataclass(frozen=True)
@@ -54,14 +54,17 @@ class RssItem:
     finished_at: str | None
     error_code: str | None
     error_message: str | None
-    nzbget_id: int | None
+    download_id: str | None
+    """The client's id of the sent NZB (NZBGet's NZBID as text, SABnzbd's `nzo_id`)."""
     run_id: str | None
     hidden_at: str | None
     created_at: str
     updated_at: str
     last_seen_at: str
     sending_at: str | None = None
-    """When the item moved to `sending` (NZB found or provided, send to NZBGet starting)."""
+    """When the item moved to `sending` (NZB found or provided, send to the client starting)."""
+    download_client: str | None = None
+    """`nzbget` or `sabnzbd`: the client that accepted the NZB (ADR 0022); None until sent."""
     source: str = "rss"
     """`rss` (a feed item) or `manual` (a search launched from the search page, ADR 0013)."""
     priority: int = 0
@@ -70,15 +73,16 @@ class RssItem:
     post_timestamp: int | None = None
     category_target: str | None = None
     """Manual entries: the chosen destination (RSS items use their feed's)."""
-    nzbget_category: str | None = None
-    """Manual entries: an NZBGet category forced at launch (else resolved from the Settings)."""
+    client_category: str | None = None
+    """Manual entries: a client category forced at launch (else resolved from the Settings)."""
     download_phase: str | None = None
-    """Last known phase of the NZBGet download (ADR 0014); the snapshot is read apart."""
+    """Last known phase of the download in its client (ADR 0014); the snapshot is read apart."""
     download_checked_at: str | None = None
     download_gone_at: str | None = None
-    """Set when NZBGet no longer knew the NZB: the download is settled."""
+    """Set when the client no longer knew the NZB: the download is settled."""
     download_final_status: str | None = None
-    """NZBGet's history status of the download (`SUCCESS/ALL`, `DELETED/COPY`...), once final."""
+    """The client's final status of the download (NZBGet `SUCCESS/ALL`, `DELETED/COPY`...,
+    SABnzbd `Completed`, `Failed`), once final."""
     force_duplicate: int = 0
     """1 once a forced re-download was asked: the next send disables NZBGet's duplicate check
     (ADR 0019); cleared when the entry is sent."""
@@ -101,7 +105,7 @@ class ManualEntry:
     post_timestamp: int | None
     category_target: str
     category_label: str | None
-    nzbget_category: str | None
+    client_category: str | None
     priority: bool
 
     def __repr__(self) -> str:
@@ -119,7 +123,7 @@ class NzbEntry:
     password: str | None
     category_target: str
     category_label: str | None
-    nzbget_category: str | None
+    client_category: str | None
     priority: bool
     nzb: bytes
     sha256: str
@@ -222,7 +226,7 @@ class ItemStore:
             cursor = conn.execute(
                 "INSERT INTO rss_items (feed_id, source, priority, dedup_key, title, release_name,"
                 " filename, groups, password_enc, category_label, pub_date, post_date,"
-                " post_timestamp, category_target, nzbget_category, status, attempts,"
+                " post_timestamp, category_target, client_category, status, attempts,"
                 " triggered_at, created_at, updated_at, last_seen_at)"
                 " VALUES (NULL, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 1,"
                 " ?, ?, ?, ?)",
@@ -230,7 +234,7 @@ class ItemStore:
                     int(entry.priority), f"manual-{secrets.token_hex(12)}", entry.release,
                     entry.release, entry.subject, json.dumps(list(entry.groups)), sealed,
                     entry.category_label, published, entry.post_date, entry.post_timestamp,
-                    entry.category_target, entry.nzbget_category, stamp, stamp, stamp, stamp,
+                    entry.category_target, entry.client_category, stamp, stamp, stamp, stamp,
                 ),
             )  # fmt: skip
             assert cursor.lastrowid is not None  # noqa: S101 - an INSERT always has a row id
@@ -253,7 +257,7 @@ class ItemStore:
             cursor = conn.execute(
                 "INSERT INTO rss_items (feed_id, source, priority, dedup_key, title, release_name,"
                 " filename, groups, password_enc, category_label, pub_date, category_target,"
-                " nzbget_category, nzb_enc, nzb_sha256, status, attempts, triggered_at,"
+                " client_category, nzb_enc, nzb_sha256, status, attempts, triggered_at,"
                 " created_at, updated_at, last_seen_at)"
                 " VALUES (NULL, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 1,"
                 " ?, ?, ?, ?)",
@@ -261,7 +265,7 @@ class ItemStore:
                     int(entry.priority), f"nzb-{secrets.token_hex(12)}", entry.release,
                     entry.release, entry.filename, json.dumps(list(entry.groups)), sealed,
                     entry.category_label, entry.posted_at, entry.category_target,
-                    entry.nzbget_category, nzb_enc, entry.sha256, stamp, stamp, stamp, stamp,
+                    entry.client_category, nzb_enc, entry.sha256, stamp, stamp, stamp, stamp,
                 ),
             )  # fmt: skip
             assert cursor.lastrowid is not None  # noqa: S101 - an INSERT always has a row id
@@ -348,7 +352,7 @@ class ItemStore:
 
         def work(conn: sqlite3.Connection) -> int:
             return conn.execute(
-                "DELETE FROM rss_items WHERE status IN ('sent_to_nzbget', 'error', 'cancelled')"
+                "DELETE FROM rss_items WHERE status IN ('sent_to_client', 'error', 'cancelled')"
                 " AND COALESCE(finished_at, updated_at) < ?",
                 (cutoff,),
             ).rowcount

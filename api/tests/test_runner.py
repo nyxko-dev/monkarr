@@ -23,7 +23,7 @@ from app.runner import (
     collect_secrets,
 )
 from app.schemas import RunRequest
-from app.settings_models import AppSettings, SearchWindowSettings
+from app.settings_models import AppSettings, SabnzbdSettings, SearchWindowSettings
 from tests.conftest import (
     NZBGET_PASSWORD,
     REFERENCE_PASSWORD,
@@ -410,16 +410,16 @@ def test_prepare_run_rejects_a_future_post_date(
 def test_prepare_run_resolves_the_category_from_settings(
     run_request: RunRequest, settings: AppSettings
 ) -> None:
-    assert prepare_run(run_request, settings, NOW).nzbget_category == "tv"
+    assert prepare_run(run_request, settings, NOW).client_category == "tv"
     radarr = run_request.model_copy(update={"category_target": "radarr"})
-    assert prepare_run(radarr, settings, NOW).nzbget_category == "movies"
+    assert prepare_run(radarr, settings, NOW).client_category == "movies"
     none = run_request.model_copy(update={"category_target": "none"})
-    assert prepare_run(none, settings, NOW).nzbget_category is None
+    assert prepare_run(none, settings, NOW).client_category is None
 
 
 def _settings_with_anime_rule(settings: AppSettings) -> AppSettings:
     rules = [
-        CategoryRule(pattern="Séries anim*", target="sonarr", nzbget_category="anime"),
+        CategoryRule(pattern="Séries anim*", target="sonarr", client_category="anime"),
         *settings.categories.rules,
     ]
     return settings.model_copy(
@@ -432,7 +432,7 @@ def test_prepare_run_applies_the_matching_rule_category(
 ) -> None:
     request = run_request.model_copy(update={"category_label": "Séries animées fictives"})
     spec = prepare_run(request, _settings_with_anime_rule(settings), NOW)
-    assert spec.nzbget_category == "anime"
+    assert spec.client_category == "anime"
 
 
 def test_prepare_run_ignores_rule_category_when_user_changed_target(
@@ -442,7 +442,7 @@ def test_prepare_run_ignores_rule_category_when_user_changed_target(
         update={"category_label": "Séries animées fictives", "category_target": "radarr"}
     )
     assert (
-        prepare_run(request, _settings_with_anime_rule(settings), NOW).nzbget_category == "movies"
+        prepare_run(request, _settings_with_anime_rule(settings), NOW).client_category == "movies"
     )
 
 
@@ -450,7 +450,7 @@ def test_prepare_run_without_label_uses_configured_name(
     run_request: RunRequest, settings: AppSettings
 ) -> None:
     assert (
-        prepare_run(run_request, _settings_with_anime_rule(settings), NOW).nzbget_category == "tv"
+        prepare_run(run_request, _settings_with_anime_rule(settings), NOW).client_category == "tv"
     )
 
 
@@ -694,3 +694,8 @@ def test_prepare_run_reads_the_margins_from_the_settings_it_is_given(
     )
     window = prepare_run(run_request, custom, NOW).window
     assert (window.hours_back, window.hours_forward) == (7, 8)
+
+
+def test_the_sabnzbd_api_key_is_masked_in_the_output(settings: AppSettings) -> None:
+    settings.sabnzbd = SabnzbdSettings(api_key=SecretStr("sab-key-fictive-runner"))
+    assert "sab-key-fictive-runner" in collect_secrets(_passwordless_spec(settings))

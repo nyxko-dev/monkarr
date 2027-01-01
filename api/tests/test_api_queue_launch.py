@@ -82,14 +82,14 @@ def test_a_post_time_is_shown_as_the_publication_date(idle_indexer: Indexer) -> 
     assert created["pub_date"] == "2026-01-10T12:00:00Z"
 
 
-def test_the_nzbget_category_of_the_request_is_the_entry_category(idle_indexer: Indexer) -> None:
-    assert launch(idle_indexer, nzbget_category="mon-tv")["nzbget_category"] == "mon-tv"
+def test_the_client_category_of_the_request_is_the_entry_category(idle_indexer: Indexer) -> None:
+    assert launch(idle_indexer, client_category="mon-tv")["client_category"] == "mon-tv"
 
 
 def test_without_a_forced_category_the_settings_category_of_the_target_is_shown(
     idle_indexer: Indexer,
 ) -> None:
-    assert launch(idle_indexer)["nzbget_category"] == "tv"
+    assert launch(idle_indexer)["client_category"] == "tv"
 
 
 def test_the_entry_is_listed_in_the_queue(idle_indexer: Indexer) -> None:
@@ -239,7 +239,7 @@ def test_an_unconfigured_nzbget_is_a_409(
     response = _post(indexer, manual_payload())
     assert (response.status_code, response.json()["error"]["code"]) == (
         409,
-        "nzbget_not_configured",
+        "client_not_configured",
     )
 
 
@@ -282,4 +282,4 @@ def test_no_route_reads_or_follows_a_run(idle_indexer: Indexer) -> None:
 
 def test_a_queued_entry_is_processed_after_the_launch(indexer: Indexer) -> None:
     created = launch(indexer)
-    assert indexer.wait_status(created["id"], "sent_to_nzbget")["nzbget_id"] == 41
+    assert indexer.wait_status(created["id"], "sent_to_client")["download_id"] == "41"

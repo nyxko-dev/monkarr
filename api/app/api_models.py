@@ -79,7 +79,9 @@ class ConnectionTestResult(BaseModel):
     message: str
 
 
-class NzbgetTestResult(ConnectionTestResult):
+class ClientTestResult(ConnectionTestResult):
+    """Outcome of a download client test, with the sanitized client version."""
+
     version: str | None = None
 
 

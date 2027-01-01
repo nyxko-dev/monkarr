@@ -46,7 +46,7 @@ async def inspect(body: NzbInspectRequest, services: ServicesDep, _: SessionDep)
         category_label=found.category_label,
         category_target=found.category_target,
         target_source=found.target_source,
-        nzbget_category=found.nzbget_category,
+        client_category=found.client_category,
         summary=NzbSummaryOut(
             file_count=summary.file_count,
             total_bytes=summary.total_bytes,

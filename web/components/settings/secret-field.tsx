@@ -19,6 +19,8 @@ interface SecretFieldProps {
   clear: boolean;
   onClearChange(clear: boolean): void;
   error?: AnyIssue | undefined;
+  /** What the secret is, for the hints: a password (default) or an API key (SABnzbd). */
+  secret?: "password" | "apiKey";
 }
 
 /**
@@ -34,10 +36,12 @@ export function SecretField({
   clear,
   onClearChange,
   error,
+  secret = "password",
 }: SecretFieldProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const display = secretDisplay(configured, { password: value, clearPassword: clear });
+  const key = secret === "apiKey";
   return (
     <Field
       id={id}
@@ -45,12 +49,12 @@ export function SecretField({
       error={error ? issueMessage(error, i18n) : null}
       hint={
         display === "configured"
-          ? t("secret.hintKeep")
+          ? (key ? t("secret.apiKey.hintKeep") : t("secret.hintKeep"))
           : display === "will_clear"
-            ? t("secret.hintClear")
+            ? (key ? t("secret.apiKey.hintClear") : t("secret.hintClear"))
             : display === "will_replace"
-              ? t("secret.hintReplace")
-              : t("secret.hintNone")
+              ? (key ? t("secret.apiKey.hintReplace") : t("secret.hintReplace"))
+              : (key ? t("secret.apiKey.hintNone") : t("secret.hintNone"))
       }
     >
       {(props) => (
@@ -84,7 +88,7 @@ export function SecretField({
                     onChange("");
                     onClearChange(true);
                   }}
-                  aria-label={t("secret.clearAria")}
+                  aria-label={key ? t("secret.apiKey.clearAria") : t("secret.clearAria")}
                 >
                   {t("secret.clear")}
                 </Button>

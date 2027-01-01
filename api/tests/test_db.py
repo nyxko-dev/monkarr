@@ -117,7 +117,7 @@ def test_an_unknown_item_status_is_refused(database: Database) -> None:
 
 
 def test_every_documented_item_status_is_accepted(database: Database) -> None:
-    statuses = ("indexed", "queued", "searching", "sending", "sent_to_nzbget", "error", "cancelled")
+    statuses = ("indexed", "queued", "searching", "sending", "sent_to_client", "error", "cancelled")
     with database.transaction() as conn:
         feed_id = _feed(conn)
         for n, status in enumerate(statuses):

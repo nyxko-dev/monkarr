@@ -32,7 +32,7 @@ declare const messages: {
   },
   "about": {
     "button": "About",
-    "description": "Direct Usenet search from a forum screenshot or text, sent to NZBGet.",
+    "description": "Direct Usenet search from a forum screenshot or text, sent to NZBGet or SABnzbd.",
     "error": "Unable to retrieve the version.",
     "version": "Version",
     "author": "Author",
@@ -52,7 +52,7 @@ declare const messages: {
   },
   "grab": {
     "title": "New download",
-    "intro": "Give Monkarr a forum post or an NZB file. The request joins the queue: Monkarr searches the post live, directly in the Usenet groups of your provider (an NZB file needs no search), then sends the NZB to NZBGet in the chosen category, without further review.",
+    "intro": "Give Monkarr a forum post or an NZB file. The request joins the queue: Monkarr searches the post live, directly in the Usenet groups of your provider (an NZB file needs no search), then sends the NZB to your download client in the chosen category, without further review.",
     "searchHeading": "Post details",
     "searchIntro": "Check the fields: those to fix or check come first, the ones read from the source are marked “Detected”.",
     "form": {
@@ -90,14 +90,14 @@ declare const messages: {
       "category": {
         "label": "Download category",
         "hintForum": "Forum category: {label}",
-        "hint": "Destination in NZBGet: Sonarr, Radarr or none."
+        "hint": "Destination in the download client: Sonarr, Radarr or none."
       },
       "poster": "Poster: <value>{poster}</value> <note>(display only, not sent to the search)</note>",
       "launch": "Add to queue",
       "launching": "Adding…",
       "help": {
         "blocked": "Reading the source…",
-        "ready": "All set. The request joins the queue and its NZB is sent to NZBGet without review: proofread the fields and the reference password before adding it.",
+        "ready": "All set. The request joins the queue and its NZB is sent to the download client without review: proofread the fields and the reference password before adding it.",
         "missing": "To complete or fix: {fields}."
       },
       "missing": {
@@ -125,7 +125,7 @@ declare const messages: {
       },
       "categoryUnknown": {
         "title": "Category not determined.",
-        "text": "Monkarr could not tell where this download goes: choose Sonarr, Radarr or None (the NZBGet default category)."
+        "text": "Monkarr could not tell where this download goes: choose Sonarr, Radarr or None (the default category of the download client)."
       }
     },
     "groups": {
@@ -151,7 +151,7 @@ declare const messages: {
       "lowerO": "o lowercase o"
     },
     "nzbHeading": "NZB file details",
-    "nzbIntro": "No search is needed: the file is sent to NZBGet as it is. Check the release name, the destination and the password read from the file.",
+    "nzbIntro": "No search is needed: the file is sent to the download client as it is. Check the release name, the destination and the password read from the file.",
     "summary": {
       "image": "Screenshot · detected fields: {count, number}",
       "text": "Forum text · detected fields: {count, number}",
@@ -211,13 +211,13 @@ declare const messages: {
     }
   },
   "download": {
-    "sentTitle": "Download in NZBGet",
+    "sentTitle": "Download in the client",
     "recap": {
       "target": "Target"
     },
     "progress": {
       "title": "Download progress",
-      "loading": "Checking NZBGet…",
+      "loading": "Checking {client}…",
       "unavailable": "Progress is not available yet.",
       "aria": "Download progress",
       "pollFailed": "Could not refresh the progress: {reason} Retrying automatically."
@@ -253,13 +253,21 @@ declare const messages: {
       "UNPACKING": "Unpacking",
       "MOVING": "Moving files",
       "EXECUTING_SCRIPT": "Running a script",
-      "FINISHED": "Finished"
+      "FINISHED": "Finished",
+      "Queued": "Waiting for post-processing",
+      "QuickCheck": "Quick check",
+      "Verifying": "Verifying files",
+      "Repairing": "Repairing",
+      "Fetching": "Fetching extra PAR2 files",
+      "Extracting": "Unpacking",
+      "Moving": "Moving files",
+      "Running": "Running a script"
     },
     "outcome": {
       "completed": "Download complete.",
-      "warning": "NZBGet finished with a warning.",
+      "warning": "{client} finished with a warning.",
       "failed": "The download failed.",
-      "deleted": "The download was removed from NZBGet."
+      "deleted": "The download was removed from {client}."
     },
     "final": {
       "successGeneric": "Completed successfully.",
@@ -279,19 +287,22 @@ declare const messages: {
       "DELETED/MANUAL": "Deleted manually in NZBGet.",
       "DELETED/DUPE": "Deleted as a duplicate.",
       "DELETED/COPY": "Deleted because a copy already exists.",
-      "DELETED/GOOD": "Deleted after a better copy was downloaded."
+      "DELETED/GOOD": "Deleted after a better copy was downloaded.",
+      "Completed": "Downloaded and processed successfully by SABnzbd.",
+      "Failed": "SABnzbd could not complete the download: see its messages."
     },
     "messages": {
-      "title": "NZBGet messages",
+      "title": "{client} messages",
       "error": "Error",
-      "warning": "Warning"
+      "warning": "Warning",
+      "info": "Info"
     },
-    "saved": "Last known state: NZBGet no longer has this download."
+    "saved": "Last known state: {client} no longer has this download."
   },
   "error": {
     "code": {
-      "download_not_found": "NZBGet does not know this download (yet).",
-      "nzbget_failed": "Sending to NZBGet failed.",
+      "download_not_found": "The download client does not know this download (yet).",
+      "client_failed": "The download client could not be reached or refused the request.",
       "network_error": "Unable to reach the server. Check your connection and try again.",
       "not_authenticated": "Your session has expired. Sign in again.",
       "invalid_credentials": "Incorrect username or password.",
@@ -327,11 +338,11 @@ declare const messages: {
       "queue_item_not_found": "This queue item no longer exists.",
       "queue_item_not_retryable": "This item cannot be retried in its current state.",
       "queue_item_not_cancellable": "This item can no longer be cancelled.",
-      "download_stop_failed": "NZBGet could not be reached to stop the download: nothing was changed.",
+      "download_stop_failed": "The download client could not be reached to stop the download: nothing was changed.",
       "queue_item_not_removable": "Only finished items can be removed.",
-      "queue_item_not_redownloadable": "Only a download deleted by NZBGet's duplicate check can be forced.",
+      "queue_item_not_redownloadable": "Only a download deleted by NZBGet's duplicate check can be forced (SABnzbd cannot force a duplicate).",
       "usenet_not_configured": "The Usenet provider is not configured: fill it in Settings, then try again.",
-      "nzbget_not_configured": "NZBGet is not configured: fill it in Settings, then try again."
+      "client_not_configured": "The download client is not configured: fill it in Settings, then try again."
     },
     "unexpected": "An unexpected error occurred.",
     "tooManyAttempts": "Too many failed attempts. Try again later.",
@@ -367,7 +378,7 @@ declare const messages: {
       "radarr_category": "Radarr category",
       "rules": "Rules",
       "pattern": "Pattern",
-      "nzbget_category": "NZBGet category",
+      "client_category": "Client category",
       "target": "Target",
       "current_password": "Current password",
       "new_password": "New password",
@@ -418,7 +429,7 @@ declare const messages: {
     }
   },
   "diagnostic": {
-    "rejected": "NZBGet rejected the file (invalid or refused NZB).",
+    "rejected": "The download client rejected the file (invalid or refused NZB).",
     "unknown": "Unknown diagnostic.",
     "ok": "Connection successful.",
     "not_configured": "Incomplete settings: fill in the host (and username), then save.",
@@ -429,11 +440,11 @@ declare const messages: {
     "tls_error": "Secure connection (TLS) failed: check the port and the SSL option.",
     "connection_closed": "The server closed the connection unexpectedly.",
     "unexpected_greeting": "The server did not respond like a Usenet server: check the port.",
-    "too_many_connections": "502 too many connections: the account's connections quota is reached. Close the other clients (NZBGet…) or reduce the number of connections.",
+    "too_many_connections": "502 too many connections: the account's connections quota is reached. Close the other clients (download client…) or reduce the number of connections.",
     "auth_failed": "Authentication refused: check the username and password.",
     "protocol_error": "Unexpected server response (protocol error).",
     "http_error": "The server answered with an HTTP error: check the host, port and SSL.",
-    "invalid_response": "Invalid server response: is it really an NZBGet server?"
+    "invalid_response": "Invalid server response: is it really the expected server (host, port, URL base)?"
   },
   "warning": {
     "nzblnk_invalid": "An NZBLNK link was ignored because it is malformed.",
@@ -494,7 +505,9 @@ declare const messages: {
     "too_many_aliases": "20 labels maximum per field.",
     "too_many_ignored": "100 ignored labels maximum.",
     "pattern_too_long": "Too long: 200 characters maximum.",
-    "too_many_exclusions": "100 exclusions maximum."
+    "too_many_exclusions": "100 exclusions maximum.",
+    "invalid_url_base": "Invalid URL base: empty, or a path such as /sabnzbd (letters, digits, . _ ~ - only).",
+    "api_key_conflict": "Enter a new API key or choose to clear it, not both."
   },
   "settings": {
     "title": "Settings",
@@ -503,7 +516,7 @@ declare const messages: {
     "sectionsAria": "Settings sections",
     "tab": {
       "usenet": "Usenet provider",
-      "nzbget": "NZBGet client",
+      "client": "Download client",
       "categories": "Categories",
       "searchWindow": "nzb-monkey-go",
       "indexer": "Indexer",
@@ -514,8 +527,8 @@ declare const messages: {
   },
   "provider": {
     "quotaTitle": "Shared connections quota",
-    "quotaBody": "The connections configured here share your account quota with NZBGet. Too many connections cause the <strong>\"502 too many connections\"</strong> error: do not over-allocate, keep the Monkarr + NZBGet total under your subscription limit.",
-    "nzbgetIntro": "Client that receives the NZB (NZBGet on the internal Docker network by default, nzbget:6789).",
+    "quotaBody": "The connections configured here share your account quota with your download client. Too many connections cause the <strong>\"502 too many connections\"</strong> error: do not over-allocate, keep the Monkarr + download client total under your subscription limit.",
+    "nzbgetIntro": "NZBGet receiving the NZB when it is the active client (internal Docker network by default, nzbget:6789).",
     "host": {
       "label": "Host",
       "hint": "Hostname or IP address, without https:// or port."
@@ -544,7 +557,15 @@ declare const messages: {
     "testConnection": "Test connection",
     "test": "Test",
     "testNote": "The test uses the <strong>saved</strong> settings.",
-    "testNoteDirty": "The test uses the <strong>saved</strong> settings: your changes will be saved before the test."
+    "testNoteDirty": "The test uses the <strong>saved</strong> settings: your changes will be saved before the test.",
+    "urlBase": {
+      "label": "URL base",
+      "hint": "Empty, or SABnzbd's URL base (Config > General > Web server), for example /sabnzbd."
+    },
+    "apiKey": {
+      "label": "API key",
+      "hint": "The full API key (Config > General > Security), not the NZB key."
+    }
   },
   "secret": {
     "configured": "••••• configured",
@@ -554,16 +575,23 @@ declare const messages: {
     "hintNone": "No password saved.",
     "cancelClear": "Cancel clearing",
     "clear": "Clear",
-    "clearAria": "Clear the password"
+    "clearAria": "Clear the password",
+    "apiKey": {
+      "hintKeep": "Leave empty to keep the current API key.",
+      "hintClear": "The API key will be cleared when you save.",
+      "hintReplace": "The API key will be replaced when you save.",
+      "hintNone": "No API key saved.",
+      "clearAria": "Clear the API key"
+    }
   },
   "categories": {
     "aria": "Categories",
     "sonarr": {
-      "label": "NZBGet category for Sonarr",
-      "hint": "Exact category name in NZBGet."
+      "label": "Client category for Sonarr",
+      "hint": "Exact category name in the download client (NZBGet or SABnzbd)."
     },
     "radarr": {
-      "label": "NZBGet category for Radarr"
+      "label": "Client category for Radarr"
     },
     "rules": {
       "legend": "Forum category rules",
@@ -573,7 +601,7 @@ declare const messages: {
     "rule": {
       "pattern": "Pattern of rule {n, number}",
       "target": "Target of rule {n, number}",
-      "nzbget": "NZBGet category of rule {n, number} (optional)",
+      "nzbget": "Client category of rule {n, number} (optional)",
       "nzbgetPlaceholder": "Default: Sonarr/Radarr category",
       "up": "Move rule {n, number} up",
       "down": "Move rule {n, number} down",
@@ -629,7 +657,7 @@ declare const messages: {
   },
   "feeds": {
     "title": "RSS feeds",
-    "intro": "Usenet forum RSS feeds exposed to Prowlarr as a Newznab indexer. Grabbing an item from Sonarr or Radarr queues a search that ends in NZBGet.",
+    "intro": "Usenet forum RSS feeds exposed to Prowlarr as a Newznab indexer. Grabbing an item from Sonarr or Radarr queues a search that ends in your download client.",
     "add": "Add a feed",
     "loadError": "Unable to load the feeds: {error}",
     "loading": "Loading feeds…",
@@ -669,7 +697,7 @@ declare const messages: {
     },
     "delete": {
       "title": "Delete this feed?",
-      "body": "The feed \"{name}\" and its {count, number} entries (indexed items, queue and history, with their logs) will be deleted. Downloads already sent stay in NZBGet.",
+      "body": "The feed \"{name}\" and its {count, number} entries (indexed items, queue and history, with their logs) will be deleted. Downloads already sent stay in the download client.",
       "keep": "Keep it",
       "confirm": "Delete"
     },
@@ -689,7 +717,7 @@ declare const messages: {
       "category": "Newznab category",
       "categoryHint": "2000 movies, 5000 TV, 8000 other (Newznab standard: 1000 console, 3000 audio, 4000 PC, 6000 XXX, 7000 books).",
       "target": "Download target",
-      "nzbgetCategory": "NZBGet category",
+      "nzbgetCategory": "Client category",
       "nzbgetCategoryHint": "Optional: overrides the category of the target set in Settings.",
       "userAgent": "User agent",
       "userAgentHint": "Optional: sent instead of the default one.",
@@ -825,7 +853,7 @@ declare const messages: {
   },
   "queue": {
     "title": "Queue",
-    "intro": "Manual searches and items grabbed from the indexer, searched on Usenet one at a time and sent to NZBGet. Open an entry to follow its steps and its log.",
+    "intro": "Manual searches and items grabbed from the indexer, searched on Usenet one at a time and sent to the download client. Open an entry to follow its steps and its log.",
     "refresh": "Refresh",
     "loadError": "Unable to load the queue: {error}",
     "loading": "Loading the queue…",
@@ -850,7 +878,7 @@ declare const messages: {
       "queued": "Queued",
       "searching": "Searching",
       "sending": "Sending",
-      "sent_to_nzbget": "Sent to NZBGet",
+      "sent_to_client": "Sent",
       "error": "Error",
       "cancelled": "Cancelled",
       "download": {
@@ -860,19 +888,20 @@ declare const messages: {
         "completed": "Downloaded",
         "warning": "Downloaded with warnings",
         "failed": "Download failed",
-        "deleted": "Deleted in NZBGet"
+        "deleted": "Deleted in the client"
       },
-      "gone": "No longer in NZBGet"
+      "gone": "No longer in {client}",
+      "in": "in {client}"
     },
     "details": {
       "groups": "Groups",
       "noGroups": "No group.",
-      "notSent": "The NZB has not been sent to NZBGet."
+      "notSent": "The NZB has not been sent to the download client."
     },
     "clear": {
       "button": "Clear finished",
       "title": "Clear the finished entries?",
-      "body": "Every finished entry (error, cancelled, or downloaded in NZBGet) is hidden from the list. Entries still waiting, in progress or downloading stay.",
+      "body": "Every finished entry (error, cancelled, or downloaded in the client) is hidden from the list. Entries still waiting, in progress or downloading stay.",
       "keep": "Keep them",
       "confirm": "Clear the list",
       "result": "{count, number} entries removed",
@@ -894,20 +923,20 @@ declare const messages: {
     },
     "cancel": {
       "title": "Cancel this item?",
-      "body": "The search for \"{release}\" stops and nothing is sent to NZBGet. You can retry it later.",
-      "bodySending": "The NZB of \"{release}\" is being sent to NZBGet: if NZBGet already received it, Monkarr deletes it there. You can retry it later.",
+      "body": "The search for \"{release}\" stops and nothing is sent to the download client. You can retry it later.",
+      "bodySending": "The NZB of \"{release}\" is being sent to the download client: if the client already received it, Monkarr deletes it there. You can retry it later.",
       "keep": "Keep it",
       "confirm": "Cancel the item"
     },
     "stop": {
       "title": "Stop this download?",
-      "body": "NZBGet stops the download of \"{release}\" and deletes it from its queue. The item becomes cancelled: Retry searches and sends it again.",
+      "body": "{client} stops the download of \"{release}\" and deletes it from its queue. The item becomes cancelled: Retry searches and sends it again.",
       "keep": "Keep downloading",
       "confirm": "Stop the download"
     },
     "remove": {
       "title": "Remove this item?",
-      "body": "\"{release}\" is removed from the list. Nothing changes in NZBGet.",
+      "body": "\"{release}\" is removed from the list. Nothing changes in the download client.",
       "keep": "Keep it",
       "confirm": "Remove the item"
     },
@@ -916,8 +945,8 @@ declare const messages: {
       "nzb_not_found": "No NZB was found on Usenet for this item.",
       "search_failed": "The Usenet search failed.",
       "search_timeout": "The Usenet search timed out.",
-      "nzbget_failed": "Sending to NZBGet failed.",
-      "nzbget_not_configured": "NZBGet is not configured (Settings).",
+      "client_failed": "The download client did not accept the NZB.",
+      "client_not_configured": "The download client is not configured (Settings).",
       "usenet_not_configured": "The Usenet provider is not configured (Settings).",
       "interrupted": "The item was interrupted.",
       "internal_error": "Internal error.",
@@ -1004,8 +1033,8 @@ declare const messages: {
     "help": {
       "title": "Setup",
       "prowlarr": "Prowlarr: add an indexer of type Generic Newznab, with the URL and the API key above.",
-      "blackhole": "Sonarr and Radarr: add a Usenet Blackhole download client, used only for the grab. Its NZB folder must NOT be NZBGet's NzbDir (NZBGet would download the placeholder); its Watch folder plays no role.",
-      "nzbget": "NZBGet: keep your usual setup. Sonarr and Radarr import the download through their NZBGet download client (Completed Download Handling), in the Sonarr / Radarr category Monkarr sends the NZB with."
+      "blackhole": "Sonarr and Radarr: add a Usenet Blackhole download client, used only for the grab. Its NZB folder must NOT be a folder your download client watches (NZBGet's NzbDir, SABnzbd's Watched Folder): it would download the placeholder; its Watch folder plays no role.",
+      "nzbget": "NZBGet or SABnzbd: keep your usual setup. Sonarr and Radarr import the download through their NZBGet or SABnzbd download client (Completed Download Handling), in the Sonarr / Radarr category Monkarr sends the NZB with."
     }
   },
   "queueSettings": {
@@ -1020,7 +1049,7 @@ declare const messages: {
     "saved": "Queue settings saved."
   },
   "byparrSettings": {
-    "intro": "Byparr solves the Cloudflare challenge of protected feeds. Set its URL here once; each feed then chooses to use it or not (Feeds > Cloudflare protection).",
+    "intro": "<repo>Byparr</repo> solves the Cloudflare challenge of protected feeds. Set its URL here once; each feed then chooses to use it or not (Feeds > Cloudflare protection).",
     "form": {
       "aria": "Byparr settings"
     },
@@ -1124,14 +1153,14 @@ declare const messages: {
     "aria": "NZB file details",
     "release": {
       "label": "Release name",
-      "hint": "Sent to NZBGet as the name of the download; read from the NZB, else from its file name."
+      "hint": "Sent to the download client as the name of the download; read from the NZB, else from its file name."
     },
     "category": {
       "hintMeta": "Category of the NZB: {label}.",
       "hintGuess": "Guessed from the release name (episode or season → Sonarr, year → Radarr): check it."
     },
     "help": {
-      "ready": "Ready: the file is sent to NZBGet right after the entry in progress, or in its turn.",
+      "ready": "Ready: the file is sent to the download client right after the entry in progress, or in its turn.",
       "missing": "Fill in the release name."
     }
   },
@@ -1142,6 +1171,18 @@ declare const messages: {
     "nzb_category_guessed": "The destination was guessed from the release name: check it.",
     "nzb_duplicate": "This NZB file was already added to the queue.",
     "openDuplicate": "See that entry"
+  },
+  "client": {
+    "intro": "Monkarr sends the NZBs to one download client at a time: NZBGet or SABnzbd. An entry already sent stays followed, and can still be stopped, in the client that received it.",
+    "active": {
+      "label": "Active client",
+      "hint": "The new downloads go to this client. Its settings are below.",
+      "save": "Use this client",
+      "saved": "{client} now receives the new downloads.",
+      "pending": "Not applied yet: the new downloads still go to {active}. Set up {client} below, then choose \"Use this client\"."
+    },
+    "settingsTitle": "{client} settings",
+    "sabnzbdIntro": "SABnzbd receiving the NZB when it is the active client (internal Docker network by default, sabnzbd:8080). Monkarr uses its full API key. SABnzbd cannot force a download it detects as a duplicate."
   }
 };
 export default messages;

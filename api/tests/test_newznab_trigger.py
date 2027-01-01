@@ -123,7 +123,7 @@ def test_two_items_are_queued_independently(idle_indexer: Indexer) -> None:
     assert sorted(i["id"] for i in idle_indexer.queue()) == sorted(int(v) for v in ids.values())
 
 
-@pytest.mark.parametrize("status", ["searching", "sending", "sent_to_nzbget"])
+@pytest.mark.parametrize("status", ["searching", "sending", "sent_to_client"])
 def test_a_trigger_leaves_an_item_in_progress_or_sent_alone(
     idle_indexer: Indexer, data_dir: Path, status: str
 ) -> None:
