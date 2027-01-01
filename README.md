@@ -36,61 +36,55 @@ All names, servers and values in these screenshots are fictitious.
 
 The image is published on the [GitHub container registry](https://github.com/nyxko-dev/monkarr/pkgs/container/monkarr) as `ghcr.io/nyxko-dev/monkarr`, next to the source code and the [release notes](https://github.com/nyxko-dev/monkarr/releases). It contains everything Monkarr needs, nzb-monkey-go included (official release, checksum-verified). You also need a Usenet provider account (NNTP over SSL; Monkarr's connections share its quota with your download client) and an NZBGet or SABnzbd that the container can reach.
 
-Create a folder with this `docker-compose.yml`:
+Create a folder with this `docker-compose.yml`, replace the two `REPLACE_WITH_...` values, then protect the file (`chmod 600 docker-compose.yml`): it holds the secret key and the initial password.
 
 ```yaml
 services:
   monkarr:
-    image: ghcr.io/nyxko-dev/monkarr:latest   # or a version tag, e.g. ghcr.io/nyxko-dev/monkarr:<tag>
+    # Or a version tag, e.g. ghcr.io/nyxko-dev/monkarr:<tag>
+    image: ghcr.io/nyxko-dev/monkarr:latest
     container_name: monkarr
     ports:
-      - "127.0.0.1:8484:8484"          # local only: reach it through a VPN, never expose it
+      # Local only: reach it through a VPN, never expose it
+      - "127.0.0.1:8484:8484"
     environment:
-      PUID: "${PUID:-10001}"           # owner of ./data and user the app runs as (never 0)
-      PGID: "${PGID:-10001}"
-      TZ: "${TZ:-UTC}"                 # logs only; searches always use UTC
+      # Owner of ./data and user the app runs as (never 0)
+      PUID: "10001"
+      PGID: "10001"
+      # Logs only; searches always use UTC
+      TZ: "UTC"
       # Mandatory. Fernet key, generated once and kept (without it the saved settings are lost):
       #   openssl rand -base64 32 | tr '+/' '-_'
-      MONKARR_SECRET_KEY: "${MONKARR_SECRET_KEY:?Set MONKARR_SECRET_KEY}"
+      MONKARR_SECRET_KEY: "REPLACE_WITH_GENERATED_SECRET_KEY"
       # Admin account. The password (5 to 300 characters) is only used for the first start;
-      # afterwards change it in the account menu > Change password and remove it from the environment.
-      MONKARR_ADMIN_USERNAME: "${MONKARR_ADMIN_USERNAME:-admin}"
-      MONKARR_ADMIN_PASSWORD: "${MONKARR_ADMIN_PASSWORD:-}"
+      # afterwards change it in the account menu > Change password and remove it from this file.
+      MONKARR_ADMIN_USERNAME: "admin"
+      MONKARR_ADMIN_PASSWORD: "REPLACE_WITH_UNIQUE_INITIAL_PASSWORD"
       # Optional: "auto" (Secure cookie over HTTPS), "true" or "false".
-      MONKARR_COOKIE_SECURE: "${MONKARR_COOKIE_SECURE:-auto}"
+      MONKARR_COOKIE_SECURE: "auto"
       # Optional: browser origin(s) when served through an HTTPS reverse proxy,
       # e.g. https://monkarr.example.invalid (comma-separated).
-      MONKARR_ALLOWED_ORIGINS: "${MONKARR_ALLOWED_ORIGINS:-}"
+      MONKARR_ALLOWED_ORIGINS: ""
       # Optional: maximum duration of one search, in seconds (default 900).
-      MONKARR_RUN_TIMEOUT_SECONDS: "${MONKARR_RUN_TIMEOUT_SECONDS:-900}"
+      MONKARR_RUN_TIMEOUT_SECONDS: "900"
     volumes:
-      - ./data:/data                   # encrypted settings; given to PUID:PGID at startup
+      # Encrypted settings; given to PUID:PGID at startup
+      - ./data:/data
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
     restart: unless-stopped
 ```
 
-Put the values in a `.env` file next to it (read by Compose for the `${...}` substitutions, `chmod 600 .env`):
-
-```dotenv
-MONKARR_SECRET_KEY=REPLACE_WITH_GENERATED_SECRET_KEY
-MONKARR_ADMIN_USERNAME=admin
-MONKARR_ADMIN_PASSWORD=REPLACE_WITH_UNIQUE_INITIAL_PASSWORD
-MONKARR_COOKIE_SECURE=auto
-MONKARR_ALLOWED_ORIGINS=
-PUID=1001
-PGID=1001
-TZ=Europe/Zurich
-```
-
 Then:
 
 ```sh
-mkdir -m 700 data            # given to PUID:PGID by the container at startup
+# Given to PUID:PGID by the container at startup
+mkdir -m 700 data
 docker compose pull
 docker compose up -d
-docker compose ps                      # wait for "healthy" (healthcheck built into the image)
+# Wait for "healthy" (healthcheck built into the image)
+docker compose ps
 ```
 
 Open <http://127.0.0.1:8484> and sign in with the admin user name and the initial password.
