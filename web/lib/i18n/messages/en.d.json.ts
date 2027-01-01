@@ -1197,7 +1197,6 @@ declare const messages: {
     "label": "Client version",
     "hint": "Which API Monkarr speaks. Automatic follows the version the client reports (recommended); choose a version only if the detection fails.",
     "auto": "Automatic (recommended)",
-    "option": "{label} (tested: {tested})",
     "used": "API profile used: {profile}",
     "status": {
       "untested": "Version {version} was not tested: the {profile} profile is used.",

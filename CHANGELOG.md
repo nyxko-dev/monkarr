@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.1 - 2027-01-01
+
+- Settings > Download client: the "Client version" list no longer shows the tested versions.
+
 ## 1.12.0 - 2027-01-01
 
 - Settings > Download client: choosing a client in the list makes it active at once (no more

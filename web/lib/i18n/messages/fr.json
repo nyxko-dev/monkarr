@@ -1196,7 +1196,6 @@
     "label": "Version du client",
     "hint": "L’API que Monkarr utilise. Automatique suit la version annoncée par le client (recommandé) ; ne choisissez une version que si la détection échoue.",
     "auto": "Automatique (recommandé)",
-    "option": "{label} (testée : {tested})",
     "used": "Profil d’API utilisé : {profile}",
     "status": {
       "untested": "La version {version} n’a pas été testée : le profil {profile} est utilisé.",

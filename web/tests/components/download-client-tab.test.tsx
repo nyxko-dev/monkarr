@@ -149,14 +149,15 @@ describe("Settings > Download client", () => {
     expect(screen.getByLabelText(/^Base d’URL/)).toBeInTheDocument();
   });
 
-  it("offers automatic and the tested versions of the client", async () => {
+  it("offers automatic and the versions of the client, without the tested ones", async () => {
     await openClientTab(withSabnzbd());
     const select = screen.getByRole("combobox", { name: /^Client version/ });
     expect(select).toHaveValue("auto");
     expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
       "Automatic (recommended)",
-      "SABnzbd 5.x (tested: 5.2.1)",
+      "SABnzbd 5.x",
     ]);
+    expect(select.textContent).not.toContain("5.2.1");
   });
 
   it("saves a version chosen for NZBGet with its settings", async () => {

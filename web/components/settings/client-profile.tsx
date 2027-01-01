@@ -12,7 +12,8 @@ interface ClientProfileFieldProps {
   onChange(value: ApiProfileChoice): void;
 }
 
-/** "Client version" select (ADR 0024): automatic, or one API profile per major version. */
+/** "Client version" select (ADR 0024): automatic, or one API profile (its versions only: the
+ * tested versions are not shown). */
 export function ClientProfileField({ kind, value, onChange }: ClientProfileFieldProps) {
   const { t } = useI18n();
   return (
@@ -29,7 +30,7 @@ export function ClientProfileField({ kind, value, onChange }: ClientProfileField
           <option value={AUTO_PROFILE}>{t("clientProfile.auto")}</option>
           {profilesOf(kind).map((profile) => (
             <option key={profile.id} value={profile.id}>
-              {t("clientProfile.option", { label: rangeLabel(profile), tested: profile.tested.join(", ") })}
+              {rangeLabel(profile)}
             </option>
           ))}
         </NativeSelect>
