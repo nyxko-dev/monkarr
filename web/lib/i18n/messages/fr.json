@@ -47,7 +47,8 @@
     "username": "Identifiant",
     "password": "Mot de passe",
     "submit": "Se connecter",
-    "submitting": "Connexion…"
+    "submitting": "Connexion…",
+    "version": "Monkarr, version {version}"
   },
   "grab": {
     "title": "Nouveau téléchargement",
@@ -508,7 +509,8 @@
     "too_many_exclusions": "Maximum de 100 exclusions.",
     "invalid_url_base": "Base d’URL invalide : vide, ou un chemin comme /sabnzbd (lettres, chiffres, . _ ~ - uniquement).",
     "api_key_conflict": "Saisissez une nouvelle clé API ou choisissez de l’effacer, pas les deux.",
-    "invalid_byparr_timeout": "Délai invalide : un nombre entier de secondes entre 10 et 300."
+    "invalid_byparr_timeout": "Délai invalide : un nombre entier de secondes entre 10 et 300.",
+    "invalid_retention_days": "Durée invalide : un nombre entier de jours de 0 (indéfiniment) à 365."
   },
   "settings": {
     "title": "Paramètres",
@@ -722,7 +724,9 @@
       "nzbgetCategoryHint": "Facultatif : remplace la catégorie de la destination définie dans les réglages.",
       "userAgent": "User-Agent",
       "userAgentHint": "Facultatif : envoyé à la place de celui par défaut.",
-      "enabled": "Flux activé"
+      "enabled": "Flux activé",
+      "retentionDays": "Conserver les entrées (jours)",
+      "retentionDaysHint": "Ses éléments indexés qui ne sont plus dans le flux et ses entrées terminées sont supprimés après ce nombre de jours ; 0 les garde indéfiniment. 30 par défaut."
     },
     "headers": {
       "legend": "En-têtes personnalisés",
@@ -1039,7 +1043,7 @@
     }
   },
   "queueSettings": {
-    "intro": "Les entrées terminées (envoyées, en erreur ou annulées) sont conservées avec leur journal pendant cette durée, puis supprimées.",
+    "intro": "Les entrées manuelles et fichiers NZB terminés (envoyés, en erreur ou annulés) sont conservés avec leur journal pendant cette durée, puis supprimés. Les entrées d’un flux RSS suivent la durée de conservation de leur flux (Flux RSS).",
     "form": {
       "aria": "Paramètres de la file d’attente"
     },

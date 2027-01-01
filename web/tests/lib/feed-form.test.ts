@@ -9,6 +9,7 @@ import {
   hasFeedErrors,
   MEDIA_DEFAULTS,
   newHeaderRow,
+  parseRetentionDays,
   validateFeed,
   withMediaType,
   type FeedFormValues,
@@ -19,7 +20,7 @@ import { translatorFor } from "@/lib/i18n/translate";
 const FEED: Feed = {
   id: 7, name: "Fictional forum", url: "https://forum.example.invalid/rss", media_type: "movie",
   newznab_category: 2000, category_target: "radarr", client_category: null, user_agent: null,
-  headers: [{ name: "Cookie", configured: true }], use_byparr: false, enabled: true,
+  headers: [{ name: "Cookie", configured: true }], use_byparr: false, enabled: true, retention_days: 30,
   mapping: { subject: ["filename"], release: ["release", "title"], groups: ["group"], password: ["password"], pub_date: ["pubDate"], title: ["title"], guid: ["guid"], link: ["link"], category: ["category"], language: ["language"], subtitles: ["subtitles"], size: ["size", "enclosure@length"] },
   last_checked_at: null, last_status: null, item_stats: { total: 0, indexed: 0, active: 0, sent: 0, failed: 0 }, created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z",
 };
@@ -142,5 +143,29 @@ describe("feed failure text", () => {
   });
   it("falls back to the code when there is no message", () => {
     expect(describeFeedFailure("weird", null, translatorFor("en"))).toContain("weird");
+  });
+});
+
+describe("feed retention (R18.4)", () => {
+  it("keeps the entries of a new feed 30 days", () => {
+    expect(emptyFeedForm().retentionDays).toBe("30");
+    expect(buildFeedWrite({ ...emptyFeedForm(), name: "F", url: "https://x.example.invalid/rss" }).retention_days).toBe(30);
+  });
+
+  it("shows the saved retention of a feed", () => {
+    expect(feedFormFrom({ ...FEED, retention_days: 0 }).retentionDays).toBe("0");
+  });
+
+  it.each([["0", 0], ["1", 1], ["365", 365], [" 90 ", 90]])("accepts %j days", (text, days) => {
+    expect(parseRetentionDays(text)).toBe(days);
+    expect(validateFeed({ ...feedFormFrom(FEED), retentionDays: text }).fields.retentionDays).toBeUndefined();
+  });
+
+  it.each(["366", "-1", "", "1.5", "abc"])("refuses %j", (text) => {
+    expect(validateFeed({ ...feedFormFrom(FEED), retentionDays: text }).fields.retentionDays).toBe("invalid_retention_days");
+  });
+
+  it("sends 0 to keep the entries for ever", () => {
+    expect(buildFeedWrite({ ...feedFormFrom(FEED), retentionDays: "0" }).retention_days).toBe(0);
   });
 });

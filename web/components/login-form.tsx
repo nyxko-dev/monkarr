@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { describeApiError } from "@/lib/api/errors";
 import { login } from "@/lib/api/endpoints";
+import { APP_VERSION } from "@/lib/app-version";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function LoginForm() {
@@ -104,6 +105,9 @@ export function LoginForm() {
           </form>
         </CardContent>
       </Card>
+      <p className="text-center text-xs text-muted-foreground" data-app-version="">
+        {t("login.version", { version: APP_VERSION })}
+      </p>
     </main>
   );
 }

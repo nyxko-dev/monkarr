@@ -47,7 +47,8 @@
     "username": "Username",
     "password": "Password",
     "submit": "Sign in",
-    "submitting": "Signing in…"
+    "submitting": "Signing in…",
+    "version": "Monkarr version {version}"
   },
   "grab": {
     "title": "New download",
@@ -508,7 +509,8 @@
     "too_many_exclusions": "100 exclusions maximum.",
     "invalid_url_base": "Invalid URL base: empty, or a path such as /sabnzbd (letters, digits, . _ ~ - only).",
     "api_key_conflict": "Enter a new API key or choose to clear it, not both.",
-    "invalid_byparr_timeout": "Invalid timeout: a whole number of seconds between 10 and 300."
+    "invalid_byparr_timeout": "Invalid timeout: a whole number of seconds between 10 and 300.",
+    "invalid_retention_days": "Invalid duration: a whole number of days from 0 (for ever) to 365."
   },
   "settings": {
     "title": "Settings",
@@ -722,7 +724,9 @@
       "nzbgetCategoryHint": "Optional: overrides the category of the target set in Settings.",
       "userAgent": "User agent",
       "userAgentHint": "Optional: sent instead of the default one.",
-      "enabled": "Feed enabled"
+      "enabled": "Feed enabled",
+      "retentionDays": "Keep entries (days)",
+      "retentionDaysHint": "Its indexed items no longer in the feed and its finished entries are deleted after this many days; 0 keeps them for ever. Default 30."
     },
     "headers": {
       "legend": "Custom headers",
@@ -1039,7 +1043,7 @@
     }
   },
   "queueSettings": {
-    "intro": "Finished entries (sent, failed or cancelled) are kept with their log for this long, then deleted.",
+    "intro": "Finished manual entries and NZB files (sent, failed or cancelled) are kept with their log for this long, then deleted. The entries of an RSS feed follow the retention of their feed (RSS feeds).",
     "form": {
       "aria": "Queue settings"
     },

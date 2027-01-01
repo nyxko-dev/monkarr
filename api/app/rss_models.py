@@ -62,6 +62,10 @@ Url = Annotated[str, Field(min_length=1), AfterValidator(_url)]
 FeedName = Annotated[str, Field(min_length=1, max_length=100), AfterValidator(_name)]
 UserAgent = Annotated[str, Field(min_length=1, max_length=300), AfterValidator(_user_agent)]
 NewznabCategory = Annotated[int, Field(strict=True, ge=1, le=999_999)]
+MAX_RETENTION_DAYS = 365
+DEFAULT_RETENTION_DAYS = 30
+RetentionDays = Annotated[int, Field(strict=True, ge=0, le=MAX_RETENTION_DAYS)]
+"""Days a feed keeps its entries (indexed items not seen, finished entries); 0 = for ever."""
 
 
 def check_header(name: str, value: str | None) -> None:
@@ -120,6 +124,8 @@ class Feed(BaseModel):
     enabled: bool
     mapping: Mapping
     """Effective field mapping: `{field: [source, ...]}` with every field (ADR 0015)."""
+    retention_days: int
+    """Days its entries are kept (indexed items not seen, finished entries); 0 = for ever."""
     last_checked_at: str | None
     last_status: FeedStatus | None
     item_stats: FeedItemStats
@@ -142,6 +148,7 @@ class FeedSpec:
     use_byparr: bool
     enabled: bool
     mapping: Mapping = field(default_factory=default_mapping)
+    retention_days: int = DEFAULT_RETENTION_DAYS
 
     def source(self, byparr: ByparrSettings) -> FeedSource:
         """How to fetch the feed; `byparr` is Settings > Byparr (URL None when unset)."""
@@ -178,6 +185,7 @@ class StoredFeed(FeedSpec):
             use_byparr=self.use_byparr,
             enabled=self.enabled,
             mapping=self.mapping,
+            retention_days=self.retention_days,
             last_checked_at=self.last_checked_at,
             last_status=self.last_status,
             item_stats=self.item_stats,
@@ -205,6 +213,7 @@ class FeedWrite(BaseModel):
     enabled: bool | None = None
     mapping: dict[str, list[str]] | None = None
     """Full mapping (every field); its content is checked by `resolve_spec` (ADR 0015)."""
+    retention_days: RetentionDays | None = None
 
     @model_validator(mode="after")
     def _checks(self) -> FeedWrite:
@@ -218,6 +227,7 @@ class FeedWrite(BaseModel):
             "enabled",
             "headers",
             "mapping",
+            "retention_days",
         )
         for name in required:
             if name in self.model_fields_set and getattr(self, name) is None:

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.11.0 - 2027-01-01
+
+### ⚠️ Breaking changes
+
+- The finished entries of an RSS feed no longer follow Settings > Queue "History duration": each
+  feed keeps them 30 days by default. If you had set a longer history, set "Keep entries (days)"
+  on each feed right after the upgrade (0 = keep for ever), or the older RSS entries are deleted
+  at the first daily clean-up.
+
+- RSS feeds: new "Keep entries (days)" setting per feed (0 to 365, default 30, 0 = for ever) for
+  its indexed items no longer in the feed and its finished entries.
+- Settings > Queue: the history duration now applies to manual entries and NZB files only.
+- Queue page: no more horizontal scroll bar on desktop; long release names wrap.
+- Login page: the application version is shown under the sign-in form.
+
 ## 1.10.1 - 2027-01-01
 
 - Settings > Byparr: the "Test" button now works like Prowlarr's: Byparr opens a real test page,

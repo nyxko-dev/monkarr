@@ -54,7 +54,11 @@ export type FeedIssue =
   | "duplicate_header"
   | "header_value_required"
   | "too_many_headers"
+  | "invalid_retention_days"
   | MappingIssue;
+
+export const DEFAULT_RETENTION_DAYS = 30;
+export const MAX_RETENTION_DAYS = 365;
 
 /** One row of the custom headers editor. */
 export interface HeaderRow {
@@ -80,6 +84,8 @@ export interface FeedFormValues {
   headers: HeaderRow[];
   useByparr: boolean;
   enabled: boolean;
+  /** Days the feed keeps its entries, as typed; "0" = for ever (R18.4). */
+  retentionDays: string;
   /** Typed comma-separated sources per mapping field (ADR 0015). */
   mapping: MappingText;
 }
@@ -107,6 +113,7 @@ export function emptyFeedForm(): FeedFormValues {
     headers: [],
     useByparr: false,
     enabled: true,
+    retentionDays: String(DEFAULT_RETENTION_DAYS),
     mapping: defaultMappingText(),
   };
 }
@@ -129,6 +136,7 @@ export function feedFormFrom(feed: Feed): FeedFormValues {
     })),
     useByparr: feed.use_byparr,
     enabled: feed.enabled,
+    retentionDays: String(feed.retention_days),
     mapping: mappingToText(feed.mapping),
   };
 }
@@ -156,7 +164,8 @@ export type FeedField =
   | "url"
   | "category"
   | "nzbgetCategory"
-  | "userAgent";
+  | "userAgent"
+  | "retentionDays";
 
 export interface FeedErrors {
   fields: Partial<Record<FeedField, FeedIssue>>;
@@ -182,6 +191,13 @@ export function parseCategory(text: string): number | null {
   return value >= 1 && value <= MAX_CATEGORY ? value : null;
 }
 
+/** A whole number of days from 0 (for ever) to 365, or null. */
+export function parseRetentionDays(text: string): number | null {
+  if (!/^\d{1,3}$/.test(text.trim())) return null;
+  const value = Number.parseInt(text, 10);
+  return value <= MAX_RETENTION_DAYS ? value : null;
+}
+
 /** Rows that will be sent (a removed stored row is simply absent from the request). */
 export function keptHeaders(values: FeedFormValues): HeaderRow[] {
   return values.headers.filter((row) => !row.removed);
@@ -198,6 +214,7 @@ export function validateFeed(values: FeedFormValues): FeedErrors {
   if (parseCategory(values.category) === null) fields.category = "invalid_category";
   set("nzbgetCategory", textIssue(values.nzbgetCategory, false));
   set("userAgent", textIssue(values.userAgent, false));
+  if (parseRetentionDays(values.retentionDays) === null) fields.retentionDays = "invalid_retention_days";
 
   const headers: FeedErrors["headers"] = {};
   const kept = keptHeaders(values);
@@ -249,6 +266,7 @@ export function buildFeedWrite(values: FeedFormValues): FeedWrite {
     use_byparr: values.useByparr,
     enabled: values.enabled,
     mapping: textToMapping(values.mapping),
+    retention_days: parseRetentionDays(values.retentionDays) ?? DEFAULT_RETENTION_DAYS,
   };
 }
 

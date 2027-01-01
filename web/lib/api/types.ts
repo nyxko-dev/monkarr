@@ -481,6 +481,8 @@ export interface Feed {
   enabled: boolean;
   /** Effective mapping: always the 11 keys (ADR 0015). */
   mapping: FeedMapping;
+  /** Days its entries are kept (indexed items not seen, finished entries); 0 = for ever (R18.4). */
+  retention_days: number;
   /** ISO UTC. */
   last_checked_at: string | null;
   last_status: FeedStatus | null;
@@ -503,6 +505,7 @@ export interface FeedWrite {
   enabled: boolean;
   /** The UI always sends the full mapping. */
   mapping?: FeedMapping;
+  retention_days?: number;
 }
 
 export interface FeedTestBody extends FeedWrite {

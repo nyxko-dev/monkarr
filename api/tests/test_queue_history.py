@@ -1,4 +1,5 @@
-"""History purge: finished entries and their logs older than `queue.history_days` (ADR 0013)."""
+"""History purge: finished manual entries and their logs older than `queue.history_days`
+(ADR 0013); RSS entries follow their feed (R18.4, tests/test_feed_retention.py)."""
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -125,7 +126,7 @@ def test_an_active_entry_is_never_purged(idle_indexer: Indexer, data_dir: Path) 
     assert _ids(data_dir) == set(ids)
 
 
-def test_an_old_rss_item_is_purged_with_the_same_setting(
+def test_an_old_rss_item_follows_its_feed_not_the_history_setting(
     idle_indexer: Indexer, data_dir: Path
 ) -> None:
     _set_days(idle_indexer, 5)
@@ -134,7 +135,7 @@ def test_an_old_rss_item_is_purged_with_the_same_setting(
     idle_indexer.trigger(item_id)
     _finish(data_dir, item_id, "sent_to_client", 6)
     _purge(idle_indexer)
-    assert item_id not in _ids(data_dir)
+    assert item_id in _ids(data_dir)  # its feed keeps its entries 30 days (R18.4)
 
 
 def test_a_stale_indexed_item_keeps_the_30_days_whatever_the_history(

@@ -16,7 +16,7 @@ vi.mock("@/lib/api/endpoints", () => endpoints);
 const FEED: Feed = {
   id: 1, name: "Fictional forum", url: "https://forum.example.invalid/rss", media_type: "tv",
   newznab_category: 5000, category_target: "sonarr", client_category: null, user_agent: null,
-  headers: [{ name: "Cookie", configured: true }], use_byparr: false, enabled: true,
+  headers: [{ name: "Cookie", configured: true }], use_byparr: false, enabled: true, retention_days: 30,
   mapping: { subject: ["filename"], release: ["release", "title"], groups: ["group"], password: ["password"], pub_date: ["pubDate"], title: ["title"], guid: ["guid"], link: ["link"], category: ["category"], language: ["language"], subtitles: ["subtitles"], size: ["size", "enclosure@length"] },
   last_checked_at: "2026-12-10T08:30:00Z",
   last_status: { ok: true, http_status: 200, item_count: 12, error_code: null, message: null },
@@ -165,7 +165,7 @@ describe("create a feed", () => {
       name: "New one", url: "https://new.example.invalid/rss", media_type: "movie", newznab_category: 2000,
       category_target: "radarr", client_category: null, user_agent: "TestAgent/1.0",
       headers: { "X-Token": "secret-value" }, use_byparr: false, enabled: true,
-      mapping: DEFAULT_MAPPING,
+      mapping: DEFAULT_MAPPING, retention_days: 30,
     });
     expect(await screen.findByText("New one")).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "New RSS feed" })).toBeNull();
@@ -399,5 +399,34 @@ describe("test / validate feed", () => {
     const user = await openCreate();
     await user.click(screen.getByRole("button", { name: "Test / validate feed" }));
     expect(endpoints.testFeed).not.toHaveBeenCalled();
+  });
+});
+
+describe("feed retention field (R18.4)", () => {
+  it("offers 30 days by default and sends a typed retention", async () => {
+    endpoints.createFeed.mockResolvedValue({ ...FEED, id: 3, retention_days: 0 });
+    const user = await openCreate();
+    const form = screen.getByRole("form", { name: "New RSS feed" });
+    const field = within(form).getByLabelText(/^Keep entries/);
+    expect(field).toHaveValue("30");
+    await user.type(within(form).getByLabelText(/^Name/), "New one");
+    await user.type(within(form).getByLabelText(/^Feed URL/), "https://new.example.invalid/rss");
+    await user.clear(field);
+    await user.type(field, "0");
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(endpoints.createFeed).toHaveBeenCalledWith(expect.objectContaining({ retention_days: 0 })));
+  });
+
+  it("refuses a retention over 365 days without calling the server", async () => {
+    const user = await openCreate();
+    const form = screen.getByRole("form", { name: "New RSS feed" });
+    await user.type(within(form).getByLabelText(/^Name/), "New one");
+    await user.type(within(form).getByLabelText(/^Feed URL/), "https://new.example.invalid/rss");
+    const field = within(form).getByLabelText(/^Keep entries/);
+    await user.clear(field);
+    await user.type(field, "400");
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await within(form).findByText(/^Invalid duration: a whole number of days from 0/)).toBeInTheDocument();
+    expect(endpoints.createFeed).not.toHaveBeenCalled();
   });
 });

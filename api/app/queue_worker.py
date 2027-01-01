@@ -49,8 +49,6 @@ log = logging.getLogger("monkarr.queue")
 
 DEFAULT_POLL_SECONDS = 2.0
 PURGE_INTERVAL = timedelta(hours=24)
-STALE_INDEXED_DAYS = 30
-"""`indexed` RSS items not seen for this long are purged (independent of the history setting)."""
 ERROR_CODES = (
     "item_incomplete",
     "no_post_date",
@@ -203,16 +201,16 @@ class QueueWorker:
     async def run_retention(self, *, force: bool) -> None:
         """Purge old entries, at most once a day.
 
-        Finished entries (`sent_to_client`, `error`, `cancelled`, manual or RSS, hidden or not)
-        older than `queue.history_days` go with their logs; `indexed` RSS items not seen for
-        30 days go too (ADR 0013).
+        Finished manual and NZB file entries (`sent_to_client`, `error`, `cancelled`, hidden or
+        not) older than `queue.history_days` go with their logs; each feed purges its finished
+        entries and its `indexed` items not seen after its own `retention_days` (0 = never).
         """
         now = self._now()
         if not force and self._last_purge is not None and now - self._last_purge < PURGE_INTERVAL:
             return
         self._last_purge = now
         history_days = self._store.load().queue.history_days
-        stale = await self._items.purge_stale(now, STALE_INDEXED_DAYS)
+        stale = await self._items.purge_stale(now)
         finished = await self._items.purge_finished(now, history_days)
         if stale or finished:
             log.info("retention: %d stale and %d finished item(s) purged", stale, finished)

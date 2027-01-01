@@ -101,7 +101,12 @@ function QueueRow({ item, busy, expanded, onToggle, onRetry, onRedownload, onCan
                 {t("queue.source.rss")}
               </Badge>
             ) : null}
-            <Badge variant={item.source === "rss" ? "secondary" : "outline"} data-source={item.source}>
+            {/* A long feed name wraps instead of widening the table. */}
+            <Badge
+              variant={item.source === "rss" ? "secondary" : "outline"}
+              data-source={item.source}
+              className="max-w-full whitespace-normal [overflow-wrap:anywhere]"
+            >
               {item.source === "manual"
                 ? t("queue.source.manual")
                 : item.source === "nzb"
@@ -111,9 +116,11 @@ function QueueRow({ item, busy, expanded, onToggle, onRetry, onRedownload, onCan
             {item.priority ? <Badge variant="default" data-priority="">{t("queue.priority")}</Badge> : null}
           </div>
         </td>
-        <td className="min-w-0 px-3 py-3">
-          <p className="break-words font-mono text-sm">{item.release_name}</p>
-          <p className="break-all font-mono text-xs text-muted-foreground">{item.filename}</p>
+        {/* The release column gives way first: its text may break anywhere, so the table fits the
+            page on desktop without a horizontal scrollbar. */}
+        <td className="min-w-0 px-3 py-3" data-release-cell="">
+          <p className="font-mono text-sm [overflow-wrap:anywhere]">{item.release_name}</p>
+          <p className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{item.filename}</p>
         </td>
         <td className="px-3 py-3 text-xs">
           <dl className="flex flex-col gap-0.5">
@@ -128,7 +135,9 @@ function QueueRow({ item, busy, expanded, onToggle, onRetry, onRedownload, onCan
           {error ? (
             <span className="text-destructive">
               {error}
-              {item.error_code ? <span className="block font-mono text-xs">({item.error_code})</span> : null}
+              {item.error_code ? (
+                <span className="block font-mono text-xs [overflow-wrap:anywhere]">({item.error_code})</span>
+              ) : null}
             </span>
           ) : null}
         </td>
@@ -211,7 +220,10 @@ function QueueRow({ item, busy, expanded, onToggle, onRetry, onRedownload, onCan
       {expanded ? (
         <tr id={`queue-details-${item.id}`} className="border-b-2 border-b-primary/40 bg-background">
           <td colSpan={7} className="border-l-4 border-l-primary px-4 py-4 shadow-inner">
-            <QueueDetails item={item} />
+            {/* Zero intrinsic width: long log lines or groups never widen the table. */}
+            <div className="w-0 min-w-full" data-details-box="">
+              <QueueDetails item={item} />
+            </div>
           </td>
         </tr>
       ) : null}
@@ -349,7 +361,9 @@ export function QueuePage() {
 
       {items !== null && items.length > 0 ? (
         <div className="overflow-x-auto rounded-xl border bg-card">
-          <table className="w-full min-w-[56rem] text-left">
+          {/* Below the desktop width the table keeps its minimum width and scrolls inside its
+              frame; on desktop it fits the page (no horizontal scrollbar). */}
+          <table className="w-full min-w-[56rem] text-left lg:min-w-0" data-queue-table="">
             <caption className="sr-only">{t("queue.tableCaption")}</caption>
             <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
               <tr>

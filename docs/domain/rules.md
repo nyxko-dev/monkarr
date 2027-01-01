@@ -217,7 +217,8 @@ All example data is fictitious; addresses use `.invalid`.
 ## R18 — Queue history (ADR 0013)
 
 - **R18.1** Settings section `queue` holds `history_days`, a whole number from 1 to 365 (default 30); an invalid value is a 422 that does not echo it and saves nothing; a missing value reads as the default. The public view shows the value (it is not a secret). (web) The "Queue" tab of Settings shows it, keeps Save disabled until it changes and saves only the `queue` section.
-- **R18.2** The daily purge deletes the finished entries (`sent_to_client`, `error`, `cancelled`; manual or RSS, hidden or not) finished more than `history_days` days ago, together with their log lines and, for an NZB file entry, its NZB. The purge runs at startup, then at most once a day, in the worker. `indexed` RSS items not seen for 30 days are purged whatever the setting (R14.11). `queued`, `searching` and `sending` entries are never purged. An RSS item still in its feed comes back as `indexed` at the next refresh.
+- **R18.2** The daily purge deletes the finished manual and NZB file entries (`sent_to_client`, `error`, `cancelled`; hidden or not) finished more than `history_days` days ago, together with their log lines and, for an NZB file entry, its NZB. The purge runs at startup, then at most once a day, in the worker. RSS entries follow the retention of their feed instead (R18.4), whatever `history_days`. `queued`, `searching` and `sending` entries are never purged. An RSS item still in its feed comes back as `indexed` at the next refresh.
+- **R18.4** Each RSS feed has `retention_days`, a whole number from 0 to 365 (default 30; ADR 0023): its `indexed` items not seen in the feed for that many days and its finished entries (`sent_to_client`, `error`, `cancelled`; hidden or not) finished that many days ago are purged with their logs, by the daily purge (and the `indexed` ones also after each refresh). `0` keeps them for ever. `queued`, `searching` and `sending` entries are never purged. A value outside 0 to 365 (or not a whole number, or null) is a 422; an update without it keeps the stored value; the database refuses one out of bounds. (web) The feed form has "Keep entries (days)", 30 for a new feed, checked before any request.
 - **R18.3** The reference password of a manual entry, and the NZB of an NZB file entry, are stored (encrypted) until the entry is purged: these are the exceptions to "never stored" that the history duration bounds.
 
 ## R19 — Download progress (ADR 0014)
@@ -252,6 +253,7 @@ All example data is fictitious; addresses use `.invalid`.
 - **R21.2** The author shown in "About" is the names of `[project].authors` (comma-separated); without any, no author row is shown. The author row comes first, before the version. The repository declares nyxko-dev in `pyproject.toml` and `package.json`.
 - **R21.3** On a tag build the CI writes the tag (leading `v` dropped) into `pyproject.toml` and `package.json` with `scripts/set-version.sh`; a tag that is not a version is refused and nothing is written.
 - **R21.4** (web) After the version, "About" shows the row "Source code" with a link to the public repository `https://github.com/nyxko-dev/monkarr` (shown without its scheme, opened in a new tab with `rel="noopener noreferrer"`, the new tab named for screen readers); then a separator, then the nzb-monkey-go version, a link to its repository `https://github.com/Tensai75/nzb-monkey-go` opened the same way.
+- **R21.5** (web) The login page shows "Monkarr version {version}" under the sign-in form, without any request: the `package.json` version inlined at build time (only that string is bundled), `dev` for the placeholder `0.0.0-dev`, a missing value or a value that does not look like a tag.
 ## R22 — NZB files (ADR 0018)
 
 - **R22.1** (web) An NZB file is a file named `*.nzb` (case ignored) or of media type `application/x-nzb`, dropped on the paste zone or chosen with the file picker ("Choose an image or an NZB file"); a dropped or chosen file that is neither an image nor an NZB is refused with a message, an empty one too, without any request. The browser sends it in base64 with its name to `POST /api/nzb/inspect` (session and CSRF).
@@ -2230,13 +2232,35 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R18.2 | `api/tests/test_queue_history.py::test_the_logs_are_purged_with_their_entry` |
 | R18.2 | `api/tests/test_queue_history.py::test_the_logs_of_a_kept_entry_are_kept` |
 | R18.2 | `api/tests/test_queue_history.py::test_an_active_entry_is_never_purged` |
-| R18.2 | `api/tests/test_queue_history.py::test_an_old_rss_item_is_purged_with_the_same_setting` |
+| R18.4 | `api/tests/test_queue_history.py::test_an_old_rss_item_follows_its_feed_not_the_history_setting` |
 | R18.2 | `api/tests/test_queue_history.py::test_a_stale_indexed_item_keeps_the_30_days_whatever_the_history` |
 | R18.2 | `api/tests/test_queue_history.py::test_a_recent_indexed_item_is_kept_with_a_short_history` |
 | R18.2 | `api/tests/test_queue_history.py::test_the_purge_runs_at_most_once_a_day` |
 | R18.2 | `api/tests/test_queue_history.py::test_a_finished_entry_older_than_the_history_is_purged` |
 | R18.3 | `api/tests/test_queue_manual.py::test_the_password_is_stored_encrypted` |
 | R18.3 | `api/tests/test_api_nzb.py::test_the_nzb_and_the_password_are_stored_encrypted` |
+| R18.4 | `api/tests/test_feed_retention.py::test_a_new_feed_keeps_its_entries_30_days` |
+| R18.4 | `api/tests/test_feed_retention.py::test_a_retention_from_0_to_365_days_is_accepted` |
+| R18.4 | `api/tests/test_feed_retention.py::test_another_retention_is_refused` |
+| R18.4 | `api/tests/test_feed_retention.py::test_an_update_changes_the_retention_and_keeps_it_when_omitted` |
+| R18.4 | `api/tests/test_feed_retention.py::test_an_indexed_item_unseen_longer_than_its_feed_keeps_is_purged` |
+| R18.4 | `api/tests/test_feed_retention.py::test_a_feed_at_0_never_purges_its_indexed_items` |
+| R18.4 | `api/tests/test_feed_retention.py::test_a_finished_entry_older_than_its_feed_keeps_is_purged` |
+| R18.4 | `api/tests/test_feed_retention.py::test_a_finished_entry_within_its_feed_retention_is_kept` |
+| R18.4 | `api/tests/test_feed_retention.py::test_the_feed_retention_wins_over_a_longer_history_setting` |
+| R18.4 | `api/tests/test_feed_retention.py::test_a_feed_at_0_keeps_its_finished_entries_for_ever` |
+| R18.4 | `api/tests/test_feed_retention.py::test_an_active_entry_is_never_purged_by_its_feed` |
+| R18.4 | `api/tests/test_feed_retention.py::test_each_feed_applies_its_own_retention` |
+| R18.4 | `api/tests/test_feed_retention.py::test_the_logs_go_with_an_entry_its_feed_purged` |
+| R18.4 | `api/tests/test_db_migration_v8.py::test_an_existing_feed_keeps_its_entries_30_days` |
+| R18.4 | `api/tests/test_db_migration_v8.py::test_a_retention_out_of_bounds_is_refused_by_the_database` |
+| R18.4 | `web/tests/lib/feed-form.test.ts::feed retention (R18.4) > keeps the entries of a new feed 30 days` |
+| R18.4 | `web/tests/lib/feed-form.test.ts::feed retention (R18.4) > shows the saved retention of a feed` |
+| R18.4 | `web/tests/lib/feed-form.test.ts::feed retention (R18.4) > accepts %j days` |
+| R18.4 | `web/tests/lib/feed-form.test.ts::feed retention (R18.4) > refuses %j` |
+| R18.4 | `web/tests/lib/feed-form.test.ts::feed retention (R18.4) > sends 0 to keep the entries for ever` |
+| R18.4 | `web/tests/components/feeds-page.test.tsx::feed retention field (R18.4) > offers 30 days by default and sends a typed retention` |
+| R18.4 | `web/tests/components/feeds-page.test.tsx::feed retention field (R18.4) > refuses a retention over 365 days without calling the server` |
 | R19.1 | `api/tests/test_api_queue_download.py::test_the_progress_has_exactly_the_contract_shape` |
 | R19.1 | `api/tests/test_api_queue_download.py::test_the_progress_needs_a_session` |
 | R19.1 | `api/tests/test_api_queue_download.py::test_an_unknown_entry_is_a_404` |
@@ -2402,6 +2426,12 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R21.4 | `web/tests/components/about.test.tsx::about dialog: source code and nzb-monkey-go (R21.4) > links the nzb-monkey-go version to its GitHub repository in a new tab` |
 | R21.4 | `web/tests/i18n/french.test.tsx::French rendering > renders the source code row of the about dialog in French` |
 | R21.4 | `web/tests/i18n/french.test.tsx::French rendering > names the new tab of the nzb-monkey-go link in French` |
+| R21.5 | `web/tests/lib/app-version.test.ts::application version of the login page (ADR 0009) > shows a release version as it is` |
+| R21.5 | `web/tests/lib/app-version.test.ts::application version of the login page (ADR 0009) > shows dev for the placeholder of a source build` |
+| R21.5 | `web/tests/lib/app-version.test.ts::application version of the login page (ADR 0009) > shows dev without a version` |
+| R21.5 | `web/tests/lib/app-version.test.ts::application version of the login page (ADR 0009) > shows dev for a value that is not a tag: %j` |
+| R21.5 | `web/tests/components/login-version.test.tsx::login page version (ADR 0009) > shows the application version under the form` |
+| R21.5 | `web/tests/components/login-version.test.tsx::login page version (ADR 0009) > is translated in French` |
 | R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file recognition > recognizes an NZB by its extension, whatever the case` |
 | R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file recognition > recognizes an NZB by its media type` |
 | R22.1 | `web/tests/lib/grab-nzb.test.ts::NZB file recognition > does not take an image for an NZB` |

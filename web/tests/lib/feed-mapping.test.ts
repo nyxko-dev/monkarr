@@ -119,7 +119,7 @@ describe("edit prefill", () => {
     const feed = {
       id: 1, name: "F", url: "https://x.example.invalid/rss", media_type: "tv", newznab_category: 5000,
       category_target: "sonarr", client_category: null, user_agent: null, headers: [], use_byparr: false,
-      enabled: true, last_checked_at: null, last_status: null, item_stats: { total: 0, indexed: 0, active: 0, sent: 0, failed: 0 }, created_at: "", updated_at: "",
+      enabled: true, retention_days: 30, last_checked_at: null, last_status: null, item_stats: { total: 0, indexed: 0, active: 0, sent: 0, failed: 0 }, created_at: "", updated_at: "",
       mapping: { ...DEFAULT_MAPPING, subject: ["nzb:subject", "enclosure@url"] },
     } as Feed;
     const values = feedFormFrom(feed);

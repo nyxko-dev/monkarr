@@ -19,6 +19,14 @@ from app.secret_box import SecretBox
 from app.timefmt import to_iso
 
 RETENTION_DAYS = 30
+
+
+def _feed_cutoffs(conn: sqlite3.Connection, now: datetime) -> list[tuple[int, str]]:
+    """(feed id, oldest date kept) of every feed that does not keep its entries for ever."""
+    rows = conn.execute("SELECT id, retention_days FROM rss_feeds WHERE retention_days > 0")
+    return [(row[0], to_iso(now - timedelta(days=row[1]))) for row in rows]
+
+
 _SEARCH_SQL = (
     "SELECT i.*, f.newznab_category AS feed_category FROM rss_items i"
     " JOIN rss_feeds f ON f.id = i.feed_id WHERE i.source = 'rss' AND {where}"
@@ -343,29 +351,42 @@ class ItemStore:
         return await self._db.run(work)
 
     async def purge_finished(self, now: datetime, days: int = RETENTION_DAYS) -> int:
-        """Delete finished queue items (sent, error, cancelled) finished more than `days` ago.
+        """Delete the finished entries (sent, error, cancelled; hidden or not).
 
-        Hidden or not: the history is kept for `days` days. A purged item still present in its
-        feed comes back as a fresh `indexed` item at the next refresh.
+        A manual or NZB file entry (no feed) goes `days` days after it finished (Settings >
+        Queue); an RSS entry goes after the `retention_days` of its feed, never when that is 0.
+        A purged item still present in its feed comes back as `indexed` at the next refresh.
         """
         cutoff = to_iso(now - timedelta(days=days))
 
         def work(conn: sqlite3.Connection) -> int:
-            return conn.execute(
+            removed = conn.execute(
                 "DELETE FROM rss_items WHERE status IN ('sent_to_client', 'error', 'cancelled')"
-                " AND COALESCE(finished_at, updated_at) < ?",
+                " AND feed_id IS NULL AND COALESCE(finished_at, updated_at) < ?",
                 (cutoff,),
             ).rowcount
+            for feed_id, feed_cutoff in _feed_cutoffs(conn, now):
+                removed += conn.execute(
+                    "DELETE FROM rss_items WHERE status IN ('sent_to_client', 'error', 'cancelled')"
+                    " AND feed_id = ? AND COALESCE(finished_at, updated_at) < ?",
+                    (feed_id, feed_cutoff),
+                ).rowcount
+            return removed
 
         return await self._db.run(work)
 
-    async def purge_stale(self, now: datetime, days: int = RETENTION_DAYS) -> int:
-        """Delete `indexed` items not seen for `days` days; the queue and history are kept."""
-        cutoff = to_iso(now - timedelta(days=days))
+    async def purge_stale(self, now: datetime) -> int:
+        """Delete `indexed` items not seen in their feed for its `retention_days` (never when
+        that is 0); the queue and history are kept."""
 
         def work(conn: sqlite3.Connection) -> int:
-            return conn.execute(
-                "DELETE FROM rss_items WHERE status = 'indexed' AND last_seen_at < ?", (cutoff,)
-            ).rowcount
+            return sum(
+                conn.execute(
+                    "DELETE FROM rss_items WHERE status = 'indexed' AND feed_id = ?"
+                    " AND last_seen_at < ?",
+                    (feed_id, feed_cutoff),
+                ).rowcount
+                for feed_id, feed_cutoff in _feed_cutoffs(conn, now)
+            )
 
         return await self._db.run(work)

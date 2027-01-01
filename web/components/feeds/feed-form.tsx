@@ -222,6 +222,25 @@ export function FeedForm({ feed, byparrUrl, onSaved, onCancel }: FeedFormProps) 
           </Field>
         </div>
 
+        <Field
+          id="feed-retention"
+          label={t("feeds.field.retentionDays")}
+          hint={t("feeds.field.retentionDaysHint")}
+          error={fieldError("retentionDays")}
+        >
+          {(props) => (
+            <Input
+              {...props}
+              name="feed-retention"
+              className="max-w-32"
+              inputMode="numeric"
+              autoComplete="off"
+              value={values.retentionDays}
+              onChange={(e) => edit({ retentionDays: e.target.value })}
+            />
+          )}
+        </Field>
+
         <div className="flex items-center gap-3">
           <Checkbox id="feed-enabled" checked={values.enabled} onCheckedChange={(checked) => edit({ enabled: checked === true })} />
           <Label htmlFor="feed-enabled">{t("feeds.field.enabled")}</Label>

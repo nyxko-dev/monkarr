@@ -16,6 +16,7 @@ from app.rss_fetch import FeedSource, Fetch
 from app.rss_load import load_feed
 from app.rss_mapping import FIELDS, REQUIRED_FIELDS, Mapping, mapping_errors, read_mapping
 from app.rss_models import (
+    DEFAULT_RETENTION_DAYS,
     MEDIA_DEFAULTS,
     FeedItemStats,
     FeedSpec,
@@ -117,6 +118,7 @@ def resolve_spec(
         use_byparr=use_byparr,
         enabled=bool(pick("enabled", True)),
         mapping=_resolve_mapping(base, write),
+        retention_days=int(pick("retention_days", DEFAULT_RETENTION_DAYS)),  # type: ignore[call-overload]
     )
 
 
@@ -170,6 +172,7 @@ class FeedService:
             use_byparr=bool(row["use_byparr"]),
             enabled=bool(row["enabled"]),
             mapping=self._read_mapping(row["mapping"]),
+            retention_days=row["retention_days"],
             id=row["id"],
             last_checked_at=row["last_checked_at"],
             last_status=status,
@@ -192,7 +195,7 @@ class FeedService:
         return (
             spec.name, spec.url, spec.media_type, spec.newznab_category, spec.category_target,
             spec.client_category, spec.user_agent, headers_enc, int(spec.use_byparr),
-            int(spec.enabled), _stored_mapping(spec.mapping),
+            int(spec.enabled), _stored_mapping(spec.mapping), spec.retention_days,
         )  # fmt: skip
 
     # --- operations -----------------------------------------------------------------------
@@ -223,8 +226,8 @@ class FeedService:
             cursor = conn.execute(
                 "INSERT INTO rss_feeds (name, url, media_type, newznab_category, category_target,"
                 " client_category, user_agent, headers_enc, use_byparr, enabled,"
-                " mapping, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " mapping, retention_days, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (*self._values(spec), now, now),
             )
             row = conn.execute(f"{_SELECT} WHERE f.id = ?", (cursor.lastrowid,)).fetchone()
@@ -245,7 +248,7 @@ class FeedService:
             conn.execute(
                 "UPDATE rss_feeds SET name = ?, url = ?, media_type = ?, newznab_category = ?,"
                 " category_target = ?, client_category = ?, user_agent = ?, headers_enc = ?,"
-                " use_byparr = ?, enabled = ?, mapping = ?, updated_at = ?"
+                " use_byparr = ?, enabled = ?, mapping = ?, retention_days = ?, updated_at = ?"
                 " WHERE id = ?",
                 (*self._values(spec), now, feed_id),
             )

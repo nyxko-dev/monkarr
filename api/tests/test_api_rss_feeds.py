@@ -91,6 +91,7 @@ def test_create_returns_201_with_the_contract_fields(
         "id", "name", "url", "media_type", "newznab_category", "category_target",
         "client_category", "user_agent", "headers", "use_byparr", "enabled",
         "last_checked_at", "last_status", "created_at", "updated_at", "mapping", "item_stats",
+        "retention_days",
     }  # fmt: skip
     assert feed["last_checked_at"] is None
     assert feed["last_status"] is None

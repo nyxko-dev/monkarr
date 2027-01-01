@@ -277,5 +277,12 @@ UPDATE app_settings SET value = (
     AND json_type(value) = 'array';
 """
 
-MIGRATIONS: tuple[str, ...] = (_V1, _V2, _V3, _V4, _V5, _V6, _V7)
+# Schema v8: each feed keeps its entries for its own number of days (`retention_days`, 0 = for
+# ever, default 30): its `indexed` items not seen for that long and its finished entries.
+_V8 = """
+ALTER TABLE rss_feeds ADD COLUMN retention_days INTEGER NOT NULL DEFAULT 30
+    CHECK (retention_days BETWEEN 0 AND 365);
+"""
+
+MIGRATIONS: tuple[str, ...] = (_V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8)
 SCHEMA_VERSION = len(MIGRATIONS)
