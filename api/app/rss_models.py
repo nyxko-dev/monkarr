@@ -8,7 +8,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 
 from app.rss_fetch import FeedSource
 from app.rss_mapping import Mapping, default_mapping
-from app.settings_models import CategoryName
+from app.settings_models import ByparrSettings, CategoryName
 from app.validation import check_field, check_http_url, has_control_chars
 
 MediaType = Literal["movie", "tv", "console", "audio", "pc", "xxx", "books", "other"]
@@ -143,10 +143,15 @@ class FeedSpec:
     enabled: bool
     mapping: Mapping = field(default_factory=default_mapping)
 
-    def source(self, byparr_url: str | None) -> FeedSource:
-        """How to fetch the feed; `byparr_url` is the URL of the Settings (None when unset)."""
+    def source(self, byparr: ByparrSettings) -> FeedSource:
+        """How to fetch the feed; `byparr` is Settings > Byparr (URL None when unset)."""
         return FeedSource(
-            self.url, self.user_agent, dict(self.headers), self.use_byparr, byparr_url
+            self.url,
+            self.user_agent,
+            dict(self.headers),
+            self.use_byparr,
+            byparr.url,
+            byparr.timeout_seconds,
         )
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.1 - 2027-01-01
+
+- Settings > Byparr: the "Test" button now works like Prowlarr's: Byparr opens a real test page,
+  and a page it cannot open is reported as such.
+- Settings > Byparr: new "Byparr timeout" setting (10 to 300 seconds, default 60), used for the
+  feeds fetched through Byparr and for the test.
+
 ## 1.10.0 - 2027-01-01
 
 - SABnzbd support: choose the download client in Settings > Download client, NZBGet (default)

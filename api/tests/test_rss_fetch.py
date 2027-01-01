@@ -199,7 +199,16 @@ async def test_byparr_is_asked_for_cookies_only() -> None:
     assert body["cmd"] == "request.get"
     assert body["url"] == URL
     assert body["returnOnlyCookies"] is True
-    assert isinstance(body["maxTimeout"], int)
+    assert body["maxTimeout"] == 60_000
+
+
+async def test_byparr_gets_the_timeout_of_the_settings_and_monkarr_waits_longer() -> None:
+    recorder = Recorder(_byparr_handler(GOOD_SOLUTION))
+    source = FeedSource(URL, use_byparr=True, byparr_url=BYPARR, byparr_timeout_seconds=150)
+    await _fetcher(recorder)(source)
+    call = recorder.requests[0]
+    assert json.loads(call.content)["maxTimeout"] == 150_000
+    assert call.extensions["timeout"]["read"] > 150
 
 
 async def test_byparr_cookies_and_user_agent_are_used_for_the_direct_fetch() -> None:

@@ -18,6 +18,8 @@ import {
   BYPARR_REPO_URL,
   buildByparrUpdate,
   byparrFormFrom,
+  MAX_BYPARR_TIMEOUT_SECONDS,
+  MIN_BYPARR_TIMEOUT_SECONDS,
   validateByparrSettings,
   type ByparrFormValues,
 } from "@/lib/settings/byparr";
@@ -46,7 +48,7 @@ export function ByparrTab({ settings, onSaved }: ByparrTabProps) {
   }
 
   const errors = validateByparrSettings(values);
-  const dirty = values.url.trim() !== initial.url;
+  const dirty = values.url.trim() !== initial.url || values.timeoutSeconds.trim() !== initial.timeoutSeconds;
 
   /** Saves the typed URL; false when it is invalid or the save failed. */
   async function save(): Promise<boolean> {
@@ -123,7 +125,28 @@ export function ByparrTab({ settings, onSaved }: ByparrTabProps) {
                 spellCheck={false}
                 value={values.url}
                 onChange={(e) => {
-                  setValues({ url: e.target.value });
+                  setValues((current) => ({ ...current, url: e.target.value }));
+                  setSaved(false);
+                  setResult(null);
+                }}
+              />
+            )}
+          </Field>
+          <Field
+            id="byparr-timeout"
+            label={t("byparrSettings.timeout.label")}
+            hint={t("byparrSettings.timeout.hint", { min: MIN_BYPARR_TIMEOUT_SECONDS, max: MAX_BYPARR_TIMEOUT_SECONDS })}
+            error={showErrors && errors.timeoutSeconds ? issueMessage(errors.timeoutSeconds, i18n) : null}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                className="max-w-32"
+                inputMode="numeric"
+                autoComplete="off"
+                value={values.timeoutSeconds}
+                onChange={(e) => {
+                  setValues((current) => ({ ...current, timeoutSeconds: e.target.value }));
                   setSaved(false);
                   setResult(null);
                 }}

@@ -443,7 +443,8 @@
     "auth_failed": "Authentication refused: check the username and password.",
     "protocol_error": "Unexpected server response (protocol error).",
     "http_error": "The server answered with an HTTP error: check the host, port and SSL.",
-    "invalid_response": "Invalid server response: is it really the expected server (host, port, URL base)?"
+    "invalid_response": "Invalid server response: is it really the expected server (host, port, URL base)?",
+    "challenge_failed": "Byparr answered but could not open the test page (challenge not solved): see the Byparr logs."
   },
   "warning": {
     "nzblnk_invalid": "An NZBLNK link was ignored because it is malformed.",
@@ -506,7 +507,8 @@
     "pattern_too_long": "Too long: 200 characters maximum.",
     "too_many_exclusions": "100 exclusions maximum.",
     "invalid_url_base": "Invalid URL base: empty, or a path such as /sabnzbd (letters, digits, . _ ~ - only).",
-    "api_key_conflict": "Enter a new API key or choose to clear it, not both."
+    "api_key_conflict": "Enter a new API key or choose to clear it, not both.",
+    "invalid_byparr_timeout": "Invalid timeout: a whole number of seconds between 10 and 300."
   },
   "settings": {
     "title": "Settings",
@@ -1056,7 +1058,11 @@
       "label": "Byparr URL",
       "hint": "Address of your Byparr instance, for example http://byparr:8191. Leave empty to turn Byparr off for every feed."
     },
-    "saved": "Byparr settings saved."
+    "saved": "Byparr settings saved.",
+    "timeout": {
+      "label": "Byparr timeout (seconds)",
+      "hint": "How long Byparr may take to open a feed or the test page, from {min, number} to {max, number} seconds (default 60)."
+    }
   },
   "parsing": {
     "intro": "How Monkarr reads a pasted forum text or a screenshot: the labels it recognises for each field, and the words removed from what it reads.",

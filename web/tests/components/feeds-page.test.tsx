@@ -43,7 +43,7 @@ const TEST_RESULT: FeedTestResult = {
 beforeEach(() => {
   Object.values(endpoints).forEach((m) => m.mockReset());
   endpoints.getFeeds.mockResolvedValue([FEED, BROKEN]);
-  endpoints.getSettings.mockResolvedValue({ byparr: { url: BYPARR_URL } });
+  endpoints.getSettings.mockResolvedValue({ byparr: { url: BYPARR_URL, timeout_seconds: 60 } });
 });
 
 async function openCreate() {
@@ -186,7 +186,7 @@ describe("create a feed", () => {
 
 describe("Byparr fields", () => {
   it("disables Use Byparr while Settings > Byparr has no URL, and links to it", async () => {
-    endpoints.getSettings.mockResolvedValue({ byparr: { url: null } });
+    endpoints.getSettings.mockResolvedValue({ byparr: { url: null, timeout_seconds: 60 } });
     await openCreate();
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "Use Byparr" })).toBeDisabled());
     const status = screen.getByTestId("feed-byparr-status");
@@ -209,7 +209,7 @@ describe("Byparr fields", () => {
   });
 
   it("lets a feed that uses Byparr turn it off once its URL is cleared, with a warning", async () => {
-    endpoints.getSettings.mockResolvedValue({ byparr: { url: null } });
+    endpoints.getSettings.mockResolvedValue({ byparr: { url: null, timeout_seconds: 60 } });
     const user = userEvent.setup();
     endpoints.getFeeds.mockResolvedValue([{ ...FEED, use_byparr: true }]);
     render(<FeedsPage />);

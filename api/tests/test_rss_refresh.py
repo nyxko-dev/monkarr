@@ -14,6 +14,7 @@ from app.rss_fetch import FeedSource, FetchResult
 from app.rss_items import ItemStore
 from app.rss_models import FeedWrite
 from app.rss_refresh import FeedRefresher
+from app.settings_models import ByparrSettings
 from tests.db_support import disk_bytes, raw_execute, raw_query
 from tests.rss_support import FICTIONAL_PASSWORD, feed_with, item, sample_feed
 
@@ -381,7 +382,9 @@ async def test_a_refresh_updates_the_size_of_a_known_item(env: Env) -> None:
 
 async def test_a_refresh_fetches_through_the_byparr_url_of_the_settings(env: Env) -> None:
     url: list[str | None] = ["http://byparr.example.invalid:8191"]
-    feeds = FeedService(env.db, env.store.box, env.fetch, env.clock, lambda: url[0])
+    feeds = FeedService(
+        env.db, env.store.box, env.fetch, env.clock, lambda: ByparrSettings(url=url[0])
+    )
     refresher = FeedRefresher(feeds, env.items, env.fetch, env.clock)
     feed = await feeds.create(
         FeedWrite(name="F", url="https://forum.example.invalid/rss", use_byparr=True)

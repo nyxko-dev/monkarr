@@ -72,6 +72,10 @@ MAX_PUBLIC_URL_LENGTH = 300
 MIN_HISTORY_DAYS = 1
 MAX_HISTORY_DAYS = 365
 DEFAULT_HISTORY_DAYS = 30
+MIN_BYPARR_TIMEOUT_SECONDS = 10
+MAX_BYPARR_TIMEOUT_SECONDS = 300
+DEFAULT_BYPARR_TIMEOUT_SECONDS = 60
+"""How long Byparr may take to open a page (its `maxTimeout`), for the feeds and the test."""
 
 
 def _host(value: str) -> str:
@@ -146,6 +150,9 @@ RssCacheSeconds = Annotated[
     int, Field(strict=True, ge=MIN_RSS_CACHE_SECONDS, le=MAX_RSS_CACHE_SECONDS)
 ]
 HistoryDays = Annotated[int, Field(strict=True, ge=MIN_HISTORY_DAYS, le=MAX_HISTORY_DAYS)]
+ByparrTimeout = Annotated[
+    int, Field(strict=True, ge=MIN_BYPARR_TIMEOUT_SECONDS, le=MAX_BYPARR_TIMEOUT_SECONDS)
+]
 Port = Annotated[int, Field(strict=True, ge=1, le=65535)]
 Connections = Annotated[int, Field(strict=True, ge=1, le=MAX_CONNECTIONS)]
 Login = Annotated[str, Field(min_length=1, max_length=300), AfterValidator(_login)]
@@ -272,11 +279,13 @@ class IndexerSettings(BaseModel):
 
 
 class ByparrSettings(BaseModel):
-    """Byparr service solving Cloudflare for the feeds that use it (R14.8): one URL for all."""
+    """Byparr service solving Cloudflare for the feeds that use it (R14.8): one URL for all,
+    and how long Byparr may take to open a page."""
 
     model_config = _BASE_CONFIG
 
     url: ByparrUrl | None = None
+    timeout_seconds: ByparrTimeout = DEFAULT_BYPARR_TIMEOUT_SECONDS
 
 
 class QueueSettings(BaseModel):
@@ -534,6 +543,7 @@ class ByparrUpdate(BaseModel):
     model_config = _BASE_CONFIG
 
     url: ByparrUrl | None = None
+    timeout_seconds: ByparrTimeout = DEFAULT_BYPARR_TIMEOUT_SECONDS
 
 
 class SettingsUpdate(BaseModel):

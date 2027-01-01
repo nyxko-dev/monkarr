@@ -14,7 +14,7 @@ vi.mock("@/lib/api/endpoints", () => endpoints);
 beforeEach(() => {
   Object.values(endpoints).forEach((m) => m.mockReset());
   endpoints.getFeeds.mockResolvedValue([]);
-  endpoints.getSettings.mockResolvedValue({ byparr: { url: null } });
+  endpoints.getSettings.mockResolvedValue({ byparr: { url: null, timeout_seconds: 60 } });
 });
 
 async function openCreate() {

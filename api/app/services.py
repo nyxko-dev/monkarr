@@ -35,12 +35,12 @@ from app.runner import NzbMonkeyRunner, RunnerConfig
 from app.sabnzbd_check import check_sabnzbd
 from app.sabnzbd_http import SabnzbdTransport, call_api
 from app.sessions import SessionStore
-from app.settings_models import NzbgetSettings, SabnzbdSettings, UsenetSettings
+from app.settings_models import ByparrSettings, NzbgetSettings, SabnzbdSettings, UsenetSettings
 
 NntpChecker = Callable[[UsenetSettings], Awaitable[ConnectionTestResult]]
 NzbgetChecker = Callable[[NzbgetSettings], Awaitable[ClientTestResult]]
 SabnzbdChecker = Callable[[SabnzbdSettings], Awaitable[ClientTestResult]]
-ByparrChecker = Callable[[str | None], Awaitable[ClientTestResult]]
+ByparrChecker = Callable[[ByparrSettings], Awaitable[ClientTestResult]]
 
 
 @dataclass
@@ -129,7 +129,7 @@ def build_services(
         session_args["absolute_seconds"] = options.absolute_seconds
     database = store.database  # opens, migrates and key-checks monkarr.db (fails fast)
     fetcher = FeedFetcher(config.app_version, transport=options.rss_transport)
-    feeds = FeedService(database, store.box, fetcher, options.now, lambda: store.load().byparr.url)
+    feeds = FeedService(database, store.box, fetcher, options.now, lambda: store.load().byparr)
     items = ItemStore(database, store.box)
     queue = QueueStore(database)
     queue_logs = QueueLogStore(database)
@@ -203,7 +203,9 @@ def _sabnzbd_checker(transport: SabnzbdTransport) -> SabnzbdChecker:
 def _byparr_checker(transport: httpx2.AsyncBaseTransport | None) -> ByparrChecker:
     """The Byparr test bound to the feed transport (a mock in the tests)."""
 
-    async def check(url: str | None) -> ClientTestResult:
-        return await check_byparr(url, transport=transport)
+    async def check(settings: ByparrSettings) -> ClientTestResult:
+        return await check_byparr(
+            settings.url, timeout_seconds=settings.timeout_seconds, transport=transport
+        )
 
     return check

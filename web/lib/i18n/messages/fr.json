@@ -443,7 +443,8 @@
     "auth_failed": "Authentification refusée : vérifiez l’utilisateur et le mot de passe.",
     "protocol_error": "Réponse inattendue du serveur (erreur de protocole).",
     "http_error": "Le serveur a répondu par une erreur HTTP : vérifiez l’hôte, le port et SSL.",
-    "invalid_response": "Réponse invalide du serveur : est-ce bien le serveur attendu (hôte, port, base d’URL) ?"
+    "invalid_response": "Réponse invalide du serveur : est-ce bien le serveur attendu (hôte, port, base d’URL) ?",
+    "challenge_failed": "Byparr a répondu mais n’a pas pu ouvrir la page de test (défi non résolu) : voir les journaux de Byparr."
   },
   "warning": {
     "nzblnk_invalid": "Un lien NZBLNK a été ignoré car il est mal formé.",
@@ -506,7 +507,8 @@
     "pattern_too_long": "Trop long : 200 caractères maximum.",
     "too_many_exclusions": "Maximum de 100 exclusions.",
     "invalid_url_base": "Base d’URL invalide : vide, ou un chemin comme /sabnzbd (lettres, chiffres, . _ ~ - uniquement).",
-    "api_key_conflict": "Saisissez une nouvelle clé API ou choisissez de l’effacer, pas les deux."
+    "api_key_conflict": "Saisissez une nouvelle clé API ou choisissez de l’effacer, pas les deux.",
+    "invalid_byparr_timeout": "Délai invalide : un nombre entier de secondes entre 10 et 300."
   },
   "settings": {
     "title": "Paramètres",
@@ -1056,7 +1058,11 @@
       "label": "URL de Byparr",
       "hint": "Adresse de votre instance Byparr, par exemple http://byparr:8191. Laissez vide pour désactiver Byparr sur tous les flux."
     },
-    "saved": "Réglages Byparr enregistrés."
+    "saved": "Réglages Byparr enregistrés.",
+    "timeout": {
+      "label": "Délai de Byparr (secondes)",
+      "hint": "Temps laissé à Byparr pour ouvrir un flux ou la page de test, de {min, number} à {max, number} secondes (60 par défaut)."
+    }
   },
   "parsing": {
     "intro": "Comment Monkarr lit un texte de forum collé ou une capture d’écran : les libellés reconnus pour chaque champ, et les mots retirés de ce qu’il lit.",

@@ -50,7 +50,7 @@ beforeEach(() => {
   Object.values(endpoints).forEach((m) => m.mockReset());
   window.localStorage.clear();
   endpoints.getFeeds.mockResolvedValue([FEED]);
-  endpoints.getSettings.mockResolvedValue({ byparr: { url: null } });
+  endpoints.getSettings.mockResolvedValue({ byparr: { url: null, timeout_seconds: 60 } });
 });
 
 async function openCreate() {

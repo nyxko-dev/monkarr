@@ -639,7 +639,7 @@ def _set_byparr(client: TestClient, csrf: dict[str, str], url: str | None) -> No
 
 def test_the_byparr_url_is_not_set_by_default(api: tuple[TestClient, dict[str, str]]) -> None:
     client, _ = api
-    assert client.get("/api/settings").json()["byparr"] == {"url": None}
+    assert client.get("/api/settings").json()["byparr"]["url"] is None
 
 
 def test_the_byparr_url_is_saved_and_can_be_cleared(

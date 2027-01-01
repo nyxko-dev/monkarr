@@ -20,10 +20,12 @@ from urllib.parse import urljoin, urlsplit
 import httpx2
 
 from app.rss_parser import MAX_FEED_BYTES
+from app.settings_models import DEFAULT_BYPARR_TIMEOUT_SECONDS
 from app.validation import is_http_url
 
 DEFAULT_TIMEOUT = 20.0
-BYPARR_MAX_TIMEOUT_MS = 60_000
+BYPARR_ANSWER_MARGIN_SECONDS = 10
+"""Added to Byparr's own limit: the time its answer takes to come back."""
 MAX_REDIRECTS = 5
 MAX_BYPARR_BYTES = 1024 * 1024
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
@@ -62,6 +64,8 @@ class FeedSource:
     use_byparr: bool = False
     byparr_url: str | None = None
     """The Byparr URL of the Settings (one for every feed), None when it is not set."""
+    byparr_timeout_seconds: int = DEFAULT_BYPARR_TIMEOUT_SECONDS
+    """How long Byparr may take to open the feed (Settings > Byparr), sent as `maxTimeout`."""
 
 
 @dataclass(frozen=True)
@@ -159,14 +163,14 @@ class FeedFetcher:
         payload = {
             "cmd": "request.get",
             "url": source.url,
-            "maxTimeout": BYPARR_MAX_TIMEOUT_MS,
+            "maxTimeout": source.byparr_timeout_seconds * 1000,
             "returnOnlyCookies": True,
         }
         try:
             response = await client.post(
                 source.byparr_url.rstrip("/") + "/v1",
                 json=payload,
-                timeout=BYPARR_MAX_TIMEOUT_MS / 1000 + 10,
+                timeout=source.byparr_timeout_seconds + BYPARR_ANSWER_MARGIN_SECONDS,
             )
         except httpx2.HTTPError:
             return _failure("byparr_unreachable")

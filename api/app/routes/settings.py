@@ -60,7 +60,7 @@ async def test_sabnzbd(services: ServicesDep, _: SessionDep) -> ClientTestResult
 @router.post("/byparr/test", response_model=ClientTestResult)
 async def test_byparr(services: ServicesDep, _: SessionDep) -> ClientTestResult:
     """Test the SAVED Byparr URL (its `/health` route; nothing is solved)."""
-    return await services.byparr_checker(load_settings(services).byparr.url)
+    return await services.byparr_checker(load_settings(services).byparr)
 
 
 class ApiKeyResponse(BaseModel):

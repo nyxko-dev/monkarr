@@ -20,7 +20,7 @@ const SETTINGS: PublicSettings = {
   categories: { sonarr_category: "tv", radarr_category: "movies", rules: [] },
   search_window: { timestamp_hours_back: 1, timestamp_hours_forward: 1, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3 },
   indexer: { api_key_configured: false, public_url: null, rss_cache_seconds: 300 },
-  queue: { history_days: 30 }, byparr: { url: null },
+  queue: { history_days: 30 }, byparr: { url: null, timeout_seconds: 60 },
   labels: DEFAULT_LABELS,
   exclusions: { entries: [] },
 };
@@ -48,12 +48,12 @@ describe("Byparr settings tab (R14.8)", () => {
   });
 
   it("shows the saved URL, or an empty field when none is set", async () => {
-    await openTab({ ...SETTINGS, byparr: { url: BYPARR } });
+    await openTab({ ...SETTINGS, byparr: { url: BYPARR, timeout_seconds: 60 } });
     expect(url()).toHaveValue(BYPARR);
   });
 
   it("saves only the byparr section with the typed URL", async () => {
-    endpoints.updateSettings.mockResolvedValue({ ...SETTINGS, byparr: { url: BYPARR } });
+    endpoints.updateSettings.mockResolvedValue({ ...SETTINGS, byparr: { url: BYPARR, timeout_seconds: 60 } });
     const user = await openTab();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     await user.type(url(), BYPARR);
@@ -63,7 +63,7 @@ describe("Byparr settings tab (R14.8)", () => {
   });
 
   it("clears the URL when the field is emptied", async () => {
-    const user = await openTab({ ...SETTINGS, byparr: { url: BYPARR } });
+    const user = await openTab({ ...SETTINGS, byparr: { url: BYPARR, timeout_seconds: 60 } });
     await user.clear(url());
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(endpoints.updateSettings).toHaveBeenCalledWith({ byparr: { url: null } }));

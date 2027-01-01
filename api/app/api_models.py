@@ -68,6 +68,7 @@ ConnectionDiagnostic = Literal[
     "http_error",
     "invalid_response",
     "rejected",
+    "challenge_failed",
 ]
 
 

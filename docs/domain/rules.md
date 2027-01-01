@@ -158,7 +158,7 @@ All example data is fictitious; addresses use `.invalid`.
 - **R14.5** RSS items map to: `filename` (subject), `release` (else `title`) as release name, repeated `group` elements deduplicated and normalized like R2, `password`, `language`, `subtitles`, `category` (label), `pubDate` (RFC 822 converted to UTC; an invalid date gives no date and a warning). An item with neither title nor release is skipped with a warning; other missing fields are tolerated. The dedup key is the `guid`, else a hash of link, title and file name; a key repeated in one document is kept once.
 - **R14.6** The item password is stored encrypted; the stored `raw_xml` (capped at 16 KiB) never contains it; it is not in any `repr`, log or API response (the test route only says `password_set`).
 - **R14.7** Feeds are fetched over http/https only with the User-Agent `Monkarr/<version>` (or the feed's own), the custom headers, a timeout, at most 5 redirects (followed by hand: headers never follow a redirect to another origin) and a streamed size cap. Failures give a stable code (`timeout`, `dns`, `connect`, `tls`, `network`, `http_status`, `too_large`, `too_many_redirects`, `bad_redirect`, `invalid_url`, `byparr_unreachable`, `byparr_failed`, plus the parse codes of R14.4) and a fixed message: no URL, header value, cookie or server text.
-- **R14.8** Byparr mode: the Byparr URL is one setting for every feed, Settings section `byparr` (`url`: http/https without credentials, at most 2000 characters, single-line; `null` = not set, the default; an explicit `null` clears it; UI tab "Byparr"); each feed only says whether it uses it (`use_byparr`). A feed using Byparr while no URL is set fails its fetch with `byparr_not_configured` without any request (the cache is served, R14.10; the feed test reports the code). Fetch: `POST {url}/v1` with `{"cmd": "request.get", "url", "maxTimeout", "returnOnlyCookies": true}`, then the feed is fetched directly with the returned cookies and user agent plus the custom headers; an unusable Byparr answer fails the fetch without requesting the feed. `POST /api/settings/byparr/test` tests the **saved** URL with `GET {url}/health` (Byparr's health route, which starts no browser and solves nothing): `ok` when it answers 200 with a JSON object whose `status` is `ok` (the `version` is shown only when it matches a strict pattern), else a fixed diagnostic code (`not_configured` without any request, `timeout`, `connection_refused`, `host_unreachable`, `tls_certificate`, `tls_error`, `connection_closed`, `http_error`, `invalid_response`); neither the URL nor the body is ever returned. The UI tab has a Test button (saving a changed URL first) and its first "Byparr" links to the project repository.
+- **R14.8** Byparr mode: the Byparr URL is one setting for every feed, Settings section `byparr` (`url`: http/https without credentials, at most 2000 characters, single-line; `null` = not set, the default; an explicit `null` clears it; `timeout_seconds`: how long Byparr may take to open a page, a whole number from 10 to 300, default 60, sent as `maxTimeout` for the feed fetches and the test, Monkarr waiting that long plus a margin; UI tab "Byparr"); each feed only says whether it uses it (`use_byparr`). A feed using Byparr while no URL is set fails its fetch with `byparr_not_configured` without any request (the cache is served, R14.10; the feed test reports the code). Fetch: `POST {url}/v1` with `{"cmd": "request.get", "url", "maxTimeout" (the saved timeout), "returnOnlyCookies": true}`, then the feed is fetched directly with the returned cookies and user agent plus the custom headers; an unusable Byparr answer fails the fetch without requesting the feed. `POST /api/settings/byparr/test` tests the **saved** URL like Prowlarr tests FlareSolverr: `POST {url}/v1` with `{"cmd": "request.get", "url": "https://prowlarr.servarr.com/v1/ping", "maxTimeout": <timeout_seconds × 1000>}` (Monkarr waits 15 s more): `ok` when it answers 200 with `status` `ok` and a solution whose `status` is 200 (the `version` is shown only when it matches a strict pattern); `challenge_failed` when Byparr answers `status` `error` (HTTP 200 or 500) or a solution with another status; else a fixed diagnostic code (`not_configured` without any request, `timeout`, `connection_refused`, `host_unreachable`, `tls_certificate`, `tls_error`, `connection_closed`, `http_error`, `invalid_response`, a reply over 2 MiB included); neither the URL nor the body is ever returned. The UI tab has a Test button (saving a changed URL first) and its first "Byparr" links to the project repository.
 - **R14.9** `POST /api/rss/feeds/test` fetches and parses without saving anything (not even `last_status`); with `feed_id` the stored header values are reused (`null`); it returns the first 5 items.
 - **R14.10** Refreshing a feed upserts its items (deduplicated; status, attempts and queue data of known items are kept; `last_seen_at` is updated) and records `last_checked_at` / `last_status`. A feed checked less than `max_age` seconds ago is not fetched; concurrent callers share one fetch per feed (a cancelled caller does not cancel it). A failure keeps the cached items, is recorded in `last_status` and counts as a check.
 - **R14.11** Deleting a feed deletes all its items (indexed items, queue and history entries, hidden or not) with their log lines, and the refresher forgets the feed's last check, mapping and exclusions; items of other feeds and manual entries are kept. It is refused with 409 `feed_busy` while one of its items is `searching` or `sending`. Items `indexed` and not seen for 30 days are purged; `queued`, `searching`, `sending` (and finished items) never are.
@@ -1530,19 +1530,40 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R14.8 | `api/tests/test_db_migration_v6.py::test_no_byparr_url_anywhere_sets_nothing` |
 | R14.8 | `api/tests/test_db_migration_v6.py::test_an_existing_byparr_setting_is_kept` |
 | R14.8 | `api/tests/test_db_migration_v6.py::test_feeds_keep_their_byparr_choice_and_lose_their_url_column` |
-| R14.8 | `api/tests/test_byparr_check.py::test_a_ready_byparr_is_ok_and_its_version_is_shown` |
-| R14.8 | `api/tests/test_byparr_check.py::test_the_health_route_is_requested_without_a_double_slash` |
+| R14.8 | `api/tests/test_byparr_check.py::test_byparr_opening_the_test_page_is_ok_and_its_version_is_shown` |
+| R14.8 | `api/tests/test_byparr_check.py::test_byparr_is_asked_to_open_prowlarr_s_ping_page_like_prowlarr` |
+| R14.8 | `api/tests/test_byparr_check.py::test_the_client_waits_longer_than_byparr_s_own_limit` |
+| R14.8 | `api/tests/test_byparr_check.py::test_a_page_byparr_could_not_open_is_challenge_failed` |
 | R14.8 | `api/tests/test_byparr_check.py::test_an_unset_url_is_not_configured_without_any_request` |
 | R14.8 | `api/tests/test_byparr_check.py::test_an_unexpected_status_is_an_http_error_with_the_status` |
-| R14.8 | `api/tests/test_byparr_check.py::test_an_answer_that_is_not_a_byparr_health_reply_is_invalid` |
+| R14.8 | `api/tests/test_byparr_check.py::test_an_answer_that_is_not_a_byparr_reply_is_invalid` |
 | R14.8 | `api/tests/test_byparr_check.py::test_a_suspicious_version_is_not_exposed` |
 | R14.8 | `api/tests/test_byparr_check.py::test_network_failures_are_fixed_codes` |
 | R14.8 | `api/tests/test_byparr_check.py::test_the_result_never_echoes_the_url_or_the_body` |
 | R14.8 | `api/tests/test_byparr_check.py::test_the_route_tests_the_saved_url` |
 | R14.8 | `api/tests/test_byparr_check.py::test_the_route_without_a_saved_url_says_not_configured` |
 | R14.8 | `api/tests/test_byparr_check.py::test_the_route_needs_a_session_and_a_csrf_token` |
+| R14.8 | `api/tests/test_settings_byparr_timeout.py::test_the_default_byparr_timeout_is_60_seconds` |
+| R14.8 | `api/tests/test_settings_byparr_timeout.py::test_a_timeout_from_10_to_300_seconds_is_accepted` |
+| R14.8 | `api/tests/test_settings_byparr_timeout.py::test_a_timeout_out_of_bounds_is_refused` |
+| R14.8 | `api/tests/test_settings_byparr_timeout.py::test_a_timeout_that_is_not_an_integer_is_refused` |
+| R14.8 | `api/tests/test_settings_byparr_timeout.py::test_changing_the_timeout_keeps_the_url` |
+| R14.8 | `api/tests/test_settings_byparr_timeout.py::test_changing_the_url_keeps_the_timeout` |
+| R14.8 | `api/tests/test_settings_byparr_timeout.py::test_the_public_view_shows_the_timeout` |
+| R14.8 | `api/tests/test_settings_byparr_timeout.py::test_a_feed_is_fetched_with_the_timeout_of_the_settings` |
+| R14.8 | `api/tests/test_byparr_check.py::test_the_saved_timeout_is_byparr_s_max_timeout` |
+| R14.8 | `api/tests/test_byparr_check.py::test_the_route_sends_the_saved_timeout` |
+| R14.8 | `api/tests/test_rss_fetch.py::test_byparr_gets_the_timeout_of_the_settings_and_monkarr_waits_longer` |
+| R14.8 | `web/tests/lib/byparr-settings.test.ts::Byparr timeout (R14.8) > accepts %j seconds` |
+| R14.8 | `web/tests/lib/byparr-settings.test.ts::Byparr timeout (R14.8) > refuses %j` |
+| R14.8 | `web/tests/lib/byparr-settings.test.ts::Byparr timeout (R14.8) > reads a whole number of seconds` |
+| R14.8 | `web/tests/lib/byparr-settings.test.ts::Byparr timeout (R14.8) > sends only a changed timeout` |
+| R14.8 | `web/tests/components/byparr-tab-test.test.tsx::Byparr timeout field (R14.8) > shows the saved timeout, 60 seconds by default` |
+| R14.8 | `web/tests/components/byparr-tab-test.test.tsx::Byparr timeout field (R14.8) > saves a changed timeout alone` |
+| R14.8 | `web/tests/components/byparr-tab-test.test.tsx::Byparr timeout field (R14.8) > refuses a timeout out of bounds without calling the server` |
 | R14.8 | `web/tests/components/byparr-tab-test.test.tsx::links the first Byparr word to the official repository` |
 | R14.8 | `web/tests/components/byparr-tab-test.test.tsx::saves the unsaved URL before testing it` |
+| R14.8 | `web/tests/components/byparr-tab-test.test.tsx::Byparr tab link and test (R14.8) > explains a test page Byparr could not open` |
 | R14.8 | `web/tests/components/byparr-tab-test.test.tsx::opens the Byparr tab from ?tab=byparr` |
 | R14.8 | `web/tests/lib/settings-tabs.test.ts::ignores a missing or unknown tab` |
 | R14.8 | `web/tests/lib/byparr-settings.test.ts::Byparr settings form (R14.8) > shows an unset URL as an empty field` |

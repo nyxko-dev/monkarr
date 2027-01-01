@@ -265,6 +265,8 @@ export interface QueueSettings {
 /** Settings section `byparr`: the one Byparr URL used by every feed that turns Byparr on. */
 export interface ByparrSettings {
   url: string | null;
+  /** How long Byparr may take to open a page (`maxTimeout`), 10 to 300 s, default 60. */
+  timeout_seconds: number;
 }
 
 /** Settings section `indexer` (ADR 0012): the Newznab API key is never returned, only its state. */
@@ -340,7 +342,8 @@ export type ConnectionDiagnostic =
   | "auth_failed"
   | "protocol_error"
   | "http_error"
-  | "invalid_response";
+  | "invalid_response"
+  | "challenge_failed";
 
 export interface ConnectionTestResult {
   ok: boolean;

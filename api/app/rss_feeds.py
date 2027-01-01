@@ -28,6 +28,7 @@ from app.rss_models import (
 )
 from app.rss_parser import ParsedItem
 from app.secret_box import SecretBox
+from app.settings_models import ByparrSettings
 from app.timefmt import to_iso
 
 TEST_ITEM_COUNT = 5
@@ -140,17 +141,17 @@ class FeedService:
         box: SecretBox,
         fetch: Fetch,
         now: Callable[[], datetime],
-        byparr_url: Callable[[], str | None] = lambda: None,
+        byparr: Callable[[], ByparrSettings] = ByparrSettings,
     ) -> None:
         self._db = db
         self._box = box
         self._fetch = fetch
         self._now = now
-        self._byparr_url = byparr_url
+        self._byparr = byparr
 
     def source_of(self, spec: FeedSpec) -> FeedSource:
-        """How to fetch a feed now: its own settings plus the Byparr URL of the Settings."""
-        return spec.source(self._byparr_url())
+        """How to fetch a feed now: its own settings plus Settings > Byparr."""
+        return spec.source(self._byparr())
 
     # --- row mapping ----------------------------------------------------------------------
 
@@ -212,7 +213,7 @@ class FeedService:
         return await self._db.run(work)
 
     def _byparr_configured(self) -> bool:
-        return self._byparr_url() is not None
+        return self._byparr().url is not None
 
     async def create(self, write: FeedWrite) -> StoredFeed:
         spec = resolve_spec(None, write, byparr_configured=self._byparr_configured())

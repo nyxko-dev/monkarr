@@ -46,6 +46,7 @@ const KEYS: Record<AnyIssue, MessageKey> = {
   too_many_headers: "issue.too_many_headers",
   invalid_cache_seconds: "issue.invalid_cache_seconds",
   invalid_history_days: "issue.invalid_history_days",
+  invalid_byparr_timeout: "issue.invalid_byparr_timeout",
   mapping_required: "issue.mapping_required",
   mapping_invalid_source: "issue.mapping_invalid_source",
   mapping_too_many_sources: "issue.mapping_too_many_sources",
