@@ -52,8 +52,8 @@ def history_item(nzbget_id: int = 12, status: str = "SUCCESS/ALL", **fields: Any
 
 @dataclass
 class FakeNzbget:
-    """Answers `listgroups`, `history`, `status`, `loadlog` and `editqueue` like NZBGet; records
-    calls."""
+    """Answers `version`, `listgroups`, `history`, `status`, `loadlog` and `editqueue` like
+    NZBGet; records calls."""
 
     queue: list[dict[str, Any]] = field(default_factory=list)
     history: list[dict[str, Any]] = field(default_factory=list)
@@ -67,6 +67,7 @@ class FakeNzbget:
     calls: list[tuple[str, list[Any]]] = field(default_factory=list)
     settings_seen: list[NzbgetSettings] = field(default_factory=list)
     max_bytes_seen: dict[str, int] = field(default_factory=dict)
+    version: str = "26.3"
 
     async def __call__(
         self, settings: NzbgetSettings, payload: bytes, timeout: float, *, max_bytes: int
@@ -87,6 +88,7 @@ class FakeNzbget:
             "status": self.status,
             "loadlog": self.log,
             "editqueue": self.edit_result,
+            "version": self.version,
         }
         body = json.dumps({"version": "1.1", "id": 0, "result": results[method]}).encode()
         return RpcReply("ok", body, 200)

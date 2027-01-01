@@ -21,6 +21,7 @@ from pydantic import (
 )
 
 from app.categories import DEFAULT_RULES, CategoryRule
+from app.client_profiles import NzbgetProfileId, SabnzbdProfileId
 from app.parse_settings import (
     ExclusionSettings,
     LabelSettings,
@@ -200,6 +201,11 @@ class UsenetSettings(BaseModel):
         return _dump_secret(value, info)
 
 
+NzbgetApiProfile = Literal["auto"] | NzbgetProfileId
+SabnzbdApiProfile = Literal["auto"] | SabnzbdProfileId
+"""`auto`: the API profile follows the version the client reports; else forced (ADR 0024)."""
+
+
 class NzbgetSettings(BaseModel):
     """NZBGet instance receiving the NZB (internal Docker network by default)."""
 
@@ -210,6 +216,7 @@ class NzbgetSettings(BaseModel):
     ssl: bool = False
     username: Login | None = None
     password: Secret | None = None
+    api_profile: NzbgetApiProfile = "auto"
 
     @field_serializer("password")
     def _serialize_password(self, value: SecretStr | None, info: SerializationInfo) -> str | None:
@@ -227,6 +234,7 @@ class SabnzbdSettings(BaseModel):
     ssl: bool = False
     url_base: UrlBase = ""
     api_key: ApiKey | None = None
+    api_profile: SabnzbdApiProfile = "auto"
 
     @field_serializer("api_key")
     def _serialize_api_key(self, value: SecretStr | None, info: SerializationInfo) -> str | None:
@@ -349,6 +357,7 @@ class PublicNzbgetSettings(BaseModel):
     ssl: bool
     username: str | None
     password: SecretStatus
+    api_profile: NzbgetApiProfile
 
 
 class PublicSabnzbdSettings(BaseModel):
@@ -359,6 +368,7 @@ class PublicSabnzbdSettings(BaseModel):
     ssl: bool
     url_base: str
     api_key: SecretStatus
+    api_profile: SabnzbdApiProfile
 
 
 class PublicIndexerSettings(BaseModel):
@@ -405,6 +415,7 @@ def to_public(settings: AppSettings) -> PublicSettings:
             ssl=nzbget.ssl,
             username=nzbget.username,
             password=SecretStatus(configured=nzbget.password is not None),
+            api_profile=nzbget.api_profile,
         ),
         download_client=settings.download_client,
         sabnzbd=PublicSabnzbdSettings(
@@ -413,6 +424,7 @@ def to_public(settings: AppSettings) -> PublicSettings:
             ssl=sabnzbd.ssl,
             url_base=sabnzbd.url_base,
             api_key=SecretStatus(configured=sabnzbd.api_key is not None),
+            api_profile=sabnzbd.api_profile,
         ),
         categories=settings.categories,
         search_window=settings.search_window,
@@ -467,6 +479,7 @@ class NzbgetUpdate(_SecretUpdate):
     port: Port = DEFAULT_NZBGET_PORT
     ssl: bool = False
     username: Login | None = None
+    api_profile: NzbgetApiProfile = "auto"
 
 
 class SabnzbdUpdate(BaseModel):
@@ -481,6 +494,7 @@ class SabnzbdUpdate(BaseModel):
     url_base: UrlBase = ""
     api_key: ApiKey | None = None
     clear_api_key: bool = False
+    api_profile: SabnzbdApiProfile = "auto"
 
     @model_validator(mode="after")
     def _key_or_clear(self) -> SabnzbdUpdate:

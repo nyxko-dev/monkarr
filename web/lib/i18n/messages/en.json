@@ -1185,12 +1185,26 @@
     "intro": "Monkarr sends the NZBs to one download client at a time: NZBGet or SABnzbd. An entry already sent stays followed, and can still be stopped, in the client that received it.",
     "active": {
       "label": "Active client",
-      "hint": "The new downloads go to this client. Its settings are below.",
-      "save": "Use this client",
+      "hint": "The new downloads go to this client as soon as you choose it. Its settings are below.",
       "saved": "{client} now receives the new downloads.",
-      "pending": "Not applied yet: the new downloads still go to {active}. Set up {client} below, then choose \"Use this client\"."
+      "notConfigured": "{client} is not configured yet: the new downloads will fail until its settings below are saved."
     },
     "settingsTitle": "{client} settings",
     "sabnzbdIntro": "SABnzbd receiving the NZB when it is the active client (internal Docker network by default, sabnzbd:8080). Monkarr uses its full API key. SABnzbd cannot force a download it detects as a duplicate."
+  },
+  "clientProfile": {
+    "label": "Client version",
+    "hint": "Which API Monkarr speaks. Automatic follows the version the client reports (recommended); choose a version only if the detection fails.",
+    "auto": "Automatic (recommended)",
+    "option": "{label} (tested: {tested})",
+    "used": "API profile used: {profile}",
+    "status": {
+      "untested": "Version {version} was not tested: the {profile} profile is used.",
+      "unknown_major": "No API profile for version {version}: the nearest one, {profile}, is used.",
+      "undetected": "The version could not be read: the {profile} profile is used.",
+      "forced_mismatch": "The client reports version {version}, but {profile} is chosen above.",
+      "tested": "Tested version.",
+      "forced": "Profile chosen by hand."
+    }
   }
 }

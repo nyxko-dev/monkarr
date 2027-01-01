@@ -159,4 +159,7 @@ async def test_credentials_are_never_in_the_result(start: Starter) -> None:
 async def test_result_has_only_the_documented_keys(start: Starter) -> None:
     server = start(body=nzbget_version_body())
     result = await check_nzbget(_settings(server.port))
-    assert set(result.model_dump()) == {"ok", "diagnostic_code", "message", "version"}
+    assert set(result.model_dump()) == {
+        "ok", "diagnostic_code", "message", "version", "api_profile", "version_status",
+    }  # fmt: skip
+    assert (result.api_profile, result.version_status) == (None, None)  # set by the route

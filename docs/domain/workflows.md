@@ -88,6 +88,13 @@ anonymous ──login──> authenticated ──idle 24 h / absolute 24 h / log
 3. **NZBGet**: JSON-RPC `version` with the configured credentials; the result is a fixed diagnostic and, on success, the NZBGet version.
 4. **SABnzbd**: `version`, then `get_cats`, which only answers with the full API key (HTTP 403 otherwise); the result is a fixed diagnostic and, on success, the SABnzbd version.
 5. No test returns server text, response bodies or credentials; both end by themselves after a timeout.
+6. **Client version** (NZBGet and SABnzbd, ADR 0024): the version read is kept for the sends and the follow-up; the result names the API profile used and warns when the version was not tested, has no profile of its own, could not be read, or does not match the profile chosen by hand.
+
+## Supporting a new download client version (ADR 0024)
+
+1. A new version that works: add it to the `tested` versions of its profile (`api/app/client_profiles.py`, mirrored in `web/lib/settings/client-profiles.ts`); a new major version with the same API also moves the end of the profile's range (`last_major`, `lastMajor`), which turns a single-major profile into a range.
+2. A major version whose API changed: add a profile id and its `ApiProfile`, write the client implementation of the `DownloadClient` interface for it, map the id in `download_clients.CLIENT_FACTORIES`, and mirror the id and label in the web profiles. The worker, the monitor and the routes do not change.
+3. Until then, Monkarr keeps using the nearest profile and warns (Settings test result and entry logs); the user can force a profile in "Client version".
 
 ## Search in the UI (`/grab`)
 

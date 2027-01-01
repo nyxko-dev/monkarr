@@ -10,9 +10,10 @@ import {
   type SabnzbdFormValues,
 } from "@/lib/settings/download-client";
 import { canRedownload } from "@/lib/queue/status";
+import { API_PROFILES, isProfileChoice, isVersionWarning, profileLabel, rangeLabel } from "@/lib/settings/client-profiles";
 
 const VALUES: SabnzbdFormValues = {
-  host: "sabnzbd", port: "8080", ssl: false, urlBase: "", apiKey: "", clearApiKey: false,
+  host: "sabnzbd", port: "8080", ssl: false, urlBase: "", apiKey: "", clearApiKey: false, apiProfile: "auto",
 };
 
 describe("active client", () => {
@@ -71,7 +72,7 @@ describe("SABnzbd form validation", () => {
 
 describe("SABnzbd update", () => {
   it("keeps the stored API key when the input is empty", () => {
-    expect(buildSabnzbdUpdate(VALUES)).toEqual({ host: "sabnzbd", port: 8080, ssl: false, url_base: "" });
+    expect(buildSabnzbdUpdate(VALUES)).toEqual({ host: "sabnzbd", port: 8080, ssl: false, url_base: "", api_profile: "auto" });
   });
 
   it("replaces the API key when one is typed", () => {
@@ -89,8 +90,8 @@ describe("SABnzbd update", () => {
   });
 
   it("never prefills the API key from the saved settings", () => {
-    const values = sabnzbdFormFrom({ host: "h", port: 1, ssl: true, url_base: "/s", api_key: { configured: true } });
-    expect(values).toEqual({ host: "h", port: "1", ssl: true, urlBase: "/s", apiKey: "", clearApiKey: false });
+    const values = sabnzbdFormFrom({ host: "h", port: 1, ssl: true, url_base: "/s", api_key: { configured: true }, api_profile: "auto" });
+    expect(values).toEqual({ host: "h", port: "1", ssl: true, urlBase: "/s", apiKey: "", clearApiKey: false, apiProfile: "auto" });
   });
 });
 
@@ -105,5 +106,37 @@ describe("forced download by client (ADR 0022)", () => {
 
   it("is not offered for a SABnzbd entry, whatever its final status", () => {
     expect(canRedownload({ status: "sent_to_client", download_client: "sabnzbd", download_final_status: "DELETED/COPY" })).toBe(false);
+  });
+});
+
+describe("API profiles (ADR 0024)", () => {
+  it("mirrors the server profiles and their tested versions", () => {
+    expect(API_PROFILES.map((p) => [p.id, p.tested])).toEqual([["nzbget-26", ["26.3"]], ["sabnzbd-5", ["5.2.1"]]]);
+  });
+
+  it.each([["nzbget", "auto"], ["nzbget", "nzbget-26"], ["sabnzbd", "sabnzbd-5"]] as const)("accepts %s %s", (kind, value) => {
+    expect(isProfileChoice(kind, value)).toBe(true);
+  });
+
+  it.each([["nzbget", "sabnzbd-5"], ["sabnzbd", "nzbget-26"], ["sabnzbd", "sabnzbd-99"]] as const)("refuses %s %s", (kind, value) => {
+    expect(isProfileChoice(kind, value)).toBe(false);
+  });
+
+  it("warns about the same statuses as the server", () => {
+    const statuses = ["tested", "untested", "unknown_major", "undetected", "forced", "forced_mismatch"] as const;
+    expect(statuses.filter(isVersionWarning)).toEqual(["untested", "unknown_major", "undetected", "forced_mismatch"]);
+  });
+
+  it("labels a single major profile with its major", () => {
+    expect([profileLabel("nzbget-26"), profileLabel("sabnzbd-5")]).toEqual(["NZBGet 26.x", "SABnzbd 5.x"]);
+  });
+
+  it("labels a range profile with both ends", () => {
+    const range = { id: "nzbget-26", kind: "nzbget", product: "NZBGet", firstMajor: 24, lastMajor: 26, tested: [] } as const;
+    expect(rangeLabel(range)).toBe("NZBGet 24.x–26.x");
+  });
+
+  it("sends the chosen profile with the SABnzbd settings", () => {
+    expect(buildSabnzbdUpdate({ ...VALUES, apiProfile: "sabnzbd-5" }).api_profile).toBe("sabnzbd-5");
   });
 });

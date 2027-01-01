@@ -275,6 +275,7 @@ def test_an_entry_sent_more_than_7_days_ago_is_not_followed(
     indexer: Indexer, nzbget: FakeNzbget, moment: Moment
 ) -> None:
     item_id = _sent(indexer)
+    nzbget.calls.clear()  # the version read before the send (ADR 0024)
     moment.value = START + timedelta(days=7, seconds=1)
     assert _poll(indexer) == 0
     assert nzbget.calls == []

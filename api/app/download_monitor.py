@@ -68,6 +68,7 @@ class DownloadMonitor:
         settings = self._store.load()
         updated = 0
         for item_id, kind, download_id in await self._queue.followed_downloads(self._now()):
+            await self._clients.detect("sabnzbd" if kind == "sabnzbd" else "nzbget", settings)
             client = self._clients.of_entry(kind, settings)
             if not client.configured():
                 continue  # its settings were cleared: nothing can be read

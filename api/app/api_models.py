@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from app.client_profiles import ProfileId, VersionStatus
 from app.schemas import ParsedFields
 from app.validation import MAX_FIELD_LENGTH
 
@@ -81,9 +82,12 @@ class ConnectionTestResult(BaseModel):
 
 
 class ClientTestResult(ConnectionTestResult):
-    """Outcome of a download client test, with the sanitized client version."""
+    """Outcome of a download client test, with the sanitized client version and, for NZBGet and
+    SABnzbd, the API profile used and how it was chosen (ADR 0024)."""
 
     version: str | None = None
+    api_profile: ProfileId | None = None
+    version_status: VersionStatus | None = None
 
 
 class ErrorBody(BaseModel):

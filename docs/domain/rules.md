@@ -282,7 +282,12 @@ All example data is fictitious; addresses use `.invalid`.
 - **R23.11** "Force download" (R16.9 to R16.11) exists only for an NZBGet entry: a SABnzbd entry is never forced (409 `queue_item_not_redownloadable`) and offers no "Force download".
 - **R23.12** SABnzbd connection test (`POST /api/settings/sabnzbd/test`, session and CSRF, saved settings): `not_configured` without an API key and no call; else `mode=version` (the version must look like a version), then `mode=get_cats`, which needs the full key. HTTP 401/403 (SABnzbd 5) or an `API Key` error (older versions) is `auth_failed`; redirects are not followed; only fixed codes and the version are answered (R12.1).
 - **R23.13** Migration v7 renames, in place: the status `sent_to_nzbget` → `sent_to_client`, the error codes `nzbget_failed` / `nzbget_not_configured` → `client_failed` / `client_not_configured`, `nzbget_category` → `client_category` (entries, feeds and category rules), the NZBID → the text `download_id` with `download_client = nzbget`, and the stored snapshots get `client`, `download_id` and `client_status`. Nothing else changes; the logs are kept.
-- **R23.14** (web) Settings > Download client shows a list of the two clients (the active one selected), the settings of the client chosen in the list, and "Use this client", enabled only when the choice differs from the active client; until it is applied a notice says new downloads still go to the active client. The SABnzbd form mirrors R23.2 and its test saves unsaved changes first.
+- **R23.14** (web) Settings > Download client shows a list of the two clients (the active one selected) and the settings of the active client. Choosing another client in the list makes it active at once (`download_client.active`, no separate button); a failed save keeps the active client and shows why; a warning says when the active client is not configured yet (NZBGet without a user name, SABnzbd without an API key). The SABnzbd form mirrors R23.2 and its test saves unsaved changes first.
+- **R23.16** API profiles (ADR 0024): each client has one API profile per API Monkarr knows, covering one major version or a range of consecutive major versions with the same API, with the versions that were tested: NZBGet 26.x (tested 26.3) and SABnzbd 5.x (tested 5.2.1). A profile is labelled with its major version (`NZBGet 26.x`) or with both ends of its range (`NZBGet 24.x–26.x`); a range goes up. The profile decides which implementation of the client is used for the send, the follow-up and the stop.
+- **R23.17** The NZBGet and SABnzbd settings hold `api_profile`: `auto` (default; a missing value reads as `auto`) or a profile id of that client. Another value is a 422 that does not echo it and saves nothing; an update without it keeps the stored value. The public view shows it.
+- **R23.18** With `auto`, the profile follows the version the client reports (NZBGet `version`, SABnzbd `mode=version`): a tested version is `tested`; another version whose major version a profile covers is `untested`; a major version no profile covers uses the profile whose range is nearest, the newer one between two as near (`unknown_major`); a version that cannot be read uses the newest profile (`undetected`). A forced profile is used whatever the version: `forced`, or `forced_mismatch` when the profile does not cover the major version read. A version that was not tested is never refused.
+- **R23.19** The version is read by the connection test and, when not known, before a send and before a follow-up; it is kept in memory 1 hour (5 minutes after a failed read) and forgotten when the client's host, port, SSL or URL base change. The read waits at most about 3 seconds and never blocks a send; while one read is running, another caller does not wait for it. Only a value that looks like a version is kept. The NZBGet and SABnzbd connection tests add `api_profile` and `version_status`; a send whose status is `untested`, `unknown_major`, `undetected` or `forced_mismatch` adds one fixed warning line to the entry log.
+- **R23.20** (web) The NZBGet and SABnzbd forms have "Client version": "Automatic (recommended)", then one option per profile with its tested versions; it is saved with the form. A successful test shows the API profile used and, for the statuses of R23.19, a warning naming the version and the profile; a failed test shows only its diagnostic.
 - **R23.15** (web) A sent entry says which client holds it ("in SABnzbd"); the gone mention, the stop dialog and the download details ("SABnzbd messages", loading text, last known state) name the entry's client. Info messages are shown with an "Info" badge; missing figures (health, stage progress) are not shown.
 
 ## Test coverage
@@ -2658,9 +2663,6 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R23.13 | `api/tests/test_db_migration_v7.py::test_no_rule_saved_stays_empty` |
 | R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > selects NZBGet, the default client, and shows its settings` |
 | R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > shows the SABnzbd settings of a SABnzbd active client` |
-| R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > shows the chosen client's settings before it is applied, with a pending notice` |
-| R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > applies the chosen client only on its own button` |
-| R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > does not offer to apply the client already active` |
 | R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > saves the SABnzbd settings without an API key left empty` |
 | R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > sends a typed API key, then empties the input` |
 | R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > refuses an invalid URL base before any request` |
@@ -2669,9 +2671,71 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > is translated in French` |
 | R23.14 | `web/tests/lib/download-client-settings.test.ts::active client > accepts %s` |
 | R23.14 | `web/tests/lib/download-client-settings.test.ts::active client > refuses another client` |
+| R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > makes the client chosen in the list the active one at once` |
+| R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > has no separate button to apply the client` |
+| R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > keeps the active client and shows why when the switch fails` |
+| R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > warns when the active client is not configured yet` |
+| R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > does not warn once the active client is configured` |
 | R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0022) > names the client of a sent entry` |
 | R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0022) > names NZBGet for an entry NZBGet received` |
 | R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0022) > says that SABnzbd no longer has a gone entry` |
 | R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0022) > names SABnzbd in the stop dialog` |
 | R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0022) > shows the SABnzbd stage, its messages and the info kind in the details` |
 | R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0022) > names SABnzbd in French` |
+| R23.16 | `api/tests/test_client_profiles.py::test_the_tested_versions_are_nzbget_26_3_and_sabnzbd_5_2_1` |
+| R23.16 | `api/tests/test_client_profiles.py::test_every_profile_has_an_implementation` |
+| R23.16 | `api/tests/test_client_profiles.py::test_each_client_is_built_from_its_profile` |
+| R23.16 | `api/tests/test_client_profiles.py::test_routing_follows_the_profile_factory` |
+| R23.16 | `api/tests/test_client_profiles.py::test_the_profiles_are_sorted_oldest_first` |
+| R23.16 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > mirrors the server profiles and their tested versions` |
+| R23.16 | `api/tests/test_client_profiles.py::test_a_single_major_profile_is_labelled_with_its_major` |
+| R23.16 | `api/tests/test_client_profiles.py::test_a_range_profile_is_labelled_with_both_ends` |
+| R23.16 | `api/tests/test_client_profiles.py::test_a_range_must_go_up` |
+| R23.16 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > labels a single major profile with its major` |
+| R23.16 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > labels a range profile with both ends` |
+| R23.17 | `api/tests/test_api_client_profiles.py::test_both_clients_follow_the_version_by_default` |
+| R23.17 | `api/tests/test_api_client_profiles.py::test_a_profile_can_be_forced_and_back_to_auto` |
+| R23.17 | `api/tests/test_api_client_profiles.py::test_an_unknown_profile_is_refused_without_echo` |
+| R23.17 | `api/tests/test_api_client_profiles.py::test_another_update_keeps_the_forced_profile` |
+| R23.18 | `api/tests/test_client_profiles.py::test_the_major_version_is_read_from_the_reported_one` |
+| R23.18 | `api/tests/test_client_profiles.py::test_a_tested_version_is_tested` |
+| R23.18 | `api/tests/test_client_profiles.py::test_another_version_of_the_same_major_is_untested` |
+| R23.18 | `api/tests/test_client_profiles.py::test_a_major_without_profile_uses_the_nearest_one` |
+| R23.18 | `api/tests/test_client_profiles.py::test_an_unread_version_uses_the_newest_profile` |
+| R23.18 | `api/tests/test_client_profiles.py::test_a_forced_profile_is_used_whatever_the_version` |
+| R23.18 | `api/tests/test_client_profiles.py::test_a_forced_profile_of_another_major_is_flagged` |
+| R23.18 | `api/tests/test_client_profiles.py::test_a_profile_of_the_other_client_is_ignored` |
+| R23.18 | `api/tests/test_api_settings.py::test_nzbget_test_route_against_a_fake_http_server` |
+| R23.18 | `api/tests/test_client_profiles.py::test_every_major_of_a_range_uses_it` |
+| R23.18 | `api/tests/test_client_profiles.py::test_a_tested_version_of_a_range_is_tested` |
+| R23.18 | `api/tests/test_client_profiles.py::test_outside_every_range_the_nearest_end_wins` |
+| R23.18 | `api/tests/test_client_profiles.py::test_a_forced_range_covers_its_majors` |
+| R23.19 | `api/tests/test_client_profiles.py::test_the_warning_lines_name_the_version_and_the_profile` |
+| R23.19 | `api/tests/test_client_profiles.py::test_a_reported_version_is_kept` |
+| R23.19 | `api/tests/test_client_profiles.py::test_a_value_that_is_not_a_version_is_dropped` |
+| R23.19 | `api/tests/test_client_profiles.py::test_the_version_is_read_once_then_cached` |
+| R23.19 | `api/tests/test_client_profiles.py::test_sabnzbd_reports_its_version_too` |
+| R23.19 | `api/tests/test_client_profiles.py::test_the_version_is_read_again_after_an_hour` |
+| R23.19 | `api/tests/test_client_profiles.py::test_a_failed_read_is_retried_after_five_minutes` |
+| R23.19 | `api/tests/test_client_profiles.py::test_changing_the_client_address_forgets_the_version` |
+| R23.19 | `api/tests/test_client_profiles.py::test_an_unconfigured_client_is_not_asked` |
+| R23.19 | `api/tests/test_client_profiles.py::test_a_broken_answer_is_undetected` |
+| R23.19 | `api/tests/test_client_profiles.py::test_a_hanging_client_is_given_up_quickly` |
+| R23.19 | `api/tests/test_client_profiles.py::test_a_second_caller_does_not_wait_for_a_read_in_progress` |
+| R23.19 | `api/tests/test_api_client_profiles.py::test_the_sabnzbd_test_gives_the_profile_and_the_status` |
+| R23.19 | `api/tests/test_api_client_profiles.py::test_a_failed_test_is_undetected` |
+| R23.19 | `api/tests/test_api_client_profiles.py::test_a_send_to_an_untested_version_is_logged` |
+| R23.19 | `api/tests/test_api_client_profiles.py::test_a_send_to_a_tested_version_logs_no_warning` |
+| R23.19 | `api/tests/test_download_tracking.py::test_a_hanging_monitor_never_delays_a_queued_search` |
+| R23.19 | `api/tests/test_nzbget_check.py::test_result_has_only_the_documented_keys` |
+| R23.20 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > offers automatic and the tested versions of the client` |
+| R23.20 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > saves a version chosen for NZBGet with its settings` |
+| R23.20 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > shows the API profile of a tested version without a warning` |
+| R23.20 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > warns about a %s version` |
+| R23.20 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > shows no profile on a failed test, which already says why` |
+| R23.20 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > translates the version warning in French` |
+| R23.20 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > accepts %s %s` |
+| R23.20 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > refuses %s %s` |
+| R23.20 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > warns about the same statuses as the server` |
+| R23.20 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > sends the chosen profile with the SABnzbd settings` |
+| R23.20 | `web/tests/lib/settings-form.test.ts::NZBGet API profile (ADR 0024) > shows the saved profile and sends it back` |

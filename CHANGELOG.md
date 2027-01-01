@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.12.0 - 2027-01-01
+
+- Settings > Download client: choosing a client in the list makes it active at once (no more
+  "Use this client" button); a warning shows while it is not configured.
+- NZBGet and SABnzbd: Monkarr detects the client version and uses the matching API. A version
+  that was not tested still works, with a warning in the connection test and the entry log.
+- New "Client version" setting for NZBGet and SABnzbd: Automatic (recommended), or a version
+  chosen by hand if the detection fails. Tested versions: NZBGet 26.3, SABnzbd 5.2.1.
+
 ## 1.11.0 - 2027-01-01
 
 ### ⚠️ Breaking changes

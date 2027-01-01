@@ -2,7 +2,7 @@
  * Settings > Download client (ADR 0022): the active client and the SABnzbd form (validation
  * mirror of api/app/settings_models.py, write-only API key like the passwords, R7.4).
  */
-import type { ClientKind, PublicSabnzbdSettings, SabnzbdUpdate } from "@/lib/api/types";
+import type { ClientKind, PublicSabnzbdSettings, PublicSettings, SabnzbdApiProfile, SabnzbdUpdate } from "@/lib/api/types";
 import { charLength, hasControlChars, MAX_FIELD_LENGTH } from "@/lib/validation";
 import { isValidHost, type SettingsIssue } from "@/lib/settings/form";
 
@@ -20,10 +20,18 @@ export interface SabnzbdFormValues {
   apiKey: string;
   /** Explicit "erase the stored key" action. */
   clearApiKey: boolean;
+  /** The API profile (ADR 0024). */
+  apiProfile: SabnzbdApiProfile;
 }
 
 export type SabnzbdField = "host" | "port" | "urlBase" | "apiKey";
 export type SabnzbdErrors = Partial<Record<SabnzbdField, ClientSettingsIssue>>;
+
+/** A client counts as configured once what authenticates Monkarr is saved (same rule as the
+ * server: NZBGet's user name, SABnzbd's API key). */
+export function clientConfigured(settings: PublicSettings, kind: ClientKind): boolean {
+  return kind === "nzbget" ? Boolean(settings.nzbget.username) : settings.sabnzbd.api_key.configured;
+}
 
 export function isClientKind(value: string): value is ClientKind {
   return (CLIENT_KINDS as readonly string[]).includes(value);
@@ -37,6 +45,7 @@ export function sabnzbdFormFrom(settings: PublicSabnzbdSettings): SabnzbdFormVal
     urlBase: settings.url_base,
     apiKey: "",
     clearApiKey: false,
+    apiProfile: settings.api_profile,
   };
 }
 
@@ -73,6 +82,7 @@ export function buildSabnzbdUpdate(values: SabnzbdFormValues): SabnzbdUpdate {
     port: Number(values.port),
     ssl: values.ssl,
     url_base: urlBase.endsWith("/") ? urlBase.slice(0, -1) : urlBase,
+    api_profile: values.apiProfile,
     ...(values.clearApiKey
       ? { clear_api_key: true }
       : values.apiKey !== ""

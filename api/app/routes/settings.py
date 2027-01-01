@@ -7,8 +7,10 @@ from pydantic import BaseModel, ValidationError
 from app.api_models import ClientTestResult, ConnectionTestResult
 from app.config_store import ConfigStoreError
 from app.deps import ServicesDep, SessionDep, load_settings
+from app.download_clients import clean_version
 from app.errors import ApiError
-from app.settings_models import PublicSettings, SettingsUpdate, to_public
+from app.services import Services
+from app.settings_models import AppSettings, ClientKind, PublicSettings, SettingsUpdate, to_public
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -47,14 +49,32 @@ async def test_usenet(services: ServicesDep, _: SessionDep) -> ConnectionTestRes
 
 @router.post("/nzbget/test", response_model=ClientTestResult)
 async def test_nzbget(services: ServicesDep, _: SessionDep) -> ClientTestResult:
-    """Test the SAVED NZBGet settings (JSON-RPC `version`)."""
-    return await services.nzbget_checker(load_settings(services).nzbget)
+    """Test the SAVED NZBGet settings (JSON-RPC `version`); the version read picks the profile."""
+    settings = load_settings(services)
+    return _with_profile(
+        services, "nzbget", settings, await services.nzbget_checker(settings.nzbget)
+    )
 
 
 @router.post("/sabnzbd/test", response_model=ClientTestResult)
 async def test_sabnzbd(services: ServicesDep, _: SessionDep) -> ClientTestResult:
     """Test the SAVED SABnzbd settings (`version`, then `get_cats` with the API key)."""
-    return await services.sabnzbd_checker(load_settings(services).sabnzbd)
+    settings = load_settings(services)
+    result = await services.sabnzbd_checker(settings.sabnzbd)
+    return _with_profile(services, "sabnzbd", settings, result)
+
+
+def _with_profile(
+    services: Services, kind: ClientKind, settings: AppSettings, result: ClientTestResult
+) -> ClientTestResult:
+    """Remember the version the test read (ADR 0024) and add the API profile it resolves to.
+
+    A failed test forgets the version: the next send reads it again."""
+    services.clients.versions.remember(kind, settings, clean_version(result.version))
+    resolution = services.clients.resolution(kind, settings)
+    return result.model_copy(
+        update={"api_profile": resolution.profile.id, "version_status": resolution.status}
+    )
 
 
 @router.post("/byparr/test", response_model=ClientTestResult)

@@ -1185,12 +1185,26 @@
     "intro": "Monkarr envoie les NZB à un seul client de téléchargement à la fois : NZBGet ou SABnzbd. Une entrée déjà envoyée reste suivie, et peut toujours être arrêtée, dans le client qui l’a reçue.",
     "active": {
       "label": "Client actif",
-      "hint": "Les nouveaux téléchargements vont à ce client. Ses réglages sont ci-dessous.",
-      "save": "Utiliser ce client",
+      "hint": "Les nouveaux téléchargements vont à ce client dès que vous le choisissez. Ses réglages sont ci-dessous.",
       "saved": "{client} reçoit désormais les nouveaux téléchargements.",
-      "pending": "Pas encore appliqué : les nouveaux téléchargements vont toujours à {active}. Configurez {client} ci-dessous, puis choisissez « Utiliser ce client »."
+      "notConfigured": "{client} n’est pas encore configuré : les nouveaux téléchargements échoueront tant que ses réglages ci-dessous ne sont pas enregistrés."
     },
     "settingsTitle": "Réglages de {client}",
     "sabnzbdIntro": "SABnzbd qui reçoit le NZB quand il est le client actif (par défaut sur le réseau Docker interne, sabnzbd:8080). Monkarr utilise sa clé API complète. SABnzbd ne peut pas forcer un téléchargement qu’il détecte comme doublon."
+  },
+  "clientProfile": {
+    "label": "Version du client",
+    "hint": "L’API que Monkarr utilise. Automatique suit la version annoncée par le client (recommandé) ; ne choisissez une version que si la détection échoue.",
+    "auto": "Automatique (recommandé)",
+    "option": "{label} (testée : {tested})",
+    "used": "Profil d’API utilisé : {profile}",
+    "status": {
+      "untested": "La version {version} n’a pas été testée : le profil {profile} est utilisé.",
+      "unknown_major": "Aucun profil d’API pour la version {version} : le plus proche, {profile}, est utilisé.",
+      "undetected": "La version n’a pas pu être lue : le profil {profile} est utilisé.",
+      "forced_mismatch": "Le client annonce la version {version}, mais {profile} est choisi ci-dessus.",
+      "tested": "Version testée.",
+      "forced": "Profil choisi à la main."
+    }
   }
 }

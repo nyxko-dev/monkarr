@@ -167,10 +167,22 @@ export interface PublicNzbgetSettings {
   ssl: boolean;
   username: string | null;
   password: { configured: boolean };
+  api_profile: NzbgetApiProfile;
 }
 
 /** The download clients Monkarr can send NZBs to; one is active at a time (ADR 0022). */
 export type ClientKind = "nzbget" | "sabnzbd";
+
+/** API profiles, one per major version of a client (ADR 0024). */
+export type NzbgetProfileId = "nzbget-26";
+export type SabnzbdProfileId = "sabnzbd-5";
+export type ProfileId = NzbgetProfileId | SabnzbdProfileId;
+/** `auto`: the profile follows the version the client reports. */
+export type NzbgetApiProfile = "auto" | NzbgetProfileId;
+export type SabnzbdApiProfile = "auto" | SabnzbdProfileId;
+export type ApiProfileChoice = NzbgetApiProfile | SabnzbdApiProfile;
+/** How the profile of a test result was chosen (see api/app/client_profiles.py). */
+export type VersionStatus = "tested" | "untested" | "unknown_major" | "undetected" | "forced" | "forced_mismatch";
 
 /** Product names of the clients: never translated. */
 export const CLIENT_LABELS: Record<ClientKind, string> = { nzbget: "NZBGet", sabnzbd: "SABnzbd" };
@@ -186,6 +198,7 @@ export interface PublicSabnzbdSettings {
   /** Empty, or a path such as `/sabnzbd`: the API answers at `{url_base}/api`. */
   url_base: string;
   api_key: { configured: boolean };
+  api_profile: SabnzbdApiProfile;
 }
 
 export interface CategorySettings {
@@ -295,6 +308,7 @@ export interface NzbgetUpdate {
   username: string | null;
   password?: string;
   clear_password?: boolean;
+  api_profile?: NzbgetApiProfile;
 }
 
 /** Write-only `api_key`: omitted keeps it, a value replaces it, `clear_api_key` removes it. */
@@ -305,6 +319,7 @@ export interface SabnzbdUpdate {
   url_base: string;
   api_key?: string;
   clear_api_key?: boolean;
+  api_profile?: SabnzbdApiProfile;
 }
 
 export interface SettingsUpdate {
@@ -350,6 +365,9 @@ export interface ConnectionTestResult {
   diagnostic_code: ConnectionDiagnostic;
   message: string;
   version?: string | null;
+  /** NZBGet and SABnzbd: the API profile the version resolves to, and how (ADR 0024). */
+  api_profile?: ProfileId | null;
+  version_status?: VersionStatus | null;
 }
 
 export interface PasswordChangeBody {

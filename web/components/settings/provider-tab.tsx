@@ -4,6 +4,7 @@ import * as React from "react";
 import { PlugZap, Save } from "lucide-react";
 
 import { Field } from "@/components/field";
+import { ClientProfileField, ClientProfileResult } from "@/components/settings/client-profile";
 import { SecretField } from "@/components/settings/secret-field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -221,7 +222,13 @@ export function ProviderTab({ kind, initial, passwordConfigured, onSaved }: Prov
               />
             )}
           </Field>
-        ) : null}
+        ) : (
+          <ClientProfileField
+            kind="nzbget"
+            value={values.apiProfile}
+            onChange={(apiProfile) => edit({ apiProfile: apiProfile as ProviderFormValues["apiProfile"] })}
+          />
+        )}
       </SettingsPanel>
 
       {problem ? (
@@ -250,6 +257,7 @@ export function ProviderTab({ kind, initial, passwordConfigured, onSaved }: Prov
             <AlertDescription>
               <p className="font-semibold">{describeDiagnostic(result.diagnostic_code, i18n)}</p>
               {result.ok && result.version ? <p>{t("provider.version", { version: result.version })}</p> : null}
+              {usenet ? null : <ClientProfileResult result={result} />}
               <p className="text-xs text-muted-foreground">{t("provider.code", { code: result.diagnostic_code })}</p>
             </AlertDescription>
           </Alert>

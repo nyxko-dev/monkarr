@@ -293,6 +293,8 @@ def test_nzbget_test_route_against_a_fake_http_server(
         "diagnostic_code": "ok",
         "message": "NZBGet answered and the credentials are accepted.",
         "version": "23.0",
+        "api_profile": "nzbget-26",  # no profile for 23: the nearest one (ADR 0024)
+        "version_status": "unknown_major",
     }
 
 

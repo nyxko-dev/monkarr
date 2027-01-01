@@ -144,7 +144,8 @@ def test_an_nzb_file_entry_is_sent_to_sabnzbd(indexer: Indexer, sabnzbd: FakeSab
     }
     created = indexer.client.post("/api/queue/nzb", json=body, headers=indexer.csrf).json()
     sent = indexer.wait_status(created["id"], "sent_to_client")
-    assert (sent["download_client"], sabnzbd.calls[0].file) == (
+    added = next(call for call in sabnzbd.calls if call.mode == "addfile")
+    assert (sent["download_client"], added.file) == (
         "sabnzbd",
         ("Serie.Fictive.S01E02.nzb", NZB),
     )

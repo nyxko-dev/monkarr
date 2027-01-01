@@ -113,6 +113,7 @@ def test_the_rpc_calls_use_the_nzbid_of_the_send_and_the_saved_settings(
     item_id = _sent(indexer)
     indexer.client.get(_url(item_id))
     assert nzbget.calls == [
+        ("version", []),  # read before the send, for the API profile (ADR 0024)
         ("listgroups", [0]),
         ("history", [False]),
         ("loadlog", [NZBGET_ID, 0, 50]),
@@ -251,7 +252,7 @@ def test_the_real_transport_reads_the_progress_from_a_fake_server(
     finally:
         server.stop()
     assert body["phase"] == "paused"
-    request = server.requests[0]
+    request = next(r for r in server.requests if json.loads(r["body"])["method"] == "listgroups")
     assert request["path"] == "/jsonrpc"
     assert request["authorization"].startswith("Basic ")
     assert json.loads(request["body"])["params"] == [0]

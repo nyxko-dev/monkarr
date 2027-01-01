@@ -6,6 +6,7 @@ import {
   buildUsenetUpdate,
   categoriesFormFrom,
   isValidHost,
+  nzbgetFormFrom,
   secretDisplay,
   usenetFormFrom,
   validateCategories,
@@ -14,7 +15,7 @@ import {
 } from "@/lib/settings/form";
 
 const base: ProviderFormValues = {
-  host: "news.example.invalid", port: "563", ssl: true, username: "user", password: "", clearPassword: false, connections: "4",
+  host: "news.example.invalid", port: "563", ssl: true, username: "user", password: "", clearPassword: false, connections: "4", apiProfile: "auto",
 };
 
 describe("secret semantics (R7.4)", () => {
@@ -91,5 +92,13 @@ describe("categories", () => {
   });
   it("refuses category names with edge spaces", () => {
     expect(validateCategories({ ...form, sonarr: " tv" }).sonarr).toBe("edge_spaces");
+  });
+});
+
+describe("NZBGet API profile (ADR 0024)", () => {
+  it("shows the saved profile and sends it back", () => {
+    const values = nzbgetFormFrom({ host: "nzbget", port: 6789, ssl: false, username: "u", password: { configured: true }, api_profile: "nzbget-26" });
+    expect(values.apiProfile).toBe("nzbget-26");
+    expect(buildNzbgetUpdate(values).api_profile).toBe("nzbget-26");
   });
 });

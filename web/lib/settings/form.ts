@@ -6,6 +6,7 @@ import type {
   CategoryRule,
   CategorySettings,
   CategoryTarget,
+  NzbgetApiProfile,
   NzbgetUpdate,
   PublicNzbgetSettings,
   PublicUsenetSettings,
@@ -75,6 +76,8 @@ export interface ProviderFormValues {
   clearPassword: boolean;
   /** Usenet only. */
   connections: string;
+  /** NZBGet only: the API profile (ADR 0024). */
+  apiProfile: NzbgetApiProfile;
 }
 
 export type ProviderField = "host" | "port" | "username" | "password" | "connections";
@@ -89,6 +92,7 @@ export function usenetFormFrom(settings: PublicUsenetSettings): ProviderFormValu
     password: "",
     clearPassword: false,
     connections: String(settings.connections),
+    apiProfile: "auto",
   };
 }
 
@@ -101,6 +105,7 @@ export function nzbgetFormFrom(settings: PublicNzbgetSettings): ProviderFormValu
     password: "",
     clearPassword: false,
     connections: "1",
+    apiProfile: settings.api_profile,
   };
 }
 
@@ -166,6 +171,7 @@ export function buildNzbgetUpdate(values: ProviderFormValues): NzbgetUpdate {
     port: Number(values.port),
     ssl: values.ssl,
     username: username === "" ? null : username,
+    api_profile: values.apiProfile,
     ...secretPart(values),
   };
 }

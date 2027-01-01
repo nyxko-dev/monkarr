@@ -29,6 +29,7 @@ from datetime import datetime, timedelta
 from pydantic import SecretStr, ValidationError
 
 from app.categories import CategoryTarget
+from app.client_profiles import warning_line
 from app.config_store import ConfigStore
 from app.download_client import AppendRequest, DownloadClient, client_label
 from app.download_clients import DownloadClients
@@ -43,6 +44,7 @@ from app.rss_items import ItemStore, RssItem
 from app.run_spec import RunSpec, prepare_run, resolve_category
 from app.runner import NzbMonkeyRunner, RunnerBusyError, RunOutcome, RunStatus
 from app.schemas import RunRequest
+from app.settings_models import AppSettings
 from app.timefmt import from_iso, to_iso
 
 log = logging.getLogger("monkarr.queue")
@@ -294,8 +296,9 @@ class QueueWorker:
         if not await self._queue.mark_sending(item.id, self._now()):
             return  # cancelled meanwhile: nothing is sent
         settings = self._store.load()
-        client = self._clients.active(settings)
+        client = await self._client_for_send(settings)
         label = client_label(client.kind)
+        await self._note_profile(item, client, settings, None)
         await self._note(item, "info", f"NZB file provided: no search, sending it to {label}")
         nzb = await self._items.reveal_nzb(item.id)
         if nzb is None:
@@ -314,6 +317,30 @@ class QueueWorker:
         )
         del nzb, password
         await self._send(item, client, request, None)
+
+    async def _client_for_send(self, settings: AppSettings) -> DownloadClient:
+        """The active client, with its API profile from its version (read unless cached)."""
+        await self._clients.detect(settings.download_client.active, settings)
+        return self._clients.active(settings)
+
+    async def _note_profile(
+        self,
+        item: RssItem,
+        client: DownloadClient,
+        settings: AppSettings,
+        writer: LogWriter | None,
+    ) -> None:
+        """A warning line when the client's version was not tested (ADR 0024)."""
+        if not client.configured():
+            return  # the send fails with client_not_configured, nothing to warn about
+        resolution = self._clients.resolution(client.kind, settings)
+        line = warning_line(client_label(client.kind), resolution)
+        if line is None:
+            return
+        if writer is None:
+            await self._note(item, "warning", line)
+        else:
+            writer.add("warning", line)
 
     async def _send(
         self,
@@ -478,7 +505,9 @@ class QueueWorker:
             return
         if not await self._queue.mark_sending(item.id, self._now()):
             return  # cancelled while it searched: nothing is sent
-        client = self._clients.active(self._store.load())
+        settings = self._store.load()
+        client = await self._client_for_send(settings)
+        await self._note_profile(item, client, settings, writer)
         writer.add("info", f"NZB found, sending it to {client_label(client.kind)}")
         request = AppendRequest(
             title=spec.title,

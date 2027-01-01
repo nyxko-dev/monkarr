@@ -102,7 +102,7 @@ To update, run `docker compose pull` then `docker compose up -d`; `data/` is kep
 In **Settings**, fill in four tabs (**Test connection** checks the saved values):
 
 1. **Usenet provider**: host, port, SSL, credentials and number of connections. Keep the Monkarr + download client total under your subscription limit.
-2. **Download client**: choose NZBGet (default) or SABnzbd, then fill its settings as seen from the Monkarr container: host, port, SSL and credentials for NZBGet; host, port, SSL, URL base and the full API key for SABnzbd. **Test** checks them; **Use this client** makes it the one that receives new downloads.
+2. **Download client**: choose NZBGet (default) or SABnzbd, then fill its settings as seen from the Monkarr container: host, port, SSL and credentials for NZBGet; host, port, SSL, URL base and the full API key for SABnzbd. Choosing a client in the list makes it the one that receives new downloads. **Test** checks the settings and shows the client version; leave **Client version** on Automatic.
 3. **Categories**: the download client categories for Sonarr and Radarr (they must exist in the client), and optional rules that pick one from the forum category.
 4. **Parsing**: the forum labels to read (defaults fit French forums) and the words to remove. **Test on a text** previews the result.
 

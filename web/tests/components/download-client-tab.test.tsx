@@ -15,9 +15,9 @@ vi.mock("@/lib/api/endpoints", () => endpoints);
 
 const SETTINGS: PublicSettings = {
   usenet: { host: "news.example.invalid", port: 563, ssl: true, username: "user", password: { configured: true }, connections: 4 },
-  nzbget: { host: "nzbget", port: 6789, ssl: false, username: null, password: { configured: false } },
+  nzbget: { host: "nzbget", port: 6789, ssl: false, username: null, password: { configured: false }, api_profile: "auto" },
   download_client: { active: "nzbget" },
-  sabnzbd: { host: "sabnzbd", port: 8080, ssl: false, url_base: "", api_key: { configured: false } },
+  sabnzbd: { host: "sabnzbd", port: 8080, ssl: false, url_base: "", api_key: { configured: false }, api_profile: "auto" },
   categories: { sonarr_category: "tv", radarr_category: "movies", rules: [] },
   search_window: { timestamp_hours_back: 1, timestamp_hours_forward: 1, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3 },
   indexer: { api_key_configured: false, public_url: null, rss_cache_seconds: 300 },
@@ -62,26 +62,36 @@ describe("Settings > Download client", () => {
     expect(screen.getByLabelText(/^API key/)).toHaveValue("");
   });
 
-  it("shows the chosen client's settings before it is applied, with a pending notice", async () => {
+  it("makes the client chosen in the list the active one at once", async () => {
+    endpoints.updateSettings.mockResolvedValue(withSabnzbd({ api_key: { configured: true } }));
     const user = await openClientTab();
     await user.selectOptions(activeSelect(), "sabnzbd");
-    expect(screen.getByRole("heading", { name: "SABnzbd settings" })).toBeInTheDocument();
-    expect(screen.getByText(/the new downloads still go to NZBGet/)).toBeInTheDocument();
-    expect(endpoints.updateSettings).not.toHaveBeenCalled();
-  });
-
-  it("applies the chosen client only on its own button", async () => {
-    endpoints.updateSettings.mockResolvedValue(withSabnzbd());
-    const user = await openClientTab();
-    await user.selectOptions(activeSelect(), "sabnzbd");
-    await user.click(screen.getByRole("button", { name: "Use this client" }));
     await waitFor(() => expect(endpoints.updateSettings).toHaveBeenCalledWith({ download_client: { active: "sabnzbd" } }));
     expect(await screen.findByText("SABnzbd now receives the new downloads.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "SABnzbd settings" })).toBeInTheDocument();
   });
 
-  it("does not offer to apply the client already active", async () => {
+  it("has no separate button to apply the client", async () => {
     await openClientTab();
-    expect(screen.getByRole("button", { name: "Use this client" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Use this client" })).toBeNull();
+  });
+
+  it("keeps the active client and shows why when the switch fails", async () => {
+    endpoints.updateSettings.mockRejectedValue(new Error("network down"));
+    const user = await openClientTab();
+    await user.selectOptions(activeSelect(), "sabnzbd");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(activeSelect()).toHaveValue("nzbget");
+  });
+
+  it("warns when the active client is not configured yet", async () => {
+    await openClientTab(withSabnzbd());
+    expect(screen.getByText(/^SABnzbd is not configured yet/)).toBeInTheDocument();
+  });
+
+  it("does not warn once the active client is configured", async () => {
+    await openClientTab(withSabnzbd({ api_key: { configured: true } }));
+    expect(screen.queryByText(/is not configured yet/)).toBeNull();
   });
 
   it("saves the SABnzbd settings without an API key left empty", async () => {
@@ -92,7 +102,7 @@ describe("Settings > Download client", () => {
     await user.click(within(form).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(endpoints.updateSettings).toHaveBeenCalledWith({
-        sabnzbd: { host: "sabnzbd", port: 8080, ssl: false, url_base: "/sabnzbd" },
+        sabnzbd: { host: "sabnzbd", port: 8080, ssl: false, url_base: "/sabnzbd", api_profile: "auto" },
       }),
     );
   });
@@ -137,5 +147,70 @@ describe("Settings > Download client", () => {
     expect(screen.getByRole("combobox", { name: /^Client actif/ })).toHaveValue("sabnzbd");
     expect(screen.getByRole("heading", { name: "Réglages de SABnzbd" })).toBeInTheDocument();
     expect(screen.getByLabelText(/^Base d’URL/)).toBeInTheDocument();
+  });
+
+  it("offers automatic and the tested versions of the client", async () => {
+    await openClientTab(withSabnzbd());
+    const select = screen.getByRole("combobox", { name: /^Client version/ });
+    expect(select).toHaveValue("auto");
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Automatic (recommended)",
+      "SABnzbd 5.x (tested: 5.2.1)",
+    ]);
+  });
+
+  it("saves a version chosen for NZBGet with its settings", async () => {
+    const user = await openClientTab();
+    await user.selectOptions(screen.getByRole("combobox", { name: /^Client version/ }), "nzbget-26");
+    const form = screen.getByRole("form", { name: "NZBGet settings" });
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(endpoints.updateSettings).toHaveBeenCalledWith({ nzbget: expect.objectContaining({ api_profile: "nzbget-26" }) }),
+    );
+  });
+
+  it("shows the API profile of a tested version without a warning", async () => {
+    endpoints.testSabnzbd.mockResolvedValue({
+      ok: true, diagnostic_code: "ok", message: "x", version: "5.2.1", api_profile: "sabnzbd-5", version_status: "tested",
+    });
+    const user = await openClientTab(withSabnzbd({ api_key: { configured: true } }));
+    await user.click(screen.getByRole("button", { name: "Test" }));
+    expect(await screen.findByText("API profile used: SABnzbd 5.x")).toBeInTheDocument();
+    expect(document.querySelector("[data-profile-warning]")).toBeNull();
+  });
+
+  it.each([
+    ["untested", "5.3.0", "Version 5.3.0 was not tested: the SABnzbd 5.x profile is used."],
+    ["unknown_major", "6.0.0", "No API profile for version 6.0.0: the nearest one, SABnzbd 5.x, is used."],
+    ["forced_mismatch", "6.0.0", "The client reports version 6.0.0, but SABnzbd 5.x is chosen above."],
+  ])("warns about a %s version", async (status, version, text) => {
+    endpoints.testSabnzbd.mockResolvedValue({
+      ok: true, diagnostic_code: "ok", message: "x", version, api_profile: "sabnzbd-5", version_status: status,
+    });
+    const user = await openClientTab(withSabnzbd({ api_key: { configured: true } }));
+    await user.click(screen.getByRole("button", { name: "Test" }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it("shows no profile on a failed test, which already says why", async () => {
+    endpoints.testNzbget.mockResolvedValue({
+      ok: false, diagnostic_code: "timeout", message: "x", version: null, api_profile: "nzbget-26", version_status: "undetected",
+    });
+    const user = await openClientTab();
+    await user.click(screen.getByRole("button", { name: /^Test/ }));
+    await waitFor(() => expect(endpoints.testNzbget).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/^Code: timeout/)).toBeInTheDocument();
+    expect(document.querySelector("[data-profile-status]")).toBeNull();
+  });
+
+  it("translates the version warning in French", async () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, "fr");
+    endpoints.testSabnzbd.mockResolvedValue({
+      ok: true, diagnostic_code: "ok", message: "x", version: "5.3.0", api_profile: "sabnzbd-5", version_status: "untested",
+    });
+    const user = await openClientTab(withSabnzbd({ api_key: { configured: true } }));
+    expect(screen.getByRole("combobox", { name: /^Version du client/ })).toHaveValue("auto");
+    await user.click(screen.getByRole("button", { name: "Tester" }));
+    expect(await screen.findByText("La version 5.3.0 n’a pas été testée : le profil SABnzbd 5.x est utilisé.")).toBeInTheDocument();
   });
 });
