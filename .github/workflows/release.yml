@@ -1,0 +1,105 @@
+name: Release
+
+on:
+  push:
+    tags: ["*"]
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Write the tag into api/pyproject.toml and web/package.json (read by the About dialog, ADR 0009)
+      - name: Set the version
+        run: ./scripts/set-version.sh "$GITHUB_REF_NAME"
+
+      # Before the build: nothing is published when the release notes are missing
+      - name: Check the changelog
+        if: ${{ !contains(github.ref_name, '-rc') }}
+        run: ./scripts/changelog-section.sh "$GITHUB_REF_NAME"
+
+      # Official nzb-monkey-go release, its zip SHA-256 checked (vendor/ is not versioned, ADR 0002)
+      - name: Fetch nzb-monkey-go
+        id: nzbmonkey
+        run: |
+          ./scripts/fetch-nzb-monkey.sh amd64 | tee "$RUNNER_TEMP/fetch.log"
+          version="$(sed -n 's/^NZBMONKEY_VERSION=//p' "$RUNNER_TEMP/fetch.log")"
+          sha256="$(sed -n 's/^NZBMONKEY_SHA256=//p' "$RUNNER_TEMP/fetch.log")"
+          test -n "$version" && test -n "$sha256"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      # No tag latest for '-rc' tags
+      - name: Choose the image tags
+        id: image
+        run: |
+          {
+            echo "tags<<EOF"
+            echo "$IMAGE:$GITHUB_REF_NAME"
+            case "$GITHUB_REF_NAME" in
+              *-rc*) ;;
+              *) echo "$IMAGE:latest" ;;
+            esac
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          # Otherwise the registry lists an extra "unknown/unknown" platform
+          provenance: false
+          build-args: |
+            NZBMONKEY_VERSION=${{ steps.nzbmonkey.outputs.version }}
+            NZBMONKEY_SHA256=${{ steps.nzbmonkey.outputs.sha256 }}
+          tags: ${{ steps.image.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=MIT
+
+  # The release is titled after the tag, with its section of CHANGELOG.md. None for '-rc' tags
+  release:
+    needs: image
+    if: ${{ !contains(github.ref_name, '-rc') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ./scripts/changelog-section.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          # The release already exists when the workflow is run again
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          fi

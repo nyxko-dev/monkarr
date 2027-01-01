@@ -1,0 +1,60 @@
+services:
+  monkarr:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # Pinned nzb-monkey-go (values printed by scripts/fetch-nzb-monkey.sh, kept in step with
+      # its VERSION). The SHA-256 is the amd64 binary's; on arm64 set
+      # NZBMONKEY_SHA256=b2ce7f2e99cf2da86e619056499f15dfff2b1d667e1a4d60c1ea954606640c63 in .env.
+      args:
+        NZBMONKEY_VERSION: "${NZBMONKEY_VERSION:-v0.5.0}"
+        NZBMONKEY_SHA256: "${NZBMONKEY_SHA256:-d35c95776951397bb9a9d4d4e7e2ad33f31b775ab3d4dd0b30cd2deaa8627353}"
+    image: monkarr:local
+    container_name: monkarr
+    ports:
+      - "127.0.0.1:8484:8484"
+    env_file:
+      - .env
+    environment:
+      MONKARR_DATA_DIR: /data
+      MONKARR_TMP_DIR: /tmp
+      # Owner of ./data and user the application runs as (never 0).
+      PUID: "${PUID:-10001}"
+      PGID: "${PGID:-10001}"
+      # Time zone of logs only; searches always use UTC (rule R4).
+      TZ: "${TZ:-UTC}"
+    volumes:
+      - ./data:/data
+    networks:
+      - arr
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
+    cap_drop:
+      - ALL
+    # Startup only: the entrypoint (root) gives ./data to PUID:PGID, then the
+    # application runs as PUID:PGID with no capability left (ADR 0008).
+    cap_add:
+      - CHOWN
+      - DAC_READ_SEARCH
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    pids_limit: 128
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8484/healthz', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+networks:
+  arr:
+    external: true

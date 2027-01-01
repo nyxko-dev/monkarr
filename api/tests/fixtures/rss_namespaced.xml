@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:nzb="https://ns.example.invalid/nzb" xmlns:dc="https://ns.example.invalid/dc">
+  <channel>
+    <title>Forum fictif - flux a espaces de noms</title>
+    <link>https://forum.example.invalid/</link>
+    <description>Flux de test fictif</description>
+    <item>
+      <title>Le Phare Imaginaire (2026)</title>
+      <link>https://forum.example.invalid/?post_id=200001</link>
+      <guid>nz-200001</guid>
+      <dc:date>2026-01-12T09:15:00+01:00</dc:date>
+      <nzb:subject>NSFICTIF01</nzb:subject>
+      <nzb:release>Le.Phare.Imaginaire.2026.FICTIF.1080p</nzb:release>
+      <nzb:password>pw-ns-fictif</nzb:password>
+      <nzb:group>alt.binaries.fictif, a.b.autre</nzb:group>
+      <nzb:group>alt.binaries.fictif</nzb:group>
+      <enclosure url="https://forum.example.invalid/dl/200001.nzb" length="123" type="application/x-nzb"/>
+    </item>
+    <item>
+      <title>Les Marees Fictives (2025)</title>
+      <link>https://forum.example.invalid/?post_id=200002</link>
+      <guid>nz-200002</guid>
+      <dc:date>2026-01-13T18:00:00Z</dc:date>
+      <nzb:subject>NSFICTIF02</nzb:subject>
+      <nzb:release>Les.Marees.Fictives.2025.FICTIF.720p</nzb:release>
+      <nzb:group>a.b.fictif</nzb:group>
+    </item>
+  </channel>
+</rss>

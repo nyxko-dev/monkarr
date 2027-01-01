@@ -1,0 +1,30 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Runtime data and temporary files
+data/
+tmp/
+*.log
+
+# Vendored binary: fetched and checksum-verified by scripts/fetch-nzb-monkey.sh
+vendor/*
+!vendor/.gitkeep
+
+# Test captures (synthetic fixtures only belong in api/tests/fixtures)
+captures/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+
+# Node / Next.js
+node_modules/
+web/.next/
+web/out/
+*.tsbuildinfo

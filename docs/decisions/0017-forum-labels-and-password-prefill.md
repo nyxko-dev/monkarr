@@ -1,0 +1,20 @@
+# 0017. Configurable forum labels, and the reference password read from the source
+
+## Context
+
+The forum text / OCR parser finds each value after a label (« Nom à chercher dans les groupes : », « Release : »…). Other forums, or a forum that renames a label, need other aliases. The reference password usually follows a label (« Mot de passe : … ») or sits in the `p` parameter of an NZBLNK link. The parser model holds no password, and a password read from a source must be proofread before it is used.
+
+## Decision
+
+1. **Settings section `labels`** = `{fields: {titre, release, subject, category, languages, poster, post_age, post_date, groups, password: string[]}, ignored: string[]}`. Defaults = the built-in lists (`api/app/label_defaults.py`: `LABELS`, `PASSWORD_LABELS` « Mot de passe », « Mot-de-passe », « MDP », « Password », « Pass », and `IGNORED_LABELS` « Taille », « Size », « Lien »…). The section is replaced as a whole. The client keeps a copy of the defaults (`web/lib/settings/parsing.ts`, `DEFAULT_LABELS`) for "Reset to defaults", kept in sync with the backend.
+2. **Validation** (422 located on `["body","labels","fields",<field>,<index>]` / `["body","labels","ignored",<index>]`): each alias 1 to 80 characters, no control character, no `:` `：` `;`; at most 20 aliases per field and 100 ignored labels; `subject` and `groups` need at least one alias (`labels_required`); the same alias, compared after the parser's folding (case, accents, spaces), cannot appear in two different lists (`labels_duplicate`); inside one list it is harmless (the defaults spell « Catégorie » and « Categorie »), so the defaults are always savable. Every other field may be empty (then never extracted).
+3. **Parser**: the label regex is built from the saved settings (folding, flexible spaces, optional "(s)", longest first), cached and rebuilt when they change. An ignored label only ends the previous value. Forum text and OCR only: RSS feeds have their own mapping (ADR 0015).
+4. **Password from a label**: a separate function returns the value of the first password label: single line, edges trimmed, an inline separator ` /` or ` |` left at the end removed (one glued to the value is part of it), otherwise kept as written (no exclusion, no space collapsing). It never fills another field. A value longer than the field limit or with a control character is dropped with `password_label_invalid`.
+5. **Password from an NZBLNK**: the `p` of a valid NZBLNK used by the parse, as is. A `p` that is repeated, blank, too long or with control characters is dropped with `nzblnk_password_invalid`.
+6. **Answer**: `POST /api/parse` returns `reference_password`, for pasted text and for a screenshot (from the OCR text the parse kept): the NZBLNK `p` first (warning `password_from_nzblnk`), else the label value (warning `password_from_label`); an unusable `p` falls back to the label. For a screenshot the hint says OCR may misread characters. The browser puts the value in the password field (a new source otherwise clears it).
+7. **Test**: `POST /api/settings/parsing/preview` `{text, labels?, exclusions?}` (unsaved values of the tab; absent = saved ones) answers the same `fields` / `warnings` as a parse, plus `reference_password` from the tested labels (shown masked with a reveal toggle). Nothing is saved, no network, the text is never logged.
+8. **UI**: Settings > Parsing: section "Forum labels" (one row per field, translated name, ordered aliases one per line since an alias may contain commas, the password field optional with a note; the ignored labels; "Reset to defaults"), then "Exclusions" (ADR 0016), then the test box; one Save for the tab.
+
+## Consequence
+
+A forum with other labels is parsed without code change; a broken label list can leave fields empty, which the test box shows before saving and "Reset to defaults" undoes. The parser itself still produces no password: only the parse route returns one, from the label or the link. The password is never logged; it is stored only when the request is added to the queue (encrypted, ADR 0001). The raw source panel shows the pasted text as it was, link included.

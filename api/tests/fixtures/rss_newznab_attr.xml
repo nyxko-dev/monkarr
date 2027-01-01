@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:newznab="https://ns.example.invalid/newznab">
+  <channel>
+    <title>Indexeur fictif - attributs Newznab</title>
+    <link>https://indexer.example.invalid/</link>
+    <description>Flux de test fictif</description>
+    <item>
+      <title>Les.Cartes.Fictives.2026.FICTIF.1080p</title>
+      <link>https://indexer.example.invalid/details/300001</link>
+      <guid isPermaLink="false">nn-300001</guid>
+      <pubDate>Mon, 12 Jan 2026 10:00:00 +0000</pubDate>
+      <enclosure url="https://indexer.example.invalid/getnzb/300001.nzb" length="456" type="application/x-nzb"/>
+      <newznab:attr name="subject" value="NNFICTIF01"/>
+      <newznab:attr name="group" value="alt.binaries.fictif"/>
+      <newznab:attr name="group" value="alt.binaries.autre"/>
+      <newznab:attr name="password" value="pw-nn-fictif"/>
+      <newznab:attr name="category" value="Films HD"/>
+    </item>
+    <item>
+      <title>Les.Voiles.Fictives.2025.FICTIF.720p</title>
+      <link>https://indexer.example.invalid/details/300002</link>
+      <guid isPermaLink="false">nn-300002</guid>
+      <pubDate>Tue, 13 Jan 2026 11:00:00 +0000</pubDate>
+      <newznab:attr name="subject" value="NNFICTIF02"/>
+      <newznab:attr name="group" value="a.b.fictif"/>
+    </item>
+  </channel>
+</rss>
