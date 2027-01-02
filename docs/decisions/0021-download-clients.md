@@ -1,4 +1,4 @@
-# 0022. Two download clients: NZBGet (default) or SABnzbd, one active at a time
+# 0021. Two download clients: NZBGet (default) or SABnzbd, one active at a time
 
 ## Context
 

@@ -92,7 +92,7 @@
         "hintForum": "Catégorie du forum : {label}",
         "hint": "Destination dans le client de téléchargement : Sonarr, Radarr ou aucune."
       },
-      "poster": "Posteur : <value>{poster}</value> <note>(affiché seulement : il n’est pas utilisé pour la recherche)</note>",
+      "poster": "Posteur : <value>{poster}</value> <note>(sert seulement à départager deux posts de même nom)</note>",
       "launch": "Ajouter à la file",
       "launching": "Ajout…",
       "help": {
@@ -476,7 +476,7 @@
     "future_date": "La date du post ne peut pas être dans le futur.",
     "invalid_host": "Hôte invalide : nom d’hôte ou adresse IP, sans « https:// », port ni espace.",
     "invalid_port": "Port invalide : un nombre entre 1 et 65535.",
-    "invalid_connections": "Nombre de connexions invalide : entre 1 et 50.",
+    "invalid_connections": "Nombre de connexions invalide : entre 1 et 100.",
     "invalid_hours_back": "Nombre d’heures invalide : un nombre entier entre 1 et 168.",
     "invalid_hours_forward": "Nombre d’heures invalide : un nombre entier entre 1 et 168.",
     "invalid_overview_timeout": "Délai invalide : un nombre entier de secondes entre 1 et 300.",
@@ -521,7 +521,7 @@
       "usenet": "Fournisseur Usenet",
       "client": "Client de téléchargement",
       "categories": "Catégories",
-      "searchWindow": "nzb-monkey-go",
+      "searchWindow": "Recherche",
       "indexer": "Indexeur",
       "queue": "File d’attente",
       "parsing": "Analyse",
@@ -615,7 +615,7 @@
     "saved": "Catégories enregistrées."
   },
   "searchWindow": {
-    "aria": "Fenêtre de recherche de nzb-monkey-go",
+    "aria": "Réglages de la recherche",
     "intro": "Marges de la plage de temps parcourue par la recherche directe Usenet. Elles s’appliquent dès la prochaine recherche.",
     "back": {
       "label": "Heures avant",
@@ -623,7 +623,7 @@
     },
     "forward": {
       "label": "Heures après",
-      "hint": "Nombre entier de 0 à 168."
+      "hint": "Nombre entier de 1 à 168."
     },
     "timestamp": {
       "legend": "Avec l’heure du post",
@@ -631,7 +631,7 @@
     },
     "day": {
       "legend": "Jour seul",
-      "range": "Plage parcourue : jour 00:00 − {back, number} h à jour 24:00 + {forward, number} h (le binaire ajoute le jour lui-même)."
+      "range": "Plage parcourue : jour 00:00 − {back, number} h à jour 24:00 + {forward, number} h (le jour entier est inclus)."
     },
     "overview": {
       "legend": "Requêtes au serveur Usenet",
@@ -830,7 +830,8 @@
         "category": "Catégorie",
         "language": "Langue",
         "subtitles": "Sous-titres",
-        "size": "Taille"
+        "size": "Taille",
+        "poster": "Posteur"
       },
       "hint": {
         "subject": "Nom recherché dans les groupes Usenet.",
@@ -844,7 +845,8 @@
         "category": "Libellé de catégorie du forum.",
         "language": "Langue de la release.",
         "subtitles": "Sous-titres de la release.",
-        "size": "Taille du fichier : en octets, ou un nombre avec une unité (700 Mo, 1,4 Go, 1.4 GB). Facultatif : sans taille, aucune n’est annoncée à Newznab."
+        "size": "Taille du fichier : en octets, ou un nombre avec une unité (700 Mo, 1,4 Go, 1.4 GB). Facultatif : sans taille, aucune n’est annoncée à Newznab.",
+        "poster": "Auteur du post (facultatif). Il sert seulement à départager deux posts de même nom."
       }
     },
     "entries": {
@@ -986,7 +988,7 @@
     },
     "log": {
       "title": "Journal",
-      "aria": "Journal de nzb-monkey-go",
+      "aria": "Journal de la recherche",
       "empty": "Aucune ligne de journal pour le moment.",
       "error": "Impossible de lire le journal : {error}",
       "level": {

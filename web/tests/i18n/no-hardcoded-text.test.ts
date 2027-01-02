@@ -16,10 +16,9 @@ const SCAN_DIRS = ["app", "components"];
 const TEXT_ATTRIBUTES = new Set(["aria-label", "aria-description", "alt", "placeholder", "title", "label", "hint"]);
 
 /**
- * Words that are not translated on purpose: brand and product names, keyboard keys, and the
- * name of the bundled binary.
+ * Words that are not translated on purpose: brand and product names and keyboard keys.
  */
-const NOT_TRANSLATED = new Set(["Monk", "arr", "Sonarr", "Radarr", "NZBGet", "nzb-monkey-go"]);
+const NOT_TRANSLATED = new Set(["Monk", "arr", "Sonarr", "Radarr", "NZBGet"]);
 
 function tsxFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

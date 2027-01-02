@@ -67,7 +67,7 @@ _REDOWNLOAD_SQL = (
     + ")"
 )
 """Requeue a sent entry deleted by NZBGet's duplicate check (bound: DUPLICATE_DELETIONS); SABnzbd
-has no way to bypass its duplicate detection (ADR 0022)."""
+has no way to bypass its duplicate detection (ADR 0021)."""
 _CLEAR_SQL = (
     "UPDATE rss_items SET hidden_at = ?, updated_at = ? WHERE hidden_at IS NULL"  # noqa: S608
     " AND (status IN ('error', 'cancelled')"
@@ -441,7 +441,7 @@ class QueueStore:
         self, item_id: int, client: ClientKind, download_id: str, now: datetime
     ) -> bool:
         """`sending` -> `sent_to_client`, only once the client returned its id, recorded with the
-        client (ADR 0022; a forced re-download is then done: the next send checks duplicates
+        client (ADR 0021; a forced re-download is then done: the next send checks duplicates
         again)."""
         return await self._update(
             item_id,

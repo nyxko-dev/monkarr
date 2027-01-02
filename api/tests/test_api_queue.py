@@ -11,7 +11,7 @@ from app.api_models import ConnectionDiagnostic
 from app.db import DB_FILENAME
 from app.services import ServiceOptions
 from app.settings_models import AppSettings
-from tests.conftest import FakeBinary
+from tests.conftest import FakeSearch
 from tests.db_support import raw_execute, raw_query
 from tests.nzbget_fakes import FakeNzbget, queue_item
 from tests.queue_support import Factory, FakePusher, Indexer, Upstream, build_indexer
@@ -218,7 +218,7 @@ def test_cancel_of_a_queued_item(idle_indexer: Indexer) -> None:
 
 
 def test_a_cancelled_queued_item_is_never_searched(indexer: Indexer) -> None:
-    indexer.binary.configure(hang=True)
+    indexer.search.configure(hang=True)
     first = _queued(indexer)
     indexer.wait_status(first, "searching")
     second = next(i for i in indexer.item_ids().values() if i != first)
@@ -231,7 +231,7 @@ def test_a_cancelled_queued_item_is_never_searched(indexer: Indexer) -> None:
 
 
 def test_cancel_of_a_searching_item_stops_its_run_then_cancels(indexer: Indexer) -> None:
-    indexer.binary.configure(hang=True)
+    indexer.search.configure(hang=True)
     item_id = _queued(indexer)
     indexer.wait_status(item_id, "searching")
     response = _post(indexer, item_id, "cancel")
@@ -243,12 +243,12 @@ def test_cancel_of_a_searching_item_stops_its_run_then_cancels(indexer: Indexer)
 
 
 def test_the_worker_moves_on_after_a_cancelled_search(indexer: Indexer) -> None:
-    indexer.binary.configure(hang=True)
+    indexer.search.configure(hang=True)
     first = _queued(indexer)
     indexer.wait_status(first, "searching")
     second = next(i for i in indexer.item_ids().values() if i != first)
     indexer.trigger(second)
-    indexer.binary.configure()  # the next search finds its NZB
+    indexer.search.configure()  # the next search finds its NZB
     _post(indexer, first, "cancel")
     assert indexer.wait_status(second, "sent_to_client")["download_id"] == "41"
 
@@ -353,12 +353,12 @@ def followed(
     service_options: ServiceOptions,
     upstream: Upstream,
     pusher: FakePusher,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     stored_settings: AppSettings,
 ) -> tuple[Indexer, FakeNzbget]:
     nzbget = FakeNzbget(queue=[queue_item(41)])
     built = build_indexer(
-        client_factory, service_options, upstream, pusher, fake_binary, worker=True, nzbget=nzbget
+        client_factory, service_options, upstream, pusher, fake_search, worker=True, nzbget=nzbget
     )
     return built, nzbget
 
@@ -384,7 +384,7 @@ def test_the_progress_reads_the_download_id_of_the_item(
 
 def test_the_download_of_an_unsent_item_is_a_404(followed: tuple[Indexer, FakeNzbget]) -> None:
     indexer, _ = followed
-    indexer.binary.configure(no_nzb=True)
+    indexer.search.configure(no_nzb=True)
     item_id = _queued(indexer)
     indexer.wait_status(item_id, "error")
     response = indexer.client.get(f"/api/queue/{item_id}/download")

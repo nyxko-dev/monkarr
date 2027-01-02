@@ -31,7 +31,7 @@ function stepInProgress(steps: readonly EntryStep[]): StepId | null {
 /**
  * Expanded entry: the progress bar of its steps, with the details of the step in progress open;
  * a click on another reached step shows its details instead, one
- * at a time (queued, searching and sending: the nzb-monkey-go log; downloading and done: the
+ * at a time (queued, searching and sending: the search log; downloading and done: the
  * progress in the entry's download client). The groups searched stay above the bar. The log polls only while shown.
  */
 export function QueueDetails({ item }: { item: QueueItem }) {

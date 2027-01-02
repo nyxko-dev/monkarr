@@ -3,8 +3,7 @@
 For a tagged build the CI writes the git tag into `api/pyproject.toml` and
 `web/package.json` (`scripts/set-version.sh`) before building the image, which
 ships `pyproject.toml` next to the `app` package. The repository keeps the
-placeholder `0.0.0-dev`, shown as "dev". The nzb-monkey-go version still comes
-from MONKARR_NZBMONKEY_VERSION (set by the image).
+placeholder `0.0.0-dev`, shown as "dev".
 """
 
 import re
@@ -12,12 +11,10 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-ENV_NZBMONKEY_VERSION = "MONKARR_NZBMONKEY_VERSION"
 ENV_PYPROJECT = "MONKARR_PYPROJECT"
 DEFAULT_PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
 DEV_PLACEHOLDER = "0.0.0-dev"
 DEFAULT_VERSION = "dev"
-UNKNOWN_VERSION = "unknown"
 MAX_AUTHOR_LENGTH = 100
 
 # A git tag usable as a Docker tag: starts with an alphanumeric, then [A-Za-z0-9._+-].

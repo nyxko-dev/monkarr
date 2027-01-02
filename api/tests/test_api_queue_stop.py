@@ -14,7 +14,7 @@ import pytest
 from app.config_store import ConfigStore
 from app.services import ServiceOptions
 from app.settings_models import AppSettings
-from tests.conftest import FakeBinary
+from tests.conftest import FakeSearch
 from tests.db_support import raw_execute
 from tests.nzbget_fakes import FakeNzbget, history_item, queue_item
 from tests.queue_support import Factory, FakePusher, Indexer, Upstream, build_indexer, launch
@@ -37,11 +37,11 @@ def indexer(
     upstream: Upstream,
     pusher: FakePusher,
     stored_settings: AppSettings,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     nzbget: FakeNzbget,
 ) -> Indexer:
     return build_indexer(
-        client_factory, service_options, upstream, pusher, fake_binary, worker=True, nzbget=nzbget
+        client_factory, service_options, upstream, pusher, fake_search, worker=True, nzbget=nzbget
     )
 
 

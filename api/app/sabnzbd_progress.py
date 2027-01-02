@@ -1,4 +1,4 @@
-"""Read the progress of a sent NZB from SABnzbd (ADR 0022): `queue` then `history`.
+"""Read the progress of a sent NZB from SABnzbd (ADR 0021): `queue` then `history`.
 
 SABnzbd keeps a job in its queue while it downloads and moves it to its history for the
 post-processing (QuickCheck, Verifying, Repairing, Extracting, Moving, Running...) and once it is

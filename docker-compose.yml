@@ -3,12 +3,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      # Pinned nzb-monkey-go (values printed by scripts/fetch-nzb-monkey.sh, kept in step with
-      # its VERSION). The SHA-256 is the amd64 binary's; on arm64 set
-      # NZBMONKEY_SHA256=b2ce7f2e99cf2da86e619056499f15dfff2b1d667e1a4d60c1ea954606640c63 in .env.
-      args:
-        NZBMONKEY_VERSION: "${NZBMONKEY_VERSION:-v0.5.0}"
-        NZBMONKEY_SHA256: "${NZBMONKEY_SHA256:-d35c95776951397bb9a9d4d4e7e2ad33f31b775ab3d4dd0b30cd2deaa8627353}"
     image: monkarr:local
     container_name: monkarr
     ports:
@@ -17,7 +11,6 @@ services:
       - .env
     environment:
       MONKARR_DATA_DIR: /data
-      MONKARR_TMP_DIR: /tmp
       # Owner of ./data and user the application runs as (never 0).
       PUID: "${PUID:-10001}"
       PGID: "${PGID:-10001}"

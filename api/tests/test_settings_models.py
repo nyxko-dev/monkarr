@@ -82,7 +82,7 @@ def test_port_bounds_are_accepted() -> None:
     assert UsenetSettings(port=65535).port == 65535
 
 
-@pytest.mark.parametrize("connections", [0, 51, -3])
+@pytest.mark.parametrize("connections", [0, 101, -3])
 def test_connections_out_of_range_are_rejected(connections: int) -> None:
     with pytest.raises(ValidationError):
         UsenetSettings(connections=connections)

@@ -1,10 +1,10 @@
-"""Log of a queue entry: the redacted nzb-monkey-go output of each attempt (ADR 0013).
+"""Log of a queue entry: the redacted search output of each attempt (ADR 0013).
 
 Lines are stored in `queue_logs(item_id, seq, attempt, at, level, message)`, deleted with their
 entry. `seq` grows by one per line across the attempts of an entry (a retry keeps the previous
 lines), so a client pages with `after=<last seq>`. At most `MAX_LINES_PER_ATTEMPT` lines are kept
 per attempt, then one "log truncated" line. A line is only ever written AFTER redaction (the
-runner redacts the output before it calls the sink); the texts added by the worker are fixed.
+engine redacts each line before it calls the sink); the texts added by the worker are fixed.
 """
 
 import asyncio

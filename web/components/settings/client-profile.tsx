@@ -12,7 +12,7 @@ interface ClientProfileFieldProps {
   onChange(value: ApiProfileChoice): void;
 }
 
-/** "Client version" select (ADR 0024): automatic, or one API profile (its versions only: the
+/** "Client version" select (ADR 0023): automatic, or one API profile (its versions only: the
  * tested versions are not shown). */
 export function ClientProfileField({ kind, value, onChange }: ClientProfileFieldProps) {
   const { t } = useI18n();

@@ -1,4 +1,4 @@
-"""SABnzbd as a download client (ADR 0022): sending an NZB and stopping a download. No network."""
+"""SABnzbd as a download client (ADR 0021): sending an NZB and stopping a download. No network."""
 
 import pytest
 from pydantic import SecretStr

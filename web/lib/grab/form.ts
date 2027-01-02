@@ -23,7 +23,7 @@ export interface GrabFormValues {
   groups: string;
   /** Release title; empty means "same as the subject" (R1.2). */
   title: string;
-  /** Display only: never sent (R1.7). */
+  /** Read from the source, shown but not editable; sent as a tie-breaker of the search (R1.7). */
   poster: string;
   postDate: string;
   /** Optional `HH:MM` in the browser time zone; empty means "no time". */
@@ -143,7 +143,7 @@ export function isFormValid(values: GrabFormValues, now: Date): boolean {
   return Object.keys(validateForm(values, now)).length === 0;
 }
 
-/** Build the POST /api/runs body. Call only on a valid form. The poster is not sent. */
+/** Build the POST /api/queue body. Call only on a valid form. */
 export function buildRunRequest(values: GrabFormValues): RunRequestBody {
   const subject = values.subject.trim();
   const label = values.categoryLabel.trim();
@@ -161,6 +161,9 @@ export function buildRunRequest(values: GrabFormValues): RunRequestBody {
   if (day && time) body.post_timestamp = localTimestamp(day, time);
   // Optional: the field is omitted (never an empty string) when no password was entered.
   if (values.referencePassword.trim() !== "") body.reference_password = values.referencePassword;
+  // The poster only breaks ties (R1.7): it is sent when usable and left out when it is not.
+  const poster = values.poster.trim();
+  if (poster !== "" && checkTextField(poster, false) === null) body.poster = poster;
   return body;
 }
 

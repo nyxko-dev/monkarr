@@ -472,6 +472,7 @@ def test_the_test_endpoint_reports_the_items_without_saving(
             "language": "Francais",
             "subtitles": "Aucun",
             "size": None,
+            "poster": None,
         },
         "matched": {
             "subject": "filename",
@@ -486,6 +487,7 @@ def test_the_test_endpoint_reports_the_items_without_saving(
             "language": "language",
             "subtitles": "subtitles",
             "size": None,
+            "poster": None,
         },
         "missing": [],
     }

@@ -1,4 +1,4 @@
-"""The download client interface (ADR 0022): NZBGet or SABnzbd, one active at a time.
+"""The download client interface (ADR 0021): NZBGet or SABnzbd, one active at a time.
 
 The queue worker, the download monitor and the queue routes only talk to a `DownloadClient`:
 send an NZB, read where a download stands, stop it. Each implementation maps its own API onto

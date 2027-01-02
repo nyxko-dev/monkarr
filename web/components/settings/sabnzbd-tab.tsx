@@ -30,7 +30,7 @@ interface SabnzbdTabProps {
   onSaved(settings: PublicSettings): void;
 }
 
-/** SABnzbd settings (ADR 0022): host, port, SSL, URL base and the write-only API key, with a test. */
+/** SABnzbd settings (ADR 0021): host, port, SSL, URL base and the write-only API key, with a test. */
 export function SabnzbdTab({ initial, apiKeyConfigured, onSaved }: SabnzbdTabProps) {
   const i18n = useI18n();
   const { t } = i18n;

@@ -21,7 +21,7 @@ interface DownloadClientTabProps {
 }
 
 /**
- * Settings > Download client (ADR 0022): which client receives the new NZBs (NZBGet by default;
+ * Settings > Download client (ADR 0021): which client receives the new NZBs (NZBGet by default;
  * choosing one in the list makes it active at once), then the settings of the active client.
  */
 export function DownloadClientTab({ settings, onSaved }: DownloadClientTabProps) {

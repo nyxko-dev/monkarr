@@ -1,8 +1,8 @@
 """NZBLNK URI detection and parsing (https://nzblnk.info/).
 
 Format: `nzblnk:?t=<title>&h=<header>[&g=<group>]...[&p=<password>]`, with
-`t` and `h` mandatory and `g` repeatable. nzb-monkey-go also accepts the
-`nzblnk://?` spelling and a `d` date parameter (DD.MM.YYYY or Unix timestamp).
+`t` and `h` mandatory and `g` repeatable. The `nzblnk://?` spelling
+and a `d` date parameter (DD.MM.YYYY or Unix timestamp) are also accepted.
 
 The URI is only parsed as text: it is never opened or followed. The `p`
 (password) parameter is never part of `Nzblnk`: only `nzblnk_password` reads
@@ -35,7 +35,7 @@ class Nzblnk:
     groups: list[str]
     post_date: PostDate | None
     post_timestamp: int | None = None
-    """Exact Unix timestamp when `d` was one (10 digits, as the binary requires)."""
+    """Exact Unix timestamp when `d` was one (10 digits)."""
 
 
 class NzblnkPasswordError(ValueError):

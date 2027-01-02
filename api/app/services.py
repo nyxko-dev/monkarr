@@ -31,11 +31,12 @@ from app.rss_feeds import FeedService
 from app.rss_fetch import FeedFetcher
 from app.rss_items import ItemStore
 from app.rss_refresh import FeedRefresher
-from app.runner import NzbMonkeyRunner, RunnerConfig
 from app.sabnzbd_check import check_sabnzbd
 from app.sabnzbd_http import SabnzbdTransport, call_api
+from app.search_runner import SearchRunner
 from app.sessions import SessionStore
 from app.settings_models import ByparrSettings, NzbgetSettings, SabnzbdSettings, UsenetSettings
+from app.usenet.engine import NativeSearchRunner, SearchConfig
 
 NntpChecker = Callable[[UsenetSettings], Awaitable[ConnectionTestResult]]
 NzbgetChecker = Callable[[NzbgetSettings], Awaitable[ClientTestResult]]
@@ -68,6 +69,8 @@ class ServiceOptions:
     """How often the queue worker looks at the queue when nothing woke it."""
     download_poll_seconds: float = DEFAULT_INTERVAL_SECONDS
     """How often the download monitor reads the clients for the sent entries (ADR 0014)."""
+    search_runner: SearchRunner | None = None
+    """The search engine of the queue worker (tests inject a fake; default: the native search)."""
     worker_enabled: bool = True
     """False: the worker loop does not run (tests drive `run_once` by hand)."""
 
@@ -87,7 +90,7 @@ class Services:
     sabnzbd_checker: SabnzbdChecker
     byparr_checker: ByparrChecker
     clients: DownloadClients
-    """The download clients (NZBGet, SABnzbd, ADR 0022) bound to their transports."""
+    """The download clients (NZBGet, SABnzbd, ADR 0021) bound to their transports."""
     downloads: DownloadProgressService
     feeds: FeedService
     items: ItemStore
@@ -150,7 +153,7 @@ def build_services(
         items=items,
         feeds=feeds,
         store=store,
-        runner=NzbMonkeyRunner(RunnerConfig.from_env(environ)),
+        runner=options.search_runner or NativeSearchRunner(SearchConfig.from_env(environ)),
         logs=queue_logs,
         clients=clients,
         now=options.now,

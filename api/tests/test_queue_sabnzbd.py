@@ -1,6 +1,6 @@
-"""The queue with SABnzbd as the active download client (ADR 0022), end to end through the API.
+"""The queue with SABnzbd as the active download client (ADR 0021), end to end through the API.
 
-Fake nzb-monkey-go binary, fake NZBGet pusher and fake SABnzbd transport: no real network.
+Fake search engine, fake NZBGet pusher and fake SABnzbd transport: no real network.
 """
 
 import base64
@@ -13,7 +13,7 @@ from pydantic import SecretStr
 from app.config_store import ConfigStore
 from app.services import ServiceOptions, Services
 from app.settings_models import AppSettings, DownloadClientSettings, SabnzbdSettings
-from tests.conftest import FakeBinary
+from tests.conftest import FakeSearch
 from tests.db_support import raw_execute, raw_query
 from tests.queue_support import (
     Factory,
@@ -48,7 +48,7 @@ def _indexer(
     service_options: ServiceOptions,
     upstream: Upstream,
     pusher: FakePusher,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     sabnzbd: FakeSabnzbd,
 ) -> Indexer:
     service_options.download_poll_seconds = 3600.0  # the tests poll by hand
@@ -57,7 +57,7 @@ def _indexer(
         service_options,
         upstream,
         pusher,
-        fake_binary,
+        fake_search,
         worker=True,
         sabnzbd=sabnzbd,
     )
@@ -71,10 +71,10 @@ def indexer(
     pusher: FakePusher,
     sab_settings: AppSettings,
     stored_settings: AppSettings,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     sabnzbd: FakeSabnzbd,
 ) -> Indexer:
-    return _indexer(client_factory, service_options, upstream, pusher, fake_binary, sabnzbd)
+    return _indexer(client_factory, service_options, upstream, pusher, fake_search, sabnzbd)
 
 
 def _services(indexer: Indexer) -> Services:
@@ -163,13 +163,13 @@ def keyless(
     settings: AppSettings,
     data_dir: Path,
     secret_key: str,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     sabnzbd: FakeSabnzbd,
 ) -> Indexer:
     """SABnzbd active but without its API key."""
     settings.download_client = DownloadClientSettings(active="sabnzbd")
     ConfigStore(data_dir, secret_key).save(settings)
-    return _indexer(client_factory, service_options, upstream, pusher, fake_binary, sabnzbd)
+    return _indexer(client_factory, service_options, upstream, pusher, fake_search, sabnzbd)
 
 
 def test_a_search_is_refused_while_the_active_client_is_not_configured(keyless: Indexer) -> None:

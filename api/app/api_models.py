@@ -83,7 +83,7 @@ class ConnectionTestResult(BaseModel):
 
 class ClientTestResult(ConnectionTestResult):
     """Outcome of a download client test, with the sanitized client version and, for NZBGet and
-    SABnzbd, the API profile used and how it was chosen (ADR 0024)."""
+    SABnzbd, the API profile used and how it was chosen (ADR 0023)."""
 
     version: str | None = None
     api_profile: ProfileId | None = None
@@ -100,8 +100,7 @@ class ErrorResponse(BaseModel):
 
 
 class AboutInfo(BaseModel):
-    """Versions shown in the UI "About" menu (authenticated users only)."""
+    """Application version and author shown in the UI "About" menu (authenticated users only)."""
 
     version: str
     author: str | None
-    nzb_monkey_go_version: str

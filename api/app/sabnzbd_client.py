@@ -1,4 +1,4 @@
-"""SABnzbd as a download client (ADR 0022).
+"""SABnzbd as a download client (ADR 0021).
 
 - send: `addfile` (multipart, the NZB in the field `name` as `title.nzb`), `nzbname` = the
   release, `cat` = the category when there is one, `password` = the reference password when
@@ -8,7 +8,7 @@
   post-processing (SABnzbd then moves it to its history as Failed).
 
 SABnzbd's duplicate detection cannot be bypassed through its API: a duplicate cannot be forced
-(`supports_force_duplicate` is False, ADR 0022). Nothing here logs, returns or raises the NZB,
+(`supports_force_duplicate` is False, ADR 0021). Nothing here logs, returns or raises the NZB,
 the password or the API key: outcomes are fixed diagnostic codes.
 """
 

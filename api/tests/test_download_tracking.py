@@ -16,7 +16,7 @@ from app.api_models import ConnectionDiagnostic
 from app.nzbget_rpc import RpcReply
 from app.services import ServiceOptions, Services
 from app.settings_models import AppSettings, NzbgetSettings
-from tests.conftest import FakeBinary
+from tests.conftest import FakeSearch
 from tests.db_support import raw_execute, raw_query
 from tests.nzbget_fakes import FakeNzbget, history_item, queue_item
 from tests.queue_support import (
@@ -60,12 +60,12 @@ def indexer(
     upstream: Upstream,
     pusher: FakePusher,
     stored_settings: AppSettings,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     nzbget: FakeNzbget,
     moment: Moment,
 ) -> Indexer:
     return build_indexer(
-        client_factory, service_options, upstream, pusher, fake_binary, worker=True, nzbget=nzbget
+        client_factory, service_options, upstream, pusher, fake_search, worker=True, nzbget=nzbget
     )
 
 
@@ -275,7 +275,7 @@ def test_an_entry_sent_more_than_7_days_ago_is_not_followed(
     indexer: Indexer, nzbget: FakeNzbget, moment: Moment
 ) -> None:
     item_id = _sent(indexer)
-    nzbget.calls.clear()  # the version read before the send (ADR 0024)
+    nzbget.calls.clear()  # the version read before the send (ADR 0023)
     moment.value = START + timedelta(days=7, seconds=1)
     assert _poll(indexer) == 0
     assert nzbget.calls == []
@@ -305,12 +305,12 @@ def test_a_hanging_monitor_never_delays_a_queued_search(
     upstream: Upstream,
     pusher: FakePusher,
     stored_settings: AppSettings,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
 ) -> None:
     hanging = _HangingNzbget()
     service_options.download_poll_seconds = 0.02
     indexer = build_indexer(
-        client_factory, service_options, upstream, pusher, fake_binary, worker=True, nzbget=hanging
+        client_factory, service_options, upstream, pusher, fake_search, worker=True, nzbget=hanging
     )
     first = _sent(indexer)
     indexer.wait_status(first, "sent_to_client")

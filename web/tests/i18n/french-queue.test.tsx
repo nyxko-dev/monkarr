@@ -68,7 +68,7 @@ describe("French rendering of the queue entries", () => {
     const steps = await screen.findByRole("list", { name: "Étapes de l’entrée" });
     expect(steps.querySelector("[data-step=searching]")).toHaveTextContent("Recherche, arrêtée ici : erreur");
     expect(steps.querySelector("[data-step=queued]")).toHaveTextContent("En file, terminée");
-    const log = screen.getByRole("log", { name: "Journal de nzb-monkey-go" });
+    const log = screen.getByRole("log", { name: "Journal de la recherche" });
     expect(await within(log).findByText("boom")).toBeInTheDocument();
     expect(log).toHaveTextContent("[erreur] boom");
   });

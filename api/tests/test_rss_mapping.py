@@ -57,6 +57,7 @@ def test_the_default_mapping_is_the_one_of_adr_0019() -> None:
         "language": ["language"],
         "subtitles": ["subtitles"],
         "size": ["size", "enclosure@length"],
+        "poster": ["author", "dc:creator"],
     }
 
 

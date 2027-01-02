@@ -1,4 +1,4 @@
-"""Progress of a sent NZB read from SABnzbd (ADR 0022): phases, figures, messages. No network."""
+"""Progress of a sent NZB read from SABnzbd (ADR 0021): phases, figures, messages. No network."""
 
 from datetime import UTC, datetime
 

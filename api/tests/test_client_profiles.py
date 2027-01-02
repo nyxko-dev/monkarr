@@ -1,4 +1,4 @@
-"""API profiles of the download clients (ADR 0024): registry, resolution, version cache."""
+"""API profiles of the download clients (ADR 0023): registry, resolution, version cache."""
 
 import asyncio
 

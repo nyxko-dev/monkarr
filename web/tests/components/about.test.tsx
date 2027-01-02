@@ -19,17 +19,16 @@ describe("about dialog", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("shows the application and nzb-monkey-go versions from /api/about", async () => {
-    fetchMock.mockResolvedValue(json({ version: "v1.4.0", nzb_monkey_go_version: "v0.5.0" }));
+  it("shows the application version from /api/about", async () => {
+    fetchMock.mockResolvedValue(json({ version: "v1.4.0" }));
     render(<AboutDialog open onOpenChange={vi.fn()} />);
     expect(await screen.findByTestId("app-version")).toHaveTextContent("v1.4.0");
-    expect(screen.getByText("v0.5.0")).toBeInTheDocument();
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe("/api/about");
   });
 
   it("shows the author when the server declares one", async () => {
     fetchMock.mockResolvedValue(
-      json({ version: "1.4.0", author: "Auteur Fictif", nzb_monkey_go_version: "v0.5.0" }),
+      json({ version: "1.4.0", author: "Auteur Fictif" }),
     );
     render(<AboutDialog open onOpenChange={vi.fn()} />);
     expect(await screen.findByTestId("app-author")).toHaveTextContent("Auteur Fictif");
@@ -38,7 +37,7 @@ describe("about dialog", () => {
 
   it("shows the author before the version", async () => {
     fetchMock.mockResolvedValue(
-      json({ version: "1.4.0", author: "Auteur Fictif", nzb_monkey_go_version: "v0.5.0" }),
+      json({ version: "1.4.0", author: "Auteur Fictif" }),
     );
     render(<AboutDialog open onOpenChange={vi.fn()} />);
     const author = await screen.findByTestId("app-author");
@@ -47,7 +46,7 @@ describe("about dialog", () => {
   });
 
   it("shows no author row when the server declares none", async () => {
-    fetchMock.mockResolvedValue(json({ version: "dev", author: null, nzb_monkey_go_version: "v0.5.0" }));
+    fetchMock.mockResolvedValue(json({ version: "dev", author: null }));
     render(<AboutDialog open onOpenChange={vi.fn()} />);
     await screen.findByTestId("app-version");
     expect(screen.queryByTestId("app-author")).toBeNull();
@@ -60,9 +59,9 @@ describe("about dialog", () => {
   });
 });
 
-describe("about dialog: source code and nzb-monkey-go (R21.4)", () => {
+describe("about dialog: source code (R21.4)", () => {
   const ready = async () => {
-    fetchMock.mockResolvedValue(json({ version: "1.4.0", author: "Auteur Fictif", nzb_monkey_go_version: "v0.5.0" }));
+    fetchMock.mockResolvedValue(json({ version: "1.4.0", author: "Auteur Fictif" }));
     render(<AboutDialog open onOpenChange={vi.fn()} />);
     return screen.findByTestId("app-source");
   };
@@ -81,24 +80,5 @@ describe("about dialog: source code and nzb-monkey-go (R21.4)", () => {
     expect(screen.getByText("Source code")).toBeInTheDocument();
     const version = screen.getByTestId("app-version");
     expect(version.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("separates nzb-monkey-go from the application rows", async () => {
-    const link = await ready();
-    const separator = screen.getByTestId("about-separator");
-    const nzbMonkey = screen.getByTestId("nzb-monkey-go-version");
-    expect(link.compareDocumentPosition(separator) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(separator.compareDocumentPosition(nzbMonkey) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(nzbMonkey).toHaveTextContent("v0.5.0");
-  });
-
-  it("links the nzb-monkey-go version to its GitHub repository in a new tab", async () => {
-    await ready();
-    const link = screen.getByTestId("nzb-monkey-go-version");
-    expect(link.tagName).toBe("A");
-    expect(link).toHaveAttribute("href", "https://github.com/Tensai75/nzb-monkey-go");
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(link).toHaveAttribute("rel", "noopener noreferrer");
-    expect(screen.getByRole("link", { name: /^v0\.5\.0 ?\(opens in a new tab\)$/, hidden: true })).toBe(link);
   });
 });

@@ -122,10 +122,18 @@ describe("prefill from the parser", () => {
 });
 
 describe("run request", () => {
-  it("never sends the poster (R1.7)", () => {
-    const body = buildRunRequest({ ...VALID, poster: "poster@example.invalid" });
+  it("sends the poster as a tie-breaker (R1.7)", () => {
+    const body = buildRunRequest({ ...VALID, poster: "  poster@example.invalid " });
+    expect(body.poster).toBe("poster@example.invalid");
+  });
+
+  it("leaves the poster out when there is none (R1.7)", () => {
+    expect(Object.keys(buildRunRequest({ ...VALID, poster: "" }))).not.toContain("poster");
+  });
+
+  it("leaves an unusable poster out instead of failing the request (R1.7)", () => {
+    const body = buildRunRequest({ ...VALID, poster: "poster\u0007@example.invalid" });
     expect(Object.keys(body)).not.toContain("poster");
-    expect(JSON.stringify(body)).not.toContain("poster@example.invalid");
   });
 
   it("defaults the release to the subject (R1.2)", () => {

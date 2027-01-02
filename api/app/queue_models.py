@@ -39,7 +39,7 @@ class QueueItem(BaseModel):
     error_code: str | None
     error_message: str | None
     download_client: ClientKind | None
-    """The client that accepted the NZB (ADR 0022); None until sent."""
+    """The client that accepted the NZB (ADR 0021); None until sent."""
     download_id: str | None
     run_id: str | None
     log_lines: int

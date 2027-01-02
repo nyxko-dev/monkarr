@@ -1,8 +1,8 @@
-# 0024. Download client API profiles
+# 0023. Download client API profiles
 
 ## Context
 
-Monkarr talks to NZBGet and SABnzbd through their APIs (ADR 0022). A new major version of a client may rename a method, change a reply or drop a field, and Monkarr would then fail silently. Both clients report their version through their API, and the connection tests already read it.
+Monkarr talks to NZBGet and SABnzbd through their APIs (ADR 0021). A new major version of a client may rename a method, change a reply or drop a field, and Monkarr would then fail silently. Both clients report their version through their API, and the connection tests already read it.
 
 ## Decision
 

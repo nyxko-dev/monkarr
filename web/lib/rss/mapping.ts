@@ -14,7 +14,7 @@ export const MAX_SOURCES = 5;
 export const MAX_SOURCE_LENGTH = 200;
 
 /** Fields that need at least one source. */
-/** The password is optional, as in a manual search: a release may have none. */
+/** The password and the poster are optional: a release may have no password. */
 export const REQUIRED_MAPPING_FIELDS: readonly MappingField[] = ["subject", "release", "groups", "pub_date"];
 
 export function isRequiredField(field: MappingField): boolean {
@@ -35,6 +35,7 @@ export const DEFAULT_MAPPING: Readonly<FeedMapping> = {
   language: ["language"],
   subtitles: ["subtitles"],
   size: ["size", "enclosure@length"],
+  poster: ["author", "dc:creator"],
 };
 
 export const MAPPING_LABEL_KEYS: Record<MappingField, PlainMessageKey> = {
@@ -50,6 +51,7 @@ export const MAPPING_LABEL_KEYS: Record<MappingField, PlainMessageKey> = {
   language: "feeds.mapping.field.language",
   subtitles: "feeds.mapping.field.subtitles",
   size: "feeds.mapping.field.size",
+  poster: "feeds.mapping.field.poster",
 };
 
 export const MAPPING_HINT_KEYS: Record<MappingField, PlainMessageKey> = {
@@ -65,6 +67,7 @@ export const MAPPING_HINT_KEYS: Record<MappingField, PlainMessageKey> = {
   language: "feeds.mapping.hint.language",
   subtitles: "feeds.mapping.hint.subtitles",
   size: "feeds.mapping.hint.size",
+  poster: "feeds.mapping.hint.poster",
 };
 
 /** `[prefix:]name[attr=value]@attr`, as defined by ADR 0015. */

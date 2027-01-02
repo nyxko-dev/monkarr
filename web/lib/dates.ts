@@ -9,7 +9,7 @@ export interface PostDay {
   day: number;
 }
 
-// Same shape as the binary's own check and the server's `_POST_DAY_RE`.
+// Same shape as the server's `_POST_DAY_RE`.
 const POST_DAY_RE = /^[0-3]\d\.[0-1]\d\.(?:19|20)\d\d$/;
 
 /** Strictly parse `DD.MM.YYYY` (two-digit day and month, real calendar date) or return null. */

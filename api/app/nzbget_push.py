@@ -1,7 +1,7 @@
 """Push an NZB to NZBGet with the JSON-RPC `append` method.
 
-Replicates what nzb-monkey-go v0.5.0 does for target NZBGET (target_nzbget.go):
-the same positional parameters, `*unpack:password` set to the reference password,
+The NZBGet `append` call: positional parameters, `*unpack:password` set to the reference
+password,
 success if and only if the integer result (the NZBID) is greater than zero.
 Never logs, returns or raises anything containing the NZB, the password or the
 credentials: the outcome is a fixed diagnostic code.
@@ -20,7 +20,7 @@ __all__ = ["AppendRequest", "PushResult", "build_append_body", "push_nzb"]
 
 PUSH_TIMEOUT_SECONDS = 60.0
 ADD_PAUSED = False
-"""Same value the generated binary configuration used (`addpaused = false`)."""
+"""An appended NZB starts downloading at once."""
 
 
 @dataclass(frozen=True)
@@ -32,7 +32,7 @@ class PushResult:
 
 
 def build_append_body(request: AppendRequest) -> bytes:
-    """JSON-RPC body of the `append` call, parameter for parameter as nzb-monkey-go.
+    """JSON-RPC body of the `append` call, positional parameters of the NZBGet API.
 
     The PP parameter `*unpack:password` is only sent when there is a password (an
     empty object otherwise): an empty value would make NZBGet try an empty password.

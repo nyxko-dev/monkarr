@@ -65,10 +65,3 @@
 - Make breaking changes stand out: a `### ⚠️ Breaking changes` subsection first in
   the section, each bullet saying what breaks and what to do (config, env var,
   setting, API, data migration...)
-
-## 6. NZB-MONKEY-GO UPGRADES
-- Before any change of the pinned nzb-monkey-go version, run the read-only
-  malicious-code audit of `docs/domain/workflows.md` ("Upgrading nzb-monkey-go",
-  ADR 0021): run nothing, change nothing, report in the conversation, then stop and
-  wait for my decision
-- Phase 2 (the upgrade itself) only once I approved the report

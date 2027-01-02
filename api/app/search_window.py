@@ -1,10 +1,8 @@
 """Post age / post date parsing and search window computation.
 
-nzb-monkey-go's direct search scans a time window around a reference date. The
-post date is mandatory: Monkarr always passes it as a day (`--date DD.MM.YYYY`).
-Verified in the v0.5.0 source (docs/decisions/0002-nzb-monkey-go-options.md):
-the binary reads that day as midnight UTC (Monkarr also runs it with TZ=UTC) and
-scans from `day - hours` to `day + 24 h + forward_hours`.
+The direct search (ADR 0002) scans a time window around a reference date. The post date
+is mandatory; a day is read as midnight UTC and the window spans from `day - hours` to
+`day + 24 h + forward_hours`.
 See docs/domain/rules.md for the rules implemented here.
 """
 
@@ -18,20 +16,20 @@ if TYPE_CHECKING:  # settings_models imports the default margins from this modul
     from app.settings_models import SearchWindowSettings
 
 WINDOW_MARGIN_HOURS = 6
-"""Default margin added before and after the post day (the binary already adds the day itself).
+"""Default margin added before and after the post day (the window already spans the whole day).
 Configurable in the settings (`SearchWindowSettings`, R4.9)."""
 
 TIMESTAMP_MARGIN_HOURS = 1
-"""Default margin before and after a post timestamp (`hours` and `forward_hours`): the binary
-scans `timestamp - 1 h .. timestamp + 1 h` and adds no extra 24 h for a timestamp.
+"""Default margin before and after a post timestamp (hours back and forward): the
+window is `timestamp - 1 h .. timestamp + 1 h`, with no extra 24 h for a timestamp.
 Configurable in the settings (`SearchWindowSettings`, R4.9)."""
 
 MIN_POST_TIMESTAMP = 1_000_000_000
 MAX_POST_TIMESTAMP = 9_999_999_999
-"""Bounds of the binary's own check for a Unix `--date`: `^[1-9]\\d{9}$` (10 digits)."""
+"""Bounds of a Unix post timestamp: `^[1-9]\\d{9}$` (10 digits)."""
 
 POST_DAY_FORMAT = "%d.%m.%Y"
-"""The only post date format passed to the binary and accepted on run requests."""
+"""The only post date format accepted on run requests."""
 
 MAX_POST_AGE = timedelta(days=9000)
 """Sanity cap on a post age; beyond any Usenet provider retention."""
@@ -93,20 +91,13 @@ class PostDate:
 
 @dataclass(frozen=True)
 class SearchWindow:
-    """Reference day and margins handed to nzb-monkey-go."""
+    """Reference day and margins of a search."""
 
     day: date
     hours_back: int
     hours_forward: int
     timestamp: int | None = None
     """Unix timestamp (seconds, UTC) of the post when its time is known."""
-
-    @property
-    def date_argument(self) -> str:
-        """The `--date` value: the Unix timestamp if known, else the post day as DD.MM.YYYY."""
-        if self.timestamp is not None:
-            return str(self.timestamp)
-        return format_post_day(self.day)
 
 
 def _fold(text: str) -> str:
@@ -194,7 +185,7 @@ def is_future_day(day: date, now: datetime) -> bool:
 
 
 def is_valid_post_timestamp(value: int) -> bool:
-    """True if the binary accepts it as `--date` (10 digits, first one non-zero)."""
+    """True for a 10-digit Unix timestamp (first digit non-zero)."""
     return MIN_POST_TIMESTAMP <= value <= MAX_POST_TIMESTAMP
 
 
@@ -231,10 +222,10 @@ def compute_search_window(
 ) -> SearchWindow:
     """Direct-search window for a mandatory post day, refined by an optional timestamp.
 
-    Day only: the binary scans from midnight UTC of `day` minus the day margin back to the
-    end of that day plus the day margin forward (it adds the 24 h itself for a day date).
+    Day only: from midnight UTC of `day` minus the day margin back to the end of that day
+    plus the day margin forward.
     With a timestamp: `timestamp - back .. timestamp + forward` using the timestamp margins
-    (the binary adds no 24 h for a timestamp). The margins come from the saved settings
+    (no extra 24 h). The margins come from the saved settings
     (`margins`, read at launch time); without them the defaults apply (WINDOW_MARGIN_HOURS,
     TIMESTAMP_MARGIN_HOURS). Raises ValueError for a day or timestamp in the future.
     """

@@ -93,7 +93,7 @@ declare const messages: {
         "hintForum": "Forum category: {label}",
         "hint": "Destination in the download client: Sonarr, Radarr or none."
       },
-      "poster": "Poster: <value>{poster}</value> <note>(display only, not sent to the search)</note>",
+      "poster": "Poster: <value>{poster}</value> <note>(only used to tell apart posts with the same name)</note>",
       "launch": "Add to queue",
       "launching": "Adding…",
       "help": {
@@ -477,7 +477,7 @@ declare const messages: {
     "future_date": "The post date cannot be in the future.",
     "invalid_host": "Invalid host: hostname or IP address, without \"https://\", port or spaces.",
     "invalid_port": "Invalid port: a number between 1 and 65535.",
-    "invalid_connections": "Invalid number of connections: between 1 and 50.",
+    "invalid_connections": "Invalid number of connections: between 1 and 100.",
     "invalid_hours_back": "Invalid number of hours: a whole number between 1 and 168.",
     "invalid_hours_forward": "Invalid number of hours: a whole number between 1 and 168.",
     "invalid_overview_timeout": "Invalid timeout: a whole number of seconds between 1 and 300.",
@@ -522,7 +522,7 @@ declare const messages: {
       "usenet": "Usenet provider",
       "client": "Download client",
       "categories": "Categories",
-      "searchWindow": "nzb-monkey-go",
+      "searchWindow": "Search",
       "indexer": "Indexer",
       "queue": "Queue",
       "parsing": "Parsing",
@@ -616,7 +616,7 @@ declare const messages: {
     "saved": "Categories saved."
   },
   "searchWindow": {
-    "aria": "nzb-monkey-go search window",
+    "aria": "Search settings",
     "intro": "Margins of the time range scanned by the Usenet direct search. They apply from the next search.",
     "back": {
       "label": "Hours before",
@@ -624,7 +624,7 @@ declare const messages: {
     },
     "forward": {
       "label": "Hours after",
-      "hint": "Whole number from 0 to 168."
+      "hint": "Whole number from 1 to 168."
     },
     "timestamp": {
       "legend": "With a post time",
@@ -632,7 +632,7 @@ declare const messages: {
     },
     "day": {
       "legend": "Day only",
-      "range": "Scanned range: day 00:00 − {back, number} h to day 24:00 + {forward, number} h (the binary adds the day itself)."
+      "range": "Scanned range: day 00:00 − {back, number} h to day 24:00 + {forward, number} h (the whole post day is included)."
     },
     "overview": {
       "legend": "Usenet server requests",
@@ -831,7 +831,8 @@ declare const messages: {
         "category": "Category",
         "language": "Language",
         "subtitles": "Subtitles",
-        "size": "Size"
+        "size": "Size",
+        "poster": "Poster"
       },
       "hint": {
         "subject": "Name searched in the Usenet groups.",
@@ -845,7 +846,8 @@ declare const messages: {
         "category": "Category label of the forum.",
         "language": "Language of the release.",
         "subtitles": "Subtitles of the release.",
-        "size": "File size: bytes, or a number with a unit (700 MB, 1.4 GB, 1,4 Go). Optional: without a size, none is advertised to Newznab."
+        "size": "File size: bytes, or a number with a unit (700 MB, 1.4 GB, 1,4 Go). Optional: without a size, none is advertised to Newznab.",
+        "poster": "Author of the post (optional). It only breaks ties between posts with the same name."
       }
     },
     "entries": {
@@ -987,7 +989,7 @@ declare const messages: {
     },
     "log": {
       "title": "Log",
-      "aria": "nzb-monkey-go log",
+      "aria": "Search log",
       "empty": "No log line yet.",
       "error": "Unable to read the log: {error}",
       "level": {

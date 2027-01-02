@@ -1,4 +1,4 @@
-"""SABnzbd API transport against a local fake HTTP server (ADR 0022). No real network."""
+"""SABnzbd API transport against a local fake HTTP server (ADR 0021). No real network."""
 
 from collections.abc import Iterator
 from urllib.parse import parse_qs, urlsplit

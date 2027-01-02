@@ -72,7 +72,7 @@ class RssItem:
     sending_at: str | None = None
     """When the item moved to `sending` (NZB found or provided, send to the client starting)."""
     download_client: str | None = None
-    """`nzbget` or `sabnzbd`: the client that accepted the NZB (ADR 0022); None until sent."""
+    """`nzbget` or `sabnzbd`: the client that accepted the NZB (ADR 0021); None until sent."""
     source: str = "rss"
     """`rss` (a feed item) or `manual` (a search launched from the search page, ADR 0013)."""
     priority: int = 0
@@ -96,6 +96,9 @@ class RssItem:
     (ADR 0019); cleared when the entry is sent."""
     size: int | None = None
     """File size in bytes read from the feed (R14.24); None when unknown."""
+    poster: str | None = None
+    """Author of the post, from the feed mapping or typed by hand: a tie-breaker of the search
+    (R1.7); None when unknown."""
     nzb_sha256: str | None = None
     """NZB file entries (ADR 0018): SHA-256 of the provided NZB; the NZB itself (`nzb_enc`) is
     read apart (`ItemStore.reveal_nzb`), never with the list."""
@@ -115,6 +118,7 @@ class ManualEntry:
     category_label: str | None
     client_category: str | None
     priority: bool
+    poster: str | None = None
 
     def __repr__(self) -> str:
         return "ManualEntry(...)"
@@ -193,15 +197,15 @@ class ItemStore:
                     "INSERT INTO rss_items (feed_id, guid, dedup_key, title, release_name,"
                     " filename,"
                     " groups, password_enc, language, subtitles, category_label, pub_date, link,"
-                    " raw_xml, size, created_at, updated_at, last_seen_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                    " raw_xml, size, poster, created_at, updated_at, last_seen_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                     " ON CONFLICT(feed_id, dedup_key) DO UPDATE SET guid = excluded.guid,"
                     " title = excluded.title, release_name = excluded.release_name,"
                     " filename = excluded.filename, groups = excluded.groups,"
                     " password_enc = excluded.password_enc, language = excluded.language,"
                     " subtitles = excluded.subtitles, category_label = excluded.category_label,"
                     " pub_date = excluded.pub_date, link = excluded.link,"
-                    " raw_xml = excluded.raw_xml, size = excluded.size,"
+                    " raw_xml = excluded.raw_xml, size = excluded.size, poster = excluded.poster,"
                     " updated_at = excluded.updated_at,"
                     " last_seen_at = excluded.last_seen_at",
                     (
@@ -209,7 +213,7 @@ class ItemStore:
                         item.filename, json.dumps(list(item.groups)),
                         self._box.seal(item.password) if item.password else None,
                         item.language, item.subtitles, item.category_label, item.pub_date,
-                        item.link, item.raw_xml, item.size, stamp, stamp, stamp,
+                        item.link, item.raw_xml, item.size, item.poster, stamp, stamp, stamp,
                     ),
                 )  # fmt: skip
             return sum(1 for i in items if i.dedup_key not in known)
@@ -234,15 +238,16 @@ class ItemStore:
             cursor = conn.execute(
                 "INSERT INTO rss_items (feed_id, source, priority, dedup_key, title, release_name,"
                 " filename, groups, password_enc, category_label, pub_date, post_date,"
-                " post_timestamp, category_target, client_category, status, attempts,"
+                " post_timestamp, category_target, client_category, poster, status, attempts,"
                 " triggered_at, created_at, updated_at, last_seen_at)"
-                " VALUES (NULL, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 1,"
+                " VALUES (NULL, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 1,"
                 " ?, ?, ?, ?)",
                 (
                     int(entry.priority), f"manual-{secrets.token_hex(12)}", entry.release,
                     entry.release, entry.subject, json.dumps(list(entry.groups)), sealed,
                     entry.category_label, published, entry.post_date, entry.post_timestamp,
-                    entry.category_target, entry.client_category, stamp, stamp, stamp, stamp,
+                    entry.category_target, entry.client_category, entry.poster, stamp, stamp, stamp,
+                    stamp,
                 ),
             )  # fmt: skip
             assert cursor.lastrowid is not None  # noqa: S101 - an INSERT always has a row id

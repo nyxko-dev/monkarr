@@ -4,6 +4,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from app.queue_logs import MAX_LINES_PER_ATTEMPT, TRUNCATION_MESSAGE, attempt_separator
 from app.queue_store import ERROR_MESSAGES
 from app.redaction import MASK
@@ -67,7 +69,7 @@ def test_the_attempt_is_the_entry_attempt_number(indexer: Indexer) -> None:
 
 def test_the_log_holds_the_search_output(indexer: Indexer) -> None:
     messages = _messages(indexer, _sent(indexer))
-    assert any("Searching on NZB direct search" in m for m in messages)
+    assert any("Searching the Usenet server" in m for m in messages)
 
 
 def test_the_log_ends_with_the_send_to_nzbget(indexer: Indexer) -> None:
@@ -89,7 +91,7 @@ def test_a_queued_entry_has_an_empty_log(idle_indexer: Indexer) -> None:
 
 
 def test_lines_appear_while_the_entry_is_searching(indexer: Indexer) -> None:
-    indexer.binary.configure(sleep=3.0)
+    indexer.search.configure(sleep=3.0)
     item_id = launch(indexer)["id"]
     deadline = time.monotonic() + 10
     lines: list[dict[str, Any]] = []
@@ -101,8 +103,32 @@ def test_lines_appear_while_the_entry_is_searching(indexer: Indexer) -> None:
     assert _logs(indexer, item_id)["done"] is False
 
 
+def test_polling_the_log_of_a_searching_entry_never_touches_the_search(
+    indexer: Indexer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    indexer.search.configure(sleep=2.0)
+    item_id = launch(indexer)["id"]
+    indexer.wait_status(item_id, "searching")
+    touched: list[str] = []
+    search_type = type(indexer.search)
+
+    def busy(_: object) -> bool:
+        touched.append("busy")
+        return False
+
+    def run(*_args: object, **_kwargs: object) -> None:
+        touched.append("run")
+
+    monkeypatch.setattr(search_type, "busy", property(busy))
+    monkeypatch.setattr(search_type, "run", run)
+    for _ in range(25):
+        _logs(indexer, item_id)
+    assert touched == []  # the route only reads the database
+    assert indexer.queue_item(item_id)["status"] == "searching"
+
+
 def test_the_log_is_not_done_while_the_entry_is_in_progress(indexer: Indexer) -> None:
-    indexer.binary.configure(sleep=1.0)
+    indexer.search.configure(sleep=1.0)
     item_id = launch(indexer)["id"]
     indexer.wait_status(item_id, "searching")
     assert _logs(indexer, item_id)["done"] is False
@@ -115,14 +141,14 @@ def test_the_log_is_done_with_its_last_line_once_the_entry_is_finished(indexer: 
 
 
 def test_a_failed_entry_log_ends_with_its_fixed_error_message(indexer: Indexer) -> None:
-    indexer.binary.configure(no_nzb=True)
+    indexer.search.configure(no_nzb=True)
     item_id = launch(indexer)["id"]
     last = _wait_done(indexer, item_id)["lines"][-1]
     assert (last["level"], last["message"]) == ("error", ERROR_MESSAGES["nzb_not_found"])
 
 
 def test_cancelling_a_searching_entry_closes_its_log(indexer: Indexer) -> None:
-    indexer.binary.configure(hang=True)
+    indexer.search.configure(hang=True)
     item_id = launch(indexer)["id"]
     indexer.wait_status(item_id, "searching")
     time.sleep(0.3)
@@ -196,7 +222,7 @@ def test_an_entry_that_fails_before_the_search_has_the_reason_in_its_log(
 
 
 def test_the_reference_password_never_reaches_the_log(indexer: Indexer) -> None:
-    indexer.binary.configure(extra_lines=["token {REFERENCE} end"])
+    indexer.search.configure(lines=["token {REFERENCE} end"])
     item_id = _sent(indexer)
     text = " ".join(_messages(indexer, item_id))
     assert REFERENCE_PASSWORD not in text
@@ -204,7 +230,9 @@ def test_the_reference_password_never_reaches_the_log(indexer: Indexer) -> None:
 
 
 def test_the_usenet_credentials_never_reach_the_log(indexer: Indexer) -> None:
-    indexer.binary.configure(echo_config_secrets=True)
+    indexer.search.configure(
+        lines=["auth failed for {USENET_USER}", "bad pass {USENET_PASSWORD} end"]
+    )
     item_id = _sent(indexer)
     text = " ".join(_messages(indexer, item_id))
     assert USENET_PASSWORD not in text
@@ -212,7 +240,9 @@ def test_the_usenet_credentials_never_reach_the_log(indexer: Indexer) -> None:
 
 
 def test_the_stored_log_never_holds_a_secret(indexer: Indexer, data_dir: Path) -> None:
-    indexer.binary.configure(extra_lines=["token {REFERENCE} end"], echo_config_secrets=True)
+    indexer.search.configure(
+        lines=["token {REFERENCE} end", "auth {USENET_USER} {USENET_PASSWORD}"]
+    )
     item_id = _sent(indexer)
     _wait_done(indexer, item_id)
     stored = " ".join(r["message"] for r in raw_query(data_dir, "SELECT message FROM queue_logs"))
@@ -224,7 +254,7 @@ def test_the_stored_log_never_holds_a_secret(indexer: Indexer, data_dir: Path) -
 
 
 def _flood(indexer: Indexer) -> None:
-    indexer.binary.configure(extra_lines=[f"noise {n}" for n in range(MAX_LINES_PER_ATTEMPT + 500)])
+    indexer.search.configure(lines=[f"noise {n}" for n in range(MAX_LINES_PER_ATTEMPT + 500)])
 
 
 def test_an_attempt_keeps_at_most_the_cap_plus_the_truncation_line(indexer: Indexer) -> None:
@@ -263,11 +293,11 @@ def _retry(indexer: Indexer, item_id: int) -> None:
 
 
 def _failed_then_retried(indexer: Indexer) -> int:
-    indexer.binary.configure(no_nzb=True)
+    indexer.search.configure(no_nzb=True)
     item_id: int = launch(indexer)["id"]
     indexer.wait_status(item_id, "error")
     _wait_done(indexer, item_id)
-    indexer.binary.configure()
+    indexer.search.configure()
     _retry(indexer, item_id)
     indexer.wait_status(item_id, "sent_to_client")
     _wait_done(indexer, item_id)
@@ -308,8 +338,8 @@ def test_the_log_reports_the_current_attempt(indexer: Indexer) -> None:
 
 
 def test_each_attempt_has_its_own_cap(indexer: Indexer, data_dir: Path) -> None:
-    indexer.binary.configure(
-        no_nzb=True, extra_lines=[f"noise {n}" for n in range(MAX_LINES_PER_ATTEMPT + 500)]
+    indexer.search.configure(
+        no_nzb=True, lines=[f"noise {n}" for n in range(MAX_LINES_PER_ATTEMPT + 500)]
     )
     item_id = launch(indexer)["id"]
     indexer.wait_status(item_id, "error")

@@ -1,4 +1,4 @@
-"""API profiles of the download clients (ADR 0024): which API Monkarr speaks to which version.
+"""API profiles of the download clients (ADR 0023): which API Monkarr speaks to which version.
 
 Each client has one profile per API Monkarr knows. A profile covers one major version
 (`first_major` alone) or a range of consecutive major versions with the same API

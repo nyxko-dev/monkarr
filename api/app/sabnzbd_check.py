@@ -1,4 +1,4 @@
-"""SABnzbd connection test (ADR 0022): `version`, then `get_cats` to prove the API key.
+"""SABnzbd connection test (ADR 0021): `version`, then `get_cats` to prove the API key.
 
 `version` answers without a key, so it only shows SABnzbd is reachable; `get_cats` needs the
 full API key. The raw response body is never returned: only a version string that matches a

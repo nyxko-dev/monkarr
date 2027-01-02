@@ -35,7 +35,7 @@ interface ProviderTabProps {
 }
 
 /** Usenet provider and NZBGet client share the same fields; Usenet adds the connection count.
- * NZBGet is shown inside Settings > Download client (ADR 0022). */
+ * NZBGet is shown inside Settings > Download client (ADR 0021). */
 export function ProviderTab({ kind, initial, passwordConfigured, onSaved }: ProviderTabProps) {
   const i18n = useI18n();
   const { t } = i18n;

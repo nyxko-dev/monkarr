@@ -1,4 +1,4 @@
-"""API profiles through the API (ADR 0024): the setting, the test result and the entry logs."""
+"""API profiles through the API (ADR 0023): the setting, the test result and the entry logs."""
 
 from typing import Any
 
@@ -7,7 +7,7 @@ from pydantic import SecretStr
 
 from app.services import ServiceOptions
 from app.settings_models import AppSettings, SabnzbdSettings
-from tests.conftest import FakeBinary
+from tests.conftest import FakeSearch
 from tests.nzbget_fakes import FakeNzbget
 from tests.queue_support import Factory, FakePusher, Indexer, Upstream, build_indexer, launch
 from tests.sabnzbd_fakes import API_KEY, FakeSabnzbd
@@ -35,7 +35,7 @@ def indexer(
     pusher: FakePusher,
     both_settings: AppSettings,
     stored_settings: AppSettings,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     nzbget: FakeNzbget,
 ) -> Indexer:
     service_options.download_poll_seconds = 3600.0  # no monitor read during the tests
@@ -44,7 +44,7 @@ def indexer(
         service_options,
         upstream,
         pusher,
-        fake_binary,
+        fake_search,
         worker=True,
         nzbget=nzbget,
         sabnzbd=FakeSabnzbd(),

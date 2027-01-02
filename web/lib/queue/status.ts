@@ -57,7 +57,7 @@ export const DUPLICATE_DELETIONS: readonly string[] = ["DELETED/COPY", "DELETED/
 
 /**
  * A sent entry whose NZB NZBGet deleted as a duplicate: its download can be forced (ADR 0019).
- * Never for SABnzbd, whose duplicate detection cannot be bypassed (ADR 0022).
+ * Never for SABnzbd, whose duplicate detection cannot be bypassed (ADR 0021).
  */
 export function canRedownload(
   item: Pick<QueueItem, "status" | "download_final_status" | "download_client">,

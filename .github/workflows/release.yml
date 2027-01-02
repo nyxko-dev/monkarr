@@ -28,17 +28,6 @@ jobs:
         if: ${{ !contains(github.ref_name, '-rc') }}
         run: ./scripts/changelog-section.sh "$GITHUB_REF_NAME"
 
-      # Official nzb-monkey-go release, its zip SHA-256 checked (vendor/ is not versioned, ADR 0002)
-      - name: Fetch nzb-monkey-go
-        id: nzbmonkey
-        run: |
-          ./scripts/fetch-nzb-monkey.sh amd64 | tee "$RUNNER_TEMP/fetch.log"
-          version="$(sed -n 's/^NZBMONKEY_VERSION=//p' "$RUNNER_TEMP/fetch.log")"
-          sha256="$(sed -n 's/^NZBMONKEY_SHA256=//p' "$RUNNER_TEMP/fetch.log")"
-          test -n "$version" && test -n "$sha256"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
-
       # No tag latest for '-rc' tags
       - name: Choose the image tags
         id: image
@@ -68,9 +57,6 @@ jobs:
           push: true
           # Otherwise the registry lists an extra "unknown/unknown" platform
           provenance: false
-          build-args: |
-            NZBMONKEY_VERSION=${{ steps.nzbmonkey.outputs.version }}
-            NZBMONKEY_SHA256=${{ steps.nzbmonkey.outputs.sha256 }}
           tags: ${{ steps.image.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

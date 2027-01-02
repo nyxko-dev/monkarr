@@ -1,5 +1,5 @@
 /**
- * API profiles of the download clients (ADR 0024), mirror of api/app/client_profiles.py: one
+ * API profiles of the download clients (ADR 0023), mirror of api/app/client_profiles.py: one
  * profile per API Monkarr knows, covering one major version or a range of consecutive major
  * versions (`firstMajor` to `lastMajor`), with the versions that were tested.
  * `auto` follows the version the client reports; a profile id forces that API.

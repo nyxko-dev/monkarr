@@ -1,7 +1,7 @@
 """Fixtures for the HTTP API tests: app factory, TestClient, login helpers.
 
 Everything is synthetic: fictitious credentials, `.invalid` hosts, a fake
-nzb-monkey-go binary (see tests/conftest.py), no real network.
+search engine (see tests/conftest.py), no real network.
 """
 
 import contextlib
@@ -19,6 +19,7 @@ from app.db import Database
 from app.main import create_app
 from app.services import ServiceOptions
 from app.settings_models import AppSettings
+from tests.conftest import FakeSearch
 
 ADMIN_USER = "admin-fictif"
 ADMIN_PASSWORD = "admin-pass-fictif-123"
@@ -67,27 +68,23 @@ def clock() -> FakeClock:
 
 
 @pytest.fixture
-def app_env(
-    secret_key: str, data_dir: Path, static_dir: Path, fake_binary: object, run_tmp_dir: Path
-) -> dict[str, str]:
-    from tests.conftest import FakeBinary
-
-    assert isinstance(fake_binary, FakeBinary)
+def app_env(secret_key: str, data_dir: Path, static_dir: Path) -> dict[str, str]:
     return {
         "MONKARR_SECRET_KEY": secret_key,
         "MONKARR_DATA_DIR": str(data_dir),
         "MONKARR_ADMIN_USERNAME": ADMIN_USER,
         "MONKARR_ADMIN_PASSWORD": ADMIN_PASSWORD,
-        "MONKARR_NZBMONKEY_BIN": str(fake_binary.path),
-        "MONKARR_TMP_DIR": str(run_tmp_dir),
         "MONKARR_STATIC_DIR": str(static_dir),
     }
 
 
 @pytest.fixture
-def service_options(fast_hasher: PasswordHasher, clock: FakeClock) -> ServiceOptions:
+def service_options(
+    fast_hasher: PasswordHasher, clock: FakeClock, fake_search: FakeSearch
+) -> ServiceOptions:
     return ServiceOptions(
         clock=clock,
+        search_runner=fake_search,
         hasher=fast_hasher,
         auth_policy=AuthPolicy(failure_delay=0.0),
     )

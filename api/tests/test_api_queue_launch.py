@@ -5,7 +5,7 @@ from typing import Any
 
 from app.config_store import ConfigStore
 from app.settings_models import AppSettings, NzbgetSettings
-from tests.conftest import REFERENCE_PASSWORD, FakeBinary
+from tests.conftest import REFERENCE_PASSWORD, FakeSearch
 from tests.db_support import raw_query
 from tests.queue_support import (
     Factory,
@@ -201,10 +201,10 @@ def _unconfigured(
     service_options: Any,
     upstream: Upstream,
     pusher: FakePusher,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
 ) -> Indexer:
     return build_indexer(
-        client_factory, service_options, upstream, pusher, fake_binary, worker=False
+        client_factory, service_options, upstream, pusher, fake_search, worker=False
     )
 
 
@@ -213,9 +213,9 @@ def test_an_unconfigured_usenet_provider_is_a_409(
     service_options: Any,
     upstream: Upstream,
     pusher: FakePusher,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
 ) -> None:
-    indexer = _unconfigured(client_factory, service_options, upstream, pusher, fake_binary)
+    indexer = _unconfigured(client_factory, service_options, upstream, pusher, fake_search)
     response = _post(indexer, manual_payload())
     assert (response.status_code, response.json()["error"]["code"]) == (
         409,
@@ -229,13 +229,13 @@ def test_an_unconfigured_nzbget_is_a_409(
     service_options: Any,
     upstream: Upstream,
     pusher: FakePusher,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     settings: AppSettings,
     data_dir: Path,
     secret_key: str,
 ) -> None:
     ConfigStore(data_dir, secret_key).save(settings.model_copy(update={"nzbget": NzbgetSettings()}))
-    indexer = _unconfigured(client_factory, service_options, upstream, pusher, fake_binary)
+    indexer = _unconfigured(client_factory, service_options, upstream, pusher, fake_search)
     response = _post(indexer, manual_payload())
     assert (response.status_code, response.json()["error"]["code"]) == (
         409,
@@ -248,9 +248,9 @@ def test_a_409_stores_nothing(
     service_options: Any,
     upstream: Upstream,
     pusher: FakePusher,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
 ) -> None:
-    indexer = _unconfigured(client_factory, service_options, upstream, pusher, fake_binary)
+    indexer = _unconfigured(client_factory, service_options, upstream, pusher, fake_search)
     _post(indexer, manual_payload())
     assert indexer.queue() == []
 

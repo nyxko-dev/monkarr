@@ -1,4 +1,4 @@
-"""Builds the `DownloadClient` of a kind from the saved settings (ADR 0022, ADR 0024).
+"""Builds the `DownloadClient` of a kind from the saved settings (ADR 0021, ADR 0023).
 
 The active client (Settings > Download client, NZBGet by default) receives the new NZBs; an
 entry already sent keeps talking to the client that accepted it, whatever the active one is.

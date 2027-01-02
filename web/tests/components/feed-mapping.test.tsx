@@ -89,6 +89,7 @@ describe("mapping section", () => {
       "feed-mapping-subject", "feed-mapping-release", "feed-mapping-groups", "feed-mapping-password",
       "feed-mapping-pub_date", "feed-mapping-title", "feed-mapping-guid", "feed-mapping-link",
       "feed-mapping-category", "feed-mapping-language", "feed-mapping-subtitles", "feed-mapping-size",
+      "feed-mapping-poster",
     ]);
     const required = inputs.filter((input) => input.getAttribute("aria-required") === "true").map((i) => i.getAttribute("name"));
     expect(required).toEqual([
@@ -261,7 +262,7 @@ describe("suggestions and test panel", () => {
     expect(screen.getByRole("heading", { name: "Mapping preview" })).toBeInTheDocument();
     const rows = Array.from(screen.getByTestId("feed-test-preview").querySelectorAll("tbody tr"));
     expect(rows.map((row) => row.getAttribute("data-field"))).toEqual([
-      "subject", "release", "groups", "password", "pub_date", "title", "guid", "link", "category", "language", "subtitles", "size",
+      "subject", "release", "groups", "password", "pub_date", "title", "guid", "link", "category", "language", "subtitles", "size", "poster",
     ]);
   });
 

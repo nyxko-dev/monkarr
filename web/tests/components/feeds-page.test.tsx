@@ -17,7 +17,7 @@ const FEED: Feed = {
   id: 1, name: "Fictional forum", url: "https://forum.example.invalid/rss", media_type: "tv",
   newznab_category: 5000, category_target: "sonarr", client_category: null, user_agent: null,
   headers: [{ name: "Cookie", configured: true }], use_byparr: false, enabled: true, retention_days: 30,
-  mapping: { subject: ["filename"], release: ["release", "title"], groups: ["group"], password: ["password"], pub_date: ["pubDate"], title: ["title"], guid: ["guid"], link: ["link"], category: ["category"], language: ["language"], subtitles: ["subtitles"], size: ["size", "enclosure@length"] },
+  mapping: { subject: ["filename"], release: ["release", "title"], groups: ["group"], password: ["password"], pub_date: ["pubDate"], title: ["title"], guid: ["guid"], link: ["link"], category: ["category"], language: ["language"], subtitles: ["subtitles"], size: ["size", "enclosure@length"], poster: ["author", "dc:creator"] },
   last_checked_at: "2026-12-10T08:30:00Z",
   last_status: { ok: true, http_status: 200, item_count: 12, error_code: null, message: null },
   item_stats: { total: 12, indexed: 9, active: 1, sent: 2, failed: 0 },

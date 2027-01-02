@@ -32,15 +32,13 @@ def test_malformed_version_is_rejected(value: str) -> None:
 
 def test_config_defaults_to_dev_version() -> None:
     config = AppConfig.from_env({})
-    assert (config.app_version, config.nzbmonkey_version) == ("dev", "unknown")
+    assert config.app_version == "dev"
 
 
-def test_config_reads_both_versions(tmp_path: Path) -> None:
+def test_config_reads_the_version(tmp_path: Path) -> None:
     path = _pyproject(tmp_path, '[project]\nversion = "1.4.0"\n')
-    config = AppConfig.from_env(
-        {"MONKARR_PYPROJECT": str(path), "MONKARR_NZBMONKEY_VERSION": "v0.5.0"}
-    )
-    assert (config.app_version, config.nzbmonkey_version) == ("1.4.0", "v0.5.0")
+    config = AppConfig.from_env({"MONKARR_PYPROJECT": str(path)})
+    assert config.app_version == "1.4.0"
 
 
 def test_malformed_version_stops_startup(tmp_path: Path) -> None:

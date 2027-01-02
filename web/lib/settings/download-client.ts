@@ -1,5 +1,5 @@
 /**
- * Settings > Download client (ADR 0022): the active client and the SABnzbd form (validation
+ * Settings > Download client (ADR 0021): the active client and the SABnzbd form (validation
  * mirror of api/app/settings_models.py, write-only API key like the passwords, R7.4).
  */
 import type { ClientKind, PublicSabnzbdSettings, PublicSettings, SabnzbdApiProfile, SabnzbdUpdate } from "@/lib/api/types";
@@ -20,7 +20,7 @@ export interface SabnzbdFormValues {
   apiKey: string;
   /** Explicit "erase the stored key" action. */
   clearApiKey: boolean;
-  /** The API profile (ADR 0024). */
+  /** The API profile (ADR 0023). */
   apiProfile: SabnzbdApiProfile;
 }
 

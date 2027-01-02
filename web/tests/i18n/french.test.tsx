@@ -163,7 +163,7 @@ describe("French rendering", () => {
   });
 
   it("renders the login page and the about dialog in French", async () => {
-    endpoints.getAbout.mockResolvedValue({ version: "v1.4.0", nzb_monkey_go_version: "v0.5.0" });
+    endpoints.getAbout.mockResolvedValue({ version: "v1.4.0" });
     render(<I18nProvider><AuthProvider><LoginForm /><AboutDialog open onOpenChange={() => {}} /></AuthProvider></I18nProvider>);
     expect(screen.getByLabelText(/Identifiant/, { selector: "input" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Se connecter", hidden: true })).toBeInTheDocument();
@@ -174,19 +174,10 @@ describe("French rendering", () => {
   });
 
   it("renders the source code row of the about dialog in French", async () => {
-    endpoints.getAbout.mockResolvedValue({ version: "v1.4.0", nzb_monkey_go_version: "v0.5.0" });
+    endpoints.getAbout.mockResolvedValue({ version: "v1.4.0" });
     render(<I18nProvider><AboutDialog open onOpenChange={() => {}} /></I18nProvider>);
     expect(await screen.findByText("Code source")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^github\.com\/nyxko-dev\/monkarr ?\(s’ouvre dans un nouvel onglet\)$/, hidden: true })).toBeInTheDocument();
-  });
-
-  it("names the new tab of the nzb-monkey-go link in French", async () => {
-    endpoints.getAbout.mockResolvedValue({ version: "v1.4.0", nzb_monkey_go_version: "v0.5.0" });
-    render(<I18nProvider><AboutDialog open onOpenChange={() => {}} /></I18nProvider>);
-    expect(await screen.findByRole("link", { name: /^v0\.5\.0 ?\(s’ouvre dans un nouvel onglet\)$/, hidden: true })).toHaveAttribute(
-      "href",
-      "https://github.com/Tensai75/nzb-monkey-go",
-    );
   });
 });
 

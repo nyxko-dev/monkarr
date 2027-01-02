@@ -1,4 +1,4 @@
-"""Choice of the download client (ADR 0022) and the NZBGet client behind the interface."""
+"""Choice of the download client (ADR 0021) and the NZBGet client behind the interface."""
 
 from datetime import UTC, datetime
 

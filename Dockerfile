@@ -13,20 +13,14 @@ COPY web/ ./
 RUN npm run build
 
 FROM ${PYTHON_IMAGE} AS runtime
-ARG NZBMONKEY_VERSION
-ARG NZBMONKEY_SHA256
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     MONKARR_DATA_DIR=/data \
-    MONKARR_TMP_DIR=/tmp \
-    MONKARR_STATIC_DIR=/app/static \
-    MONKARR_NZBMONKEY_BIN=/usr/local/bin/nzb-monkey-go \
-    MONKARR_NZBMONKEY_VERSION=${NZBMONKEY_VERSION}
+    MONKARR_STATIC_DIR=/app/static
 LABEL org.opencontainers.image.title="Monkarr" \
       org.opencontainers.image.source="https://github.com/nyxko-dev/monkarr" \
-      org.opencontainers.image.licenses="MIT" \
-      nzbmonkey.version="${NZBMONKEY_VERSION}"
+      org.opencontainers.image.licenses="MIT"
 WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -39,11 +33,6 @@ RUN apt-get update \
     && chmod 0700 /data
 COPY api/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore -r /app/requirements.txt
-COPY vendor/nzb-monkey-go /usr/local/bin/nzb-monkey-go
-RUN test -n "$NZBMONKEY_VERSION" \
-    && test -n "$NZBMONKEY_SHA256" \
-    && echo "$NZBMONKEY_SHA256  /usr/local/bin/nzb-monkey-go" | sha256sum -c - \
-    && chmod 0755 /usr/local/bin/nzb-monkey-go
 COPY api/app /app/app
 # Version and author of the About dialog (the CI writes the git tag into it, ADR 0009).
 COPY api/pyproject.toml /app/pyproject.toml

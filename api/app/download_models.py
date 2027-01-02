@@ -1,4 +1,4 @@
-"""HTTP model of the download progress in the download client (R19, ADR 0022). No credential, no
+"""HTTP model of the download progress in the download client (R19, ADR 0021). No credential, no
 NZB content."""
 
 from datetime import datetime

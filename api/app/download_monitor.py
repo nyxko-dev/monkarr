@@ -3,7 +3,7 @@
 Its own task, started and stopped by the queue worker, so a slow or unreachable client never
 delays a search. Every `interval` seconds it reads, for each `sent_to_client` entry whose download
 is not settled and was sent less than 7 days ago, the progress in the client that accepted it
-(NZBGet or SABnzbd, ADR 0022, whatever the active client is) and stores it on the entry (phase +
+(NZBGet or SABnzbd, ADR 0021, whatever the active client is) and stores it on the entry (phase +
 snapshot). A final phase settles the entry; an id the client no longer knows (neither queue nor
 history, e.g. cleaned by Sonarr/Radarr "Remove completed") settles it as gone and keeps the last
 snapshot. A client error, or a client no longer configured, changes nothing: the entry is read

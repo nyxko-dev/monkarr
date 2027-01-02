@@ -42,7 +42,7 @@ def start() -> Iterator[Callable[..., FakeHttpServer]]:
         server.stop()
 
 
-def test_the_append_parameters_are_exactly_those_of_nzb_monkey_go() -> None:
+def test_the_append_parameters_are_exactly_those_of_the_nzbget_api() -> None:
     body = json.loads(build_append_body(_request()))
     assert body == {
         "version": "1.1",

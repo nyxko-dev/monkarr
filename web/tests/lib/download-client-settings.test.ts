@@ -95,7 +95,7 @@ describe("SABnzbd update", () => {
   });
 });
 
-describe("forced download by client (ADR 0022)", () => {
+describe("forced download by client (ADR 0021)", () => {
   it("is possible in NZBGet", () => {
     expect(canForceDuplicates("nzbget")).toBe(true);
   });
@@ -109,7 +109,7 @@ describe("forced download by client (ADR 0022)", () => {
   });
 });
 
-describe("API profiles (ADR 0024)", () => {
+describe("API profiles (ADR 0023)", () => {
   it("mirrors the server profiles and their tested versions", () => {
     expect(API_PROFILES.map((p) => [p.id, p.tested])).toEqual([["nzbget-26", ["26.3"]], ["sabnzbd-5", ["5.2.1"]]]);
   });

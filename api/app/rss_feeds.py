@@ -332,6 +332,7 @@ def _test_item(item: ParsedItem) -> FeedTestItem:
         "language": item.language,
         "subtitles": item.subtitles,
         "size": item.size,
+        "poster": item.poster,
     }
     missing = [
         name for name in FIELDS if name in REQUIRED_FIELDS and fields[name] in (None, [], False)

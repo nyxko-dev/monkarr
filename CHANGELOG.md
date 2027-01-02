@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.13.0-rc1 - 2027-01-02
+
+### ⚠️ Breaking changes
+
+- The image no longer contains nzb-monkey-go: the `NZBMONKEY_VERSION` and `NZBMONKEY_SHA256`
+  build arguments and `scripts/fetch-nzb-monkey.sh` are gone. If you build the image yourself,
+  remove them from your `.env` and build commands; `vendor/` is no longer needed.
+- The `MONKARR_NZBMONKEY_BIN` and `MONKARR_NZBMONKEY_VERSION` environment variables are gone:
+  remove them if you set them.
+- The Usenet server certificate is now verified during searches, as in the connection test. A
+  provider whose certificate does not match its host name fails: use the host name your
+  provider documents for SSL.
+
+- Monkarr searches Usenet itself: a search is much faster (seconds instead of minutes on busy
+  groups), downloads far less data and finds more complete NZBs.
+- A search on the post day only is now about as fast as one with the post time.
+- Settings: the "nzb-monkey-go" tab is now "Search"; the About dialog no longer shows a
+  nzb-monkey-go version.
+- The poster is used to pick the right post when several posts have the same name. RSS feeds
+  read it from `author`, then `dc:creator` (new optional "Poster" field of the feed mapping).
+- Usenet provider: up to 100 connections.
+- The Usenet password may contain quotes and backslashes.
+
 ## 1.12.1 - 2027-01-01
 
 - Settings > Download client: the "Client version" list no longer shows the tested versions.

@@ -1,4 +1,4 @@
-# 0023. Each RSS feed keeps its entries for its own number of days
+# 0022. Each RSS feed keeps its entries for its own number of days
 
 ## Context
 

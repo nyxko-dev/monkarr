@@ -1,13 +1,13 @@
 """The queue worker: one asyncio task that turns `queued` entries into NZBs in the download client.
 
 Lifecycle of a search entry (ADRs 0012, 0013, R16): claim the next `queued` entry (priority
-entries first, then the oldest; `searching`), run the usual direct search with the runner, then
-send the NZB it found to the active download client (NZBGet or SABnzbd, ADR 0022), and record
+entries first, then the oldest; `searching`), run the direct search (ADR 0002), then send the
+NZB it found to the active download client (NZBGet or SABnzbd, ADR 0021), and record
 `sent_to_client` with the client and its id only after the client confirmed. An NZB file entry
-(ADR 0018) skips the search: `searching` -> `sending` at once, and its own NZB is sent. An entry
-whose forced re-download was asked (ADR 0019) is sent with NZBGet's duplicate check disabled. An
-entry cancelled while it was being sent (ADR 0020) is never recorded as sent: if the client
-accepted its NZB anyway, the worker deletes it from that client.
+(ADR 0018) skips the search: `searching` -> `sending` at once, and its own NZB is sent. An
+entry whose forced re-download was asked (ADR 0019) is sent with NZBGet's duplicate check
+disabled. An entry cancelled while it was being sent (ADR 0020) is never recorded as sent: if
+the client accepted its NZB anyway, the worker deletes it from that client.
 Entries come from RSS items grabbed through Newznab, from manual searches and from NZB files
 added on the new download page. The worker is the only
 starter of searches (one at a time) and never interrupts the one in progress. Once an entry
@@ -35,15 +35,21 @@ from app.download_client import AppendRequest, DownloadClient, client_label
 from app.download_clients import DownloadClients
 from app.download_monitor import DownloadMonitor
 from app.nzb_summary import NzbParseError, summarize_nzb
-from app.nzbmonkey_config import ConfigGenerationError, check_config
 from app.queue_logs import LogWriter, PendingLine, QueueLogStore
 from app.queue_store import ERROR_MESSAGES, QueueStore
 from app.redaction import EventLevel
 from app.rss_feeds import FeedService
 from app.rss_items import ItemStore, RssItem
 from app.run_spec import RunSpec, prepare_run, resolve_category
-from app.runner import NzbMonkeyRunner, RunnerBusyError, RunOutcome, RunStatus
 from app.schemas import RunRequest
+from app.search_runner import (
+    RunnerBusyError,
+    RunOutcome,
+    RunStatus,
+    SearchRunner,
+    UsenetNotConfiguredError,
+    check_usenet_configured,
+)
 from app.settings_models import AppSettings
 from app.timefmt import from_iso, to_iso
 
@@ -68,10 +74,8 @@ ERROR_CODES = (
 """Every `error_code` a queue item can carry."""
 
 _SEARCH_FAILED_PREFIXES = (
-    "nzb-monkey-go exited with code",
-    "unable to start",
+    "search failed",
     "internal error",
-    "invalid configuration",
     "another run is already",
 )
 
@@ -127,7 +131,7 @@ class QueueWorker:
         items: ItemStore,
         feeds: FeedService,
         store: ConfigStore,
-        runner: NzbMonkeyRunner,
+        runner: SearchRunner,
         logs: QueueLogStore,
         clients: DownloadClients,
         now: Callable[[], datetime],
@@ -284,7 +288,7 @@ class QueueWorker:
                 task.cancel()
                 await asyncio.wait({task})
                 raise
-            outcome = RunOutcome("cancelled", None) if task.cancelled() else task.result()
+            outcome = RunOutcome("cancelled") if task.cancelled() else task.result()
             await self._conclude(item, spec, outcome, seen, writer)
         finally:
             await writer.close()  # `_active` stays set until the last line is written
@@ -330,7 +334,7 @@ class QueueWorker:
         settings: AppSettings,
         writer: LogWriter | None,
     ) -> None:
-        """A warning line when the client's version was not tested (ADR 0024)."""
+        """A warning line when the client's version was not tested (ADR 0023)."""
         if not client.configured():
             return  # the send fails with client_not_configured, nothing to warn about
         resolution = self._clients.resolution(client.kind, settings)
@@ -408,21 +412,17 @@ class QueueWorker:
     async def _search(
         self, spec: RunSpec, on_line: Callable[[EventLevel, str], None]
     ) -> RunOutcome:
-        """Run the binary; every failure is turned into an outcome plus a fixed log line."""
+        """Run the search; every failure is turned into an outcome plus a fixed log line."""
         try:
             outcome = await self._runner.run(spec, on_line)
-            if outcome.status == "failed" and outcome.exit_code not in (None, 0):
-                on_line("error", f"nzb-monkey-go exited with code {outcome.exit_code}")
             if outcome.status == "succeeded" and outcome.nzb is not None:
                 try:
                     # Off the event loop: the NZB can be tens of MiB.
                     await asyncio.to_thread(summarize_nzb, outcome.nzb.content)
                 except NzbParseError as error:
                     on_line("error", f"{error.message} ({error.code})")
-                    return RunOutcome("failed", outcome.exit_code)
+                    return RunOutcome("failed")
             return outcome
-        except ConfigGenerationError as error:
-            on_line("error", f"Invalid configuration: {error}")
         except RunnerBusyError:
             on_line("error", "Another run is already in progress")
         except asyncio.CancelledError:
@@ -431,7 +431,7 @@ class QueueWorker:
         except Exception:
             # Details are withheld on purpose: they could echo a secret.
             on_line("error", "Internal error while running the search")
-        return RunOutcome("failed", None)
+        return RunOutcome("failed")
 
     async def _build_spec(self, item: RssItem) -> RunSpec:
         """RunSpec of an entry (RSS fields or manual fields -> search fields) or `_ItemFailure`."""
@@ -455,8 +455,8 @@ class QueueWorker:
         if override:
             spec = dataclasses.replace(spec, client_category=override)
         try:
-            check_config(spec.settings, spec.window)
-        except ConfigGenerationError:
+            check_usenet_configured(spec.settings)
+        except UsenetNotConfiguredError:
             raise _ItemFailure("usenet_not_configured") from None
         return spec
 
@@ -472,6 +472,7 @@ class QueueWorker:
             "post_timestamp": item.post_timestamp,
             "category_target": item.category_target or "none",
             "category_label": item.category_label,
+            "poster": item.poster,
         }
 
     async def _rss_payload(self, item: RssItem) -> tuple[dict[str, object], str | None]:
@@ -493,6 +494,7 @@ class QueueWorker:
             "post_date": published.strftime("%d.%m.%Y"),
             "post_timestamp": int(published.timestamp()),
             "category_target": feed.category_target,
+            "poster": item.poster,
         }
         return payload, feed.client_category
 

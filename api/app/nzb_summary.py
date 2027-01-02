@@ -28,7 +28,7 @@ CANONICAL_DOCTYPE = (
     b'<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" '
     b'"http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">'
 )
-"""The header every NZB written by nzb-monkey-go starts with: no internal subset, no entity."""
+"""The header every NZB written by the search starts with: no internal subset, no entity."""
 _WS = rb"[ \t\r\n]+"
 _LITERAL = rb"(?:\"[^\"<>\[\]]{0,500}\"|'[^'<>\[\]]{0,500}')"
 EXTERNAL_DOCTYPE = re.compile(

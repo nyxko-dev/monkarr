@@ -1,0 +1,29 @@
+# 0002. Direct search
+
+## Context
+
+Usenet cannot be searched by name: a provider only lets a client read the headers of the articles of a group. To find a post, Monkarr must read the headers of a group around the date of the post and look for the name in the subjects. Measurements on real providers showed that most of the time is spent reading articles far from the post, that the dates of the headers are noisy (an interpolation on them does not converge), and that header commands can be advertised or accepted and still not work (`HDR` and `OVER` answer 400 on some providers, `XPAT` never answers on others).
+
+## Decision
+
+1. **Monkarr searches in Python** (`NativeSearchRunner`, R24), behind a small contract (`SearchRunner`: `run(spec, on_line) -> RunOutcome`, `busy`, cancellation, time limit). The queue worker, the logs, the send and the error codes only know that contract. The maximum duration of a run is `MONKARR_RUN_TIMEOUT_SECONDS` (15 min by default).
+2. **The window only bounds the search.** The post day, the optional post time and the margins of the settings (ADR 0003) are turned into article numbers by a k-ary search on the median dates of small article windows: one probe per connection in each round, the two bounds searched at the same time (half of the connections each) and galloping from the newest articles, where a window is.
+3. **Progressive sampling.** Probes of 1 000 articles are spread over the window with a stride that halves level after level, nearest to the reference moment first, over all connections. Once the stride is small the rest of the window is read in chunks (the "sweep"), which keeps the guarantee that a very short post is never missed while bounding the number of requests.
+4. **Around a hit**, small requests (2 500 articles) are read outward on both sides on every connection at once, each connection taking the next request of the side that has advanced the least (a side that just read a clean chunk advances four times slower while the post is incomplete), until the post is complete and the 25 000 articles read farthest on each side hold no match. What is read past the post is then at most the clean chunk and the requests in flight. The first complete post stops the search, and groups are searched in the order given.
+5. **Matching is the name as a case-insensitive substring of the subject only.** Subjects are parsed for the file counter, the file name and the segment counter; the `yEnc` keyword is not required. Hits are grouped into posts by header text and number of files, files by name, segments by number.
+6. **Completeness** is all files with all segments. When the window is exhausted, the best candidate is accepted with at most 1 file and 1 % of the segments missing, otherwise there is no NZB.
+7. **The poster is a tie-breaker only**: it orders candidate posts and never refuses one. It is stored with the queue entry: typed or read from the forum text for a manual entry, read through the feed mapping (ADR 0015) for an RSS item.
+8. **Header commands are chosen per server by testing them** (`XZHDR`, `XFEATURE COMPRESS GZIP` + `XHDR`, `HDR` / `XHDR`, overview commands), never `XPAT`. Around a hit the overview command itself is used when it is compressed (`XZVER`: about three times the bytes of `XZHDR`, at the same article rate), so the Message-ID, size, date and poster of every match arrive with it and no final pass over the post is needed; with a plain overview command the subjects are read and the overviews of the chosen post are read at the end.
+9. **A pool of the configured connections** retries a failed command on another connection. The timeout (default 15 s, 1 to 300) is how long a server may stay silent on a command, and the retries (default 3, 1 to 10) are how many times a command is tried; both are settings, 0 is refused. A connection with an unread reply is closed; one failed command does not fail the search unless it keeps failing. A range of headers that fails is split in two and each half is tried again, down to 200 articles: a provider can stall on one exact range of a group while it answers every piece of it.
+10. **TLS is verified** like in the connection test: certificate chain and host name, against the system trust store. The Usenet credentials are only sent with `AUTHINFO`, and never appear in a file, an error or a log.
+11. **The NZB is written in memory** with the poster, the newest date, the first segment's subject, the group, the segments and their sizes, and the `title` and `password` metas. Nothing is written to disk. It is at most 64 MiB and is parsed (no DOCTYPE or entity, except the canonical external header) before it is sent.
+
+## Consequence
+
+- No process, no run directory and no output to parse: the log lines are fixed formats with numbers and group names only (R24.13), and the redaction of R7.1 is a second line of defense.
+- The timeout means server silence on a command, not a whole request. A slow or dead server makes a search wait longer before giving up (up to timeout × retries per command).
+- Reposts with the same subject and file names merge into one post (the oldest article wins for each segment); two genuinely different posts are only told apart by the header text, the number of files and, when they have one, the poster.
+- The sweep is a deliberate deviation from pure halving of the stride.
+- A reply is never kept: it is searched part by part (at most 256 KiB) as it arrives and only the matching headers are stored, so memory does not depend on the size of a request.
+- The progress lines are aggregated: one per sampling level and one each time the amount read around the hit has doubled, so a run writes a few tens of lines at most whatever the size of the window, and following the log never reaches the search (the log is read from the database).
+- Tests use a fake NNTP server (`api/tests/usenet/`), never a real provider.

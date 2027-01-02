@@ -88,8 +88,9 @@ def test_post_day_window_has_six_hour_margins() -> None:
     assert (window.day, window.hours_back, window.hours_forward) == (date(2026, 1, 12), 6, 6)
 
 
-def test_date_argument_is_day_month_year() -> None:
-    assert compute_search_window(date(2026, 1, 2), NOW).date_argument == "02.01.2026"
+def test_a_day_only_window_has_the_post_day_and_no_timestamp() -> None:
+    window = compute_search_window(date(2026, 1, 2), NOW)
+    assert (window.day, window.timestamp) == (date(2026, 1, 2), None)
 
 
 def test_today_is_not_in_the_future() -> None:
@@ -138,13 +139,13 @@ def test_window_with_timestamp_uses_one_hour_margins() -> None:
     assert (window.hours_back, window.hours_forward) == (TIMESTAMP_MARGIN_HOURS, 1)
 
 
-def test_window_with_timestamp_passes_it_as_date_argument() -> None:
-    assert compute_search_window(date(2026, 1, 10), TS_NOW, TS).date_argument == "1768046400"
+def test_window_with_timestamp_keeps_it_as_the_reference_moment() -> None:
+    assert compute_search_window(date(2026, 1, 10), TS_NOW, TS).timestamp == 1768046400
 
 
 def test_window_without_timestamp_keeps_day_and_six_hour_margins() -> None:
     window = compute_search_window(date(2026, 1, 10), TS_NOW)
-    assert window.date_argument == "10.01.2026"
+    assert (window.day, window.timestamp) == (date(2026, 1, 10), None)
     assert (window.hours_back, window.hours_forward) == (6, 6)
 
 
@@ -159,7 +160,7 @@ def test_timestamp_within_clock_skew_tolerance_is_accepted() -> None:
     assert compute_search_window(date(2026, 1, 12), TS_NOW, skewed).timestamp == skewed
 
 
-def test_timestamp_bounds_follow_the_binary_regex() -> None:
+def test_timestamp_bounds_are_ten_digits() -> None:
     assert not is_valid_post_timestamp(999_999_999)
     assert is_valid_post_timestamp(1_000_000_000)
     assert is_valid_post_timestamp(9_999_999_999)

@@ -26,10 +26,10 @@ docker run -d --rm --name "$NAME" -p "127.0.0.1:$PORT:8484" \
   -v "$API_DIR":/src/api:ro -v "$WEB_DIR/out":/static:ro \
   -e PYTHONDONTWRITEBYTECODE=1 -e PIP_ROOT_USER_ACTION=ignore -e PIP_DISABLE_PIP_VERSION_CHECK=1 \
   -e MONKARR_ADMIN_PASSWORD="$ADMIN_PASSWORD" -e MONKARR_STATIC_DIR=/static \
-  -e MONKARR_DATA_DIR=/tmp/data -e MONKARR_TMP_DIR=/tmp/run \
+  -e MONKARR_DATA_DIR=/tmp/data \
   -w /src/api python:3.15-slim sh -c '
     set -eu
-    mkdir -p /tmp/data /tmp/run
+    mkdir -p /tmp/data
     pip install -q -r requirements.txt
     MONKARR_SECRET_KEY="$(python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")"
     export MONKARR_SECRET_KEY

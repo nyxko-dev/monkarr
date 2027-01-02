@@ -16,7 +16,7 @@ from tests.conftest import (
     NZBGET_PASSWORD,
     REFERENCE_PASSWORD,
     USENET_PASSWORD,
-    FakeBinary,
+    FakeSearch,
     sample_nzb,
 )
 from tests.db_support import raw_execute, raw_query
@@ -31,11 +31,6 @@ from tests.queue_support import (
 from tests.rss_support import FICTIONAL_PASSWORD, feed_with, item
 
 POST_TIMESTAMP = int(datetime(2026, 1, 10, 12, 30, tzinfo=UTC).timestamp())
-
-
-def _argv(binary: FakeBinary, option: str) -> str:
-    argv: list[str] = binary.record["argv"]
-    return argv[argv.index(option) + 1]
 
 
 def _grab(indexer: Indexer, q: str = "S01E02", **feed: Any) -> str:
@@ -56,54 +51,54 @@ def _worker(indexer: Indexer) -> QueueWorker:
 
 def test_the_file_name_is_the_search_subject(indexer: Indexer) -> None:
     indexer.wait_status(_grab(indexer), "sent_to_client")
-    assert _argv(indexer.binary, "--subject") == "SUJETFICTIF01"
+    assert indexer.search.spec.subject == "SUJETFICTIF01"
 
 
 def test_the_release_name_is_the_search_title(indexer: Indexer) -> None:
     indexer.wait_status(_grab(indexer), "sent_to_client")
-    assert _argv(indexer.binary, "--title") == "Serie.Fictive.S01E02.1080p"
+    assert indexer.search.spec.title == "Serie.Fictive.S01E02.1080p"
 
 
 def test_the_groups_are_the_search_groups(indexer: Indexer) -> None:
     indexer.wait_status(_grab(indexer), "sent_to_client")
-    assert _argv(indexer.binary, "--group") == "alt.binaries.fictif"
+    assert indexer.search.spec.groups == ("alt.binaries.fictif",)
 
 
 def test_the_item_password_is_the_reference_password(indexer: Indexer) -> None:
     indexer.wait_status(_grab(indexer), "sent_to_client")
-    assert _argv(indexer.binary, "--password") == FICTIONAL_PASSWORD
+    assert indexer.search.password == FICTIONAL_PASSWORD
 
 
-def test_an_item_without_password_runs_without_the_option(
+def test_an_item_without_password_runs_without_a_password(
     indexer: Indexer,
 ) -> None:
     indexer.wait_status(_grab(indexer, q="S01E03"), "sent_to_client")
-    assert "--password" not in indexer.binary.record["argv"]
+    assert indexer.search.spec.reference_password is None
 
 
 def test_the_publication_time_is_the_search_timestamp(indexer: Indexer) -> None:
     indexer.wait_status(_grab(indexer), "sent_to_client")
-    assert _argv(indexer.binary, "--date") == str(POST_TIMESTAMP)
+    assert indexer.search.spec.window.timestamp == POST_TIMESTAMP
 
 
 def test_the_feed_target_gives_the_settings_category(indexer: Indexer) -> None:
     indexer.wait_status(_grab(indexer, media_type="tv"), "sent_to_client")
-    assert _argv(indexer.binary, "--category") == "tv"
+    assert indexer.search.spec.client_category == "tv"
 
 
 def test_a_movie_feed_uses_the_radarr_category(indexer: Indexer) -> None:
     indexer.wait_status(_grab(indexer, media_type="movie"), "sent_to_client")
-    assert _argv(indexer.binary, "--category") == "movies"
+    assert indexer.search.spec.client_category == "movies"
 
 
 def test_the_feed_client_category_overrides_the_settings_one(indexer: Indexer) -> None:
     indexer.wait_status(_grab(indexer, client_category="mon-tv"), "sent_to_client")
-    assert _argv(indexer.binary, "--category") == "mon-tv"
+    assert indexer.search.spec.client_category == "mon-tv"
 
 
 def test_a_feed_without_target_searches_without_category(indexer: Indexer) -> None:
     indexer.wait_status(_grab(indexer, media_type="other"), "sent_to_client")
-    assert "--category" not in indexer.binary.record["argv"]
+    assert indexer.search.spec.client_category is None
 
 
 # --- the NZB goes to NZBGet --------------------------------------------------------------------
@@ -147,7 +142,7 @@ def test_no_secret_reaches_the_logs(indexer: Indexer, caplog: pytest.LogCaptureF
 
 
 def test_no_nzb_found_is_nzb_not_found(indexer: Indexer) -> None:
-    indexer.binary.configure(no_nzb=True)
+    indexer.search.configure(no_nzb=True)
     failed = indexer.wait_status(_grab(indexer), "error")
     assert failed["error_code"] == "nzb_not_found"
     assert failed["error_message"]
@@ -183,7 +178,7 @@ def test_an_item_without_publication_date_is_no_post_date(
     item_id = next(iter(indexer.item_ids().values()))
     indexer.trigger(item_id)
     assert indexer.wait_status(item_id, "error")["error_code"] == "no_post_date"
-    assert not indexer.binary.has_record
+    assert not indexer.search.has_record
 
 
 def test_a_future_publication_date_is_post_date_in_future(
@@ -203,33 +198,27 @@ def test_a_missing_usenet_provider_is_usenet_not_configured(
     service_options: ServiceOptions,
     upstream: Upstream,
     pusher: FakePusher,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
 ) -> None:
     unconfigured = build_indexer(
-        client_factory, service_options, upstream, pusher, fake_binary, worker=True
+        client_factory, service_options, upstream, pusher, fake_search, worker=True
     )
     failed = unconfigured.wait_status(_grab(unconfigured), "error")
     assert failed["error_code"] == "usenet_not_configured"
-    assert not fake_binary.has_record
+    assert not fake_search.has_record
 
 
-def test_a_binary_that_cannot_start_is_search_failed(
+def test_a_failed_search_is_search_failed(
     client_factory: Factory,
     service_options: ServiceOptions,
     upstream: Upstream,
     pusher: FakePusher,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     stored_settings: object,
-    tmp_path: Path,
 ) -> None:
+    fake_search.configure(status="failed", lines=["Search failed: The server refused the login"])
     broken = build_indexer(
-        client_factory,
-        service_options,
-        upstream,
-        pusher,
-        fake_binary,
-        worker=True,
-        env={"MONKARR_NZBMONKEY_BIN": str(tmp_path / "absent-binary")},
+        client_factory, service_options, upstream, pusher, fake_search, worker=True
     )
     assert broken.wait_status(_grab(broken), "error")["error_code"] == "search_failed"
 
@@ -239,18 +228,12 @@ def test_a_run_over_the_time_limit_is_search_timeout(
     service_options: ServiceOptions,
     upstream: Upstream,
     pusher: FakePusher,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     stored_settings: object,
 ) -> None:
-    fake_binary.configure(hang=True)
+    fake_search.configure(status="timeout")
     slow = build_indexer(
-        client_factory,
-        service_options,
-        upstream,
-        pusher,
-        fake_binary,
-        worker=True,
-        env={"MONKARR_RUN_TIMEOUT_SECONDS": "0.8"},
+        client_factory, service_options, upstream, pusher, fake_search, worker=True
     )
     assert slow.wait_status(_grab(slow), "error")["error_code"] == "search_timeout"
 
@@ -271,21 +254,22 @@ def test_error_code_of_a_cancelled_run_is_interrupted() -> None:
 
 
 def test_error_code_of_a_run_that_found_nothing() -> None:
-    seen = _seen("No results found for header 'X'")
+    seen = _seen("No results found in the search window")
     assert search_error_code("failed", seen) == "nzb_not_found"
 
 
-def test_error_code_of_a_run_that_ended_without_an_nzb_file() -> None:
+def test_error_code_of_a_failed_run_without_any_line() -> None:
     assert search_error_code("failed", _seen()) == "nzb_not_found"
 
 
-def test_error_code_of_a_failed_binary() -> None:
-    seen = _seen("nzb-monkey-go exited with code 3")
+def test_error_code_of_a_failed_search() -> None:
+    seen = _seen("Search failed: The server closed the connection")
     assert search_error_code("failed", seen) == "search_failed"
 
 
-def test_error_code_of_a_binary_that_did_not_start() -> None:
-    assert search_error_code("failed", _seen("Unable to start nzb-monkey-go")) == "search_failed"
+def test_error_code_of_an_internal_error_of_the_search() -> None:
+    seen = _seen("Internal error while running the search")
+    assert search_error_code("failed", seen) == "search_failed"
 
 
 def test_every_error_code_the_worker_uses_has_a_fixed_message() -> None:
@@ -366,7 +350,7 @@ def test_an_interrupted_item_is_requeued_and_completed_after_a_restart(
         service_options,
         idle_indexer.upstream,
         idle_indexer.pusher,
-        idle_indexer.binary,
+        idle_indexer.search,
         worker=True,
     )
     assert restarted.wait_status(item_id, "sent_to_client")["download_id"] == "41"

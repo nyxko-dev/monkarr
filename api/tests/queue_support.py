@@ -1,6 +1,6 @@
 """Fixtures of the Newznab / queue tests: feed upstream, fake NZBGet / SABnzbd, a ready indexer.
 
-Everything is fictional: `.invalid` hosts, made-up releases, a fake nzb-monkey-go binary and a
+Everything is fictional: `.invalid` hosts, made-up releases, a fake search engine and a
 fake NZBGet transport (no real network).
 """
 
@@ -21,7 +21,7 @@ from app.nzbget_push import AppendRequest, PushResult
 from app.services import ServiceOptions
 from app.settings_models import AppSettings, NzbgetSettings
 from tests.api_support import CSRF_HEADER, login
-from tests.conftest import FakeBinary
+from tests.conftest import FakeSearch
 from tests.rss_support import feed_with, item
 
 FEED_URL = "https://forum.example.invalid/rss"
@@ -85,14 +85,14 @@ class FakePusher:
 
 @dataclass
 class Indexer:
-    """A started application with a key, a fake feed site, a fake NZBGet and the fake binary."""
+    """A started application with a key, a fake feed site, a fake NZBGet and the fake search."""
 
     client: TestClient
     csrf: dict[str, str]
     key: str
     upstream: Upstream
     pusher: FakePusher
-    binary: FakeBinary
+    search: FakeSearch
 
     def newznab(self, **params: str) -> httpx2.Response:
         return self.client.get("/newznab/api", params={"apikey": self.key, **params})
@@ -156,7 +156,7 @@ def build_indexer(
     service_options: ServiceOptions,
     upstream: Upstream,
     pusher: FakePusher,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     *,
     worker: bool,
     env: dict[str, str] | None = None,
@@ -175,7 +175,7 @@ def build_indexer(
     client = client_factory(env=env, options=options)
     csrf = {CSRF_HEADER: login(client)}
     key = client.post("/api/settings/indexer/api-key", headers=csrf).json()["api_key"]
-    return Indexer(client, csrf, key, upstream, pusher, fake_binary)
+    return Indexer(client, csrf, key, upstream, pusher, fake_search)
 
 
 @pytest.fixture
@@ -185,11 +185,11 @@ def indexer(
     upstream: Upstream,
     pusher: FakePusher,
     stored_settings: AppSettings,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
 ) -> Indexer:
     """The indexer with its queue worker RUNNING."""
     return build_indexer(
-        client_factory, service_options, upstream, pusher, fake_binary, worker=True
+        client_factory, service_options, upstream, pusher, fake_search, worker=True
     )
 
 
@@ -200,11 +200,11 @@ def idle_indexer(
     upstream: Upstream,
     pusher: FakePusher,
     stored_settings: AppSettings,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
 ) -> Indexer:
     """The indexer WITHOUT its worker loop: queued items stay queued."""
     return build_indexer(
-        client_factory, service_options, upstream, pusher, fake_binary, worker=False
+        client_factory, service_options, upstream, pusher, fake_search, worker=False
     )
 
 

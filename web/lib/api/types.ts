@@ -53,12 +53,11 @@ export interface ParseResponse {
   reference_password?: string | null;
 }
 
-/** GET /api/about: versions injected at image build time ("dev" / "unknown" outside CI). */
+/** GET /api/about: version and author, read from pyproject.toml ("dev" outside CI). */
 export interface AboutInfo {
   version: string;
   /** Author(s) from pyproject.toml; null when none is declared (ADR 0009). */
   author: string | null;
-  nzb_monkey_go_version: string;
 }
 
 export interface SessionInfo {
@@ -67,13 +66,15 @@ export interface SessionInfo {
   csrf_token: string | null;
 }
 
-/** Search fields of a launch. The poster is deliberately absent (R1.7). */
+/** Search fields of a launch. */
 export interface RunRequestBody {
   subject: string;
   groups: string[];
   /** Optional: omitted when the post has no password. */
   reference_password?: string;
   title: string;
+  /** Optional: author of the post, a tie-breaker of the search (R1.7). */
+  poster?: string;
   post_date: string;
   /** Optional: Unix seconds (UTC) of the post; omitted when no time is known. */
   post_timestamp?: number;
@@ -170,10 +171,10 @@ export interface PublicNzbgetSettings {
   api_profile: NzbgetApiProfile;
 }
 
-/** The download clients Monkarr can send NZBs to; one is active at a time (ADR 0022). */
+/** The download clients Monkarr can send NZBs to; one is active at a time (ADR 0021). */
 export type ClientKind = "nzbget" | "sabnzbd";
 
-/** API profiles, one per major version of a client (ADR 0024). */
+/** API profiles, one per major version of a client (ADR 0023). */
 export type NzbgetProfileId = "nzbget-26";
 export type SabnzbdProfileId = "sabnzbd-5";
 export type ProfileId = NzbgetProfileId | SabnzbdProfileId;
@@ -365,7 +366,7 @@ export interface ConnectionTestResult {
   diagnostic_code: ConnectionDiagnostic;
   message: string;
   version?: string | null;
-  /** NZBGet and SABnzbd: the API profile the version resolves to, and how (ADR 0024). */
+  /** NZBGet and SABnzbd: the API profile the version resolves to, and how (ADR 0023). */
   api_profile?: ProfileId | null;
   version_status?: VersionStatus | null;
 }
@@ -398,7 +399,7 @@ export type DownloadPhase =
 export const TERMINAL_DOWNLOAD_PHASES: readonly DownloadPhase[] = ["completed", "warning", "failed", "deleted"];
 
 export interface DownloadMessage {
-  /** `info`: a SABnzbd post-processing stage line (ADR 0022). */
+  /** `info`: a SABnzbd post-processing stage line (ADR 0021). */
   kind: "info" | "warning" | "error";
   /** ISO UTC. */
   time: string;
@@ -407,7 +408,7 @@ export interface DownloadMessage {
 
 /** GET /api/queue/{id}/download: live state of the NZB sent for a queue entry, in its client. */
 export interface DownloadProgress {
-  /** The client that has the NZB (ADR 0022). */
+  /** The client that has the NZB (ADR 0021). */
   client: ClientKind;
   /** The client's id of the NZB: NZBGet's NZBID as text, SABnzbd's `nzo_id`. */
   download_id: string;
@@ -451,6 +452,7 @@ export const MAPPING_FIELDS = [
   "language",
   "subtitles",
   "size",
+  "poster",
 ] as const;
 export type MappingField = (typeof MAPPING_FIELDS)[number];
 
@@ -590,14 +592,14 @@ export interface QueueItem {
   attempts: number;
   error_code: string | null;
   error_message: string | null;
-  /** ADR 0022: the client that accepted the NZB, null until sent. */
+  /** ADR 0021: the client that accepted the NZB, null until sent. */
   download_client: ClientKind | null;
   download_id: string | null;
   /** ADR 0014: last phase followed by the server in the entry's client (null while none is known). */
   download_phase: DownloadPhase | null;
   /** ADR 0014: the client no longer knows the NZB (the last phase and snapshot are kept). */
   download_gone: boolean;
-  /** ADR 0019/0022: the client's final status (e.g. NZBGet "DELETED/COPY"), null before it is final. */
+  /** ADR 0019/0021: the client's final status (e.g. NZBGet "DELETED/COPY"), null before it is final. */
   download_final_status: string | null;
   run_id: string | null;
   /** Number of log lines kept for the entry (all attempts). */
@@ -613,7 +615,7 @@ export interface QueueList {
   items: QueueItem[];
 }
 
-/** One redacted line of the nzb-monkey-go log of an entry. */
+/** One redacted line of the search log of an entry. */
 export interface QueueLogLine {
   seq: number;
   /** ISO UTC. */

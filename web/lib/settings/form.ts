@@ -16,7 +16,7 @@ import type {
 import { charLength, checkTextField, hasControlChars, MAX_FIELD_LENGTH } from "@/lib/validation";
 
 export const MAX_RULES = 50; // R8
-export const MAX_CONNECTIONS = 50; // R8.1
+export const MAX_CONNECTIONS = 100; // R8.1
 export const DEFAULT_USENET_PORT = 563; // R8.2
 
 /** Hostname (RFC 1123 labels) or IP address, nothing else (R8.1). Mirrors `check_host`. */
@@ -76,7 +76,7 @@ export interface ProviderFormValues {
   clearPassword: boolean;
   /** Usenet only. */
   connections: string;
-  /** NZBGet only: the API profile (ADR 0024). */
+  /** NZBGet only: the API profile (ADR 0023). */
   apiProfile: NzbgetApiProfile;
 }
 
@@ -280,14 +280,14 @@ export function buildCategoriesUpdate(values: CategoriesFormValues): CategorySet
   return { sonarr_category: values.sonarr, radarr_category: values.radarr, rules };
 }
 
-// --- nzb-monkey-go settings: search window (R4.9, R4.10), overview requests (R4.11, R4.12) -----
+// --- search settings: search window (R4.9, R4.10), overview requests (R4.11, R4.12) -----
 
-export const MIN_HOURS_BACK = 1; // nzb-monkey-go replaces 0 by 12 (ADR 0003)
+export const MIN_HOURS_BACK = 1;
 export const MIN_HOURS_FORWARD = 1;
 export const MAX_WINDOW_HOURS = 168;
-export const MIN_OVERVIEW_TIMEOUT = 1; // nzb-monkey-go replaces 0 by 5 (ADR 0002)
+export const MIN_OVERVIEW_TIMEOUT = 1;
 export const MAX_OVERVIEW_TIMEOUT = 300;
-export const MIN_OVERVIEW_RETRIES = 1; // nzb-monkey-go replaces 0 by 3 (ADR 0002)
+export const MIN_OVERVIEW_RETRIES = 1;
 export const MAX_OVERVIEW_RETRIES = 10;
 
 /** Defaults (R4.9, R4.11): same values as the API's `SearchWindowSettings`. */

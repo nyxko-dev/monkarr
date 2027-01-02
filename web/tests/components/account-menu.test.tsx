@@ -20,7 +20,7 @@ beforeEach(() => {
   router.replace.mockReset();
   fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    if (url === "/api/about") return json({ version: "v1.4.0", nzb_monkey_go_version: "v0.5.0" });
+    if (url === "/api/about") return json({ version: "v1.4.0" });
     if (url === "/api/auth/logout") return json({});
     return json({ authenticated: true, username: "admin", csrf_token: "t" });
   });

@@ -1,4 +1,4 @@
-"""Minimal SABnzbd API transport (ADR 0022): `GET|POST {base}/api?mode=...&output=json&apikey=...`.
+"""Minimal SABnzbd API transport (ADR 0021): `GET|POST {base}/api?mode=...&output=json&apikey=...`.
 
 It owns everything that touches the network: URL, API key, TLS verification, no redirect, no
 environment proxy, capped response. It only ever returns a fixed diagnostic code and, on

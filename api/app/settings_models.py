@@ -31,24 +31,21 @@ from app.parse_settings import (
 from app.search_window import TIMESTAMP_MARGIN_HOURS, WINDOW_MARGIN_HOURS
 from app.validation import check_field, check_host, check_http_url
 
-MAX_CONNECTIONS = 50
+MAX_CONNECTIONS = 100
 MAX_RULES = 50
 MIN_HOURS_BACK = 1
 MIN_HOURS_FORWARD = 1
-"""nzb-monkey-go v0.5.0 replaces `hours` and `forward_hours` of 0 (or less) by 12
-(nzbdirectsearch.go:56-61): 0 is refused for both."""
+"""A margin of 0 is refused for both (R4.10)."""
 MAX_WINDOW_HOURS = 168
 """One week: beyond it the direct search would scan far more headers than useful."""
 DEFAULT_OVERVIEW_TIMEOUT = 15
-"""Seconds. Raised from nzb-monkey-go's own 5 to make aborted scans (and the upstream crash
-they can trigger, ADR 0002) less likely."""
+"""Seconds a server may stay silent on a command before its connection is dropped (R4.11)."""
 DEFAULT_OVERVIEW_RETRIES = 3
 MIN_OVERVIEW_TIMEOUT = 1
 MAX_OVERVIEW_TIMEOUT = 300
 MIN_OVERVIEW_RETRIES = 1
 MAX_OVERVIEW_RETRIES = 10
-"""nzb-monkey-go replaces 0 by 5 (timeout) and 3 (retries), nzbdirectsearch.go:64-69, so 0 is
-refused."""
+"""0 is refused for the timeout and the retries (R4.12)."""
 DEFAULT_USENET_PORT = 563
 DEFAULT_NZBGET_HOST = "nzbget"
 DEFAULT_NZBGET_PORT = 6789
@@ -56,7 +53,7 @@ DEFAULT_SABNZBD_HOST = "sabnzbd"
 DEFAULT_SABNZBD_PORT = 8080
 MAX_URL_BASE_LENGTH = 100
 ClientKind = Literal["nzbget", "sabnzbd"]
-"""The download clients Monkarr can send NZBs to; one is active at a time (ADR 0022)."""
+"""The download clients Monkarr can send NZBs to; one is active at a time (ADR 0021)."""
 DEFAULT_CLIENT: ClientKind = "nzbget"
 REVEAL_SECRETS_CONTEXT = "reveal_secrets"
 """Serialization context key: set to True to dump secrets in clear (storage only)."""
@@ -203,7 +200,7 @@ class UsenetSettings(BaseModel):
 
 NzbgetApiProfile = Literal["auto"] | NzbgetProfileId
 SabnzbdApiProfile = Literal["auto"] | SabnzbdProfileId
-"""`auto`: the API profile follows the version the client reports; else forced (ADR 0024)."""
+"""`auto`: the API profile follows the version the client reports; else forced (ADR 0023)."""
 
 
 class NzbgetSettings(BaseModel):
@@ -224,7 +221,7 @@ class NzbgetSettings(BaseModel):
 
 
 class SabnzbdSettings(BaseModel):
-    """SABnzbd instance receiving the NZB (ADR 0022): its API answers at
+    """SABnzbd instance receiving the NZB (ADR 0021): its API answers at
     `http(s)://host:port{url_base}/api` and authenticates with the full API key."""
 
     model_config = _BASE_CONFIG
@@ -242,7 +239,7 @@ class SabnzbdSettings(BaseModel):
 
 
 class DownloadClientSettings(BaseModel):
-    """Which download client receives the NZBs (ADR 0022): NZBGet by default."""
+    """Which download client receives the NZBs (ADR 0021): NZBGet by default."""
 
     model_config = _BASE_CONFIG
 
@@ -262,8 +259,8 @@ class CategorySettings(BaseModel):
 
 
 class SearchWindowSettings(BaseModel):
-    """nzb-monkey-go direct search settings (UI tab "nzb-monkey-go"): window margins in hours,
-    one pair per `--date` kind (R4.5, R4.6), and the Usenet overview request timeout (seconds)
+    """Direct search settings (UI tab "Search"): window margins in hours,
+    one pair per kind of post date (R4.5, R4.6), and the Usenet overview request timeout (seconds)
     and retries (R4.11)."""
 
     model_config = _BASE_CONFIG

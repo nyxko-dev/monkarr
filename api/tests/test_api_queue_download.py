@@ -12,7 +12,7 @@ from app.download_service import CACHE_SECONDS
 from app.services import ServiceOptions
 from app.settings_models import AppSettings
 from tests.api_support import ADMIN_PASSWORD, FakeClock
-from tests.conftest import NZBGET_PASSWORD, REFERENCE_PASSWORD, FakeBinary
+from tests.conftest import NZBGET_PASSWORD, REFERENCE_PASSWORD, FakeSearch
 from tests.net_fakes import FakeHttpServer
 from tests.nzbget_fakes import FakeNzbget, history_item, queue_item
 from tests.queue_support import (
@@ -26,7 +26,7 @@ from tests.queue_support import (
 
 NOW = datetime(2026, 1, 12, 21, 0, tzinfo=UTC)
 NZBGET_ID = 41  # what the fake NZBGet pusher answers
-DOWNLOAD_ID = str(NZBGET_ID)  # the id as the API gives it (text, ADR 0022)
+DOWNLOAD_ID = str(NZBGET_ID)  # the id as the API gives it (text, ADR 0021)
 PROGRESS_KEYS = {
     "client", "download_id", "phase", "client_status", "total_bytes", "downloaded_bytes", "remaining_bytes",
     "percent", "download_rate_bps", "eta_seconds", "health_permille", "post_stage",
@@ -48,11 +48,11 @@ def indexer(
     upstream: Upstream,
     pusher: FakePusher,
     stored_settings: AppSettings,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     nzbget: FakeNzbget,
 ) -> Indexer:
     return build_indexer(
-        client_factory, service_options, upstream, pusher, fake_binary, worker=True, nzbget=nzbget
+        client_factory, service_options, upstream, pusher, fake_search, worker=True, nzbget=nzbget
     )
 
 
@@ -113,7 +113,7 @@ def test_the_rpc_calls_use_the_nzbid_of_the_send_and_the_saved_settings(
     item_id = _sent(indexer)
     indexer.client.get(_url(item_id))
     assert nzbget.calls == [
-        ("version", []),  # read before the send, for the API profile (ADR 0024)
+        ("version", []),  # read before the send, for the API profile (ADR 0023)
         ("listgroups", [0]),
         ("history", [False]),
         ("loadlog", [NZBGET_ID, 0, 50]),
@@ -138,7 +138,7 @@ def test_an_unknown_entry_is_a_404(indexer: Indexer) -> None:
 def test_an_entry_not_sent_yet_is_a_404_download_not_found(
     indexer: Indexer, nzbget: FakeNzbget
 ) -> None:
-    indexer.binary.configure(no_nzb=True)
+    indexer.search.configure(no_nzb=True)
     item_id = launch(indexer)["id"]
     indexer.wait_status(item_id, "error")
     response = indexer.client.get(_url(item_id))
@@ -231,7 +231,7 @@ def test_the_real_transport_reads_the_progress_from_a_fake_server(
     settings: AppSettings,
     pusher: FakePusher,
     upstream: Upstream,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
 ) -> None:
     reply = {"version": "1.1", "id": 0, "result": [queue_item(NZBGET_ID, Status="PAUSED")]}
     server = FakeHttpServer(body=json.dumps(reply).encode()).start()
@@ -245,7 +245,7 @@ def test_the_real_transport_reads_the_progress_from_a_fake_server(
         )
         ConfigStore(data_dir, secret_key).save(saved)
         real = build_indexer(  # no injected transport: the real post_jsonrpc
-            client_factory, service_options, upstream, pusher, fake_binary, worker=True
+            client_factory, service_options, upstream, pusher, fake_search, worker=True
         )
         item_id = _sent(real)
         body = real.client.get(_url(item_id)).json()

@@ -1,4 +1,4 @@
-"""Settings of the download clients (ADR 0022): the active client and SABnzbd."""
+"""Settings of the download clients (ADR 0021): the active client and SABnzbd."""
 
 from collections.abc import Callable
 from pathlib import Path

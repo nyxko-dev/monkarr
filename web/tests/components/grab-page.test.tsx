@@ -137,7 +137,7 @@ describe("form prefill and launch", () => {
     expect(screen.getByRole("button", { name: "Add to queue" })).toBeEnabled();
   });
 
-  it("clears the password from the state once the run is accepted, and omits the poster", async () => {
+  it("clears the password from the state once the run is accepted, and sends the poster", async () => {
     endpoints.createQueueItem.mockResolvedValue({ id: 7 });
     const user = await prefilled();
     const pw = screen.getByLabelText(/Reference password/, { selector: "input" });
@@ -146,7 +146,7 @@ describe("form prefill and launch", () => {
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/queue?item=7"));
     const body = endpoints.createQueueItem.mock.calls[0]![0];
     expect(body.reference_password).toBe("pw-fictitious");
-    expect(body).not.toHaveProperty("poster");
+    expect(body.poster).toBe("poster@example.invalid");
     expect(body.category_label).toBe("Séries fictives");
     // The details close with the form (ADR 0018): the typed password is gone from the page.
     await waitFor(() => expect(screen.queryByDisplayValue("pw-fictitious")).toBeNull());

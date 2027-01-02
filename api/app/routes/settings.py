@@ -67,7 +67,7 @@ async def test_sabnzbd(services: ServicesDep, _: SessionDep) -> ClientTestResult
 def _with_profile(
     services: Services, kind: ClientKind, settings: AppSettings, result: ClientTestResult
 ) -> ClientTestResult:
-    """Remember the version the test read (ADR 0024) and add the API profile it resolves to.
+    """Remember the version the test read (ADR 0023) and add the API profile it resolves to.
 
     A failed test forgets the version: the next send reads it again."""
     services.clients.versions.remember(kind, settings, clean_version(result.version))

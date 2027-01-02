@@ -38,14 +38,14 @@ beforeEach(() => {
 });
 
 async function openTab(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("tab", { name: "nzb-monkey-go" }));
+  await user.click(await screen.findByRole("tab", { name: "Search" }));
   return {
     timestamp: screen.getByRole("group", { name: "With a post time" }),
     day: screen.getByRole("group", { name: "Day only" }),
   };
 }
 
-describe("nzb-monkey-go settings tab", () => {
+describe("Search settings tab", () => {
   it("shows the saved values of both groups", async () => {
     const user = userEvent.setup();
     render(<SettingsPage />);
@@ -157,11 +157,11 @@ describe("nzb-monkey-go settings tab", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 
-  it("renders in French with the same product name as tab label", async () => {
+  it("renders in French", async () => {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, "fr");
     const user = userEvent.setup();
     render(<I18nProvider><SettingsPage /></I18nProvider>);
-    await user.click(await screen.findByRole("tab", { name: "nzb-monkey-go" }));
+    await user.click(await screen.findByRole("tab", { name: "Recherche" }));
     const timestamp = screen.getByRole("group", { name: "Avec l’heure du post" });
     expect(screen.getByRole("group", { name: "Jour seul" })).toBeInTheDocument();
     expect(within(timestamp).getByLabelText(/Heures avant/)).toHaveValue(1);
@@ -238,7 +238,7 @@ describe("nzb-monkey-go settings tab", () => {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, "fr");
     const user = userEvent.setup();
     render(<I18nProvider><SettingsPage /></I18nProvider>);
-    await user.click(await screen.findByRole("tab", { name: "nzb-monkey-go" }));
+    await user.click(await screen.findByRole("tab", { name: "Recherche" }));
     const group = screen.getByRole("group", { name: "Requêtes au serveur Usenet" });
     expect(within(group).getByLabelText(/Délai des requêtes d’aperçu \(secondes\)/)).toHaveValue(15);
     expect(within(group).getByLabelText(/Nombre d’essais/)).toHaveValue(3);

@@ -69,8 +69,8 @@ describe("provider validation (R8.1)", () => {
     expect(validateProvider({ ...base, port: "65536" }, opts).port).toBe("invalid_port");
     expect(validateProvider({ ...base, port: "65535" }, opts).port).toBeUndefined();
   });
-  it("bounds connections to 1..50", () => {
-    expect(validateProvider({ ...base, connections: "51" }, opts).connections).toBe("invalid_connections");
+  it("bounds connections to 1..100", () => {
+    expect(validateProvider({ ...base, connections: "101" }, opts).connections).toBe("invalid_connections");
     expect(validateProvider({ ...base, connections: "0" }, opts).connections).toBe("invalid_connections");
   });
   it("sends an empty optional host as null", () => {
@@ -95,7 +95,7 @@ describe("categories", () => {
   });
 });
 
-describe("NZBGet API profile (ADR 0024)", () => {
+describe("NZBGet API profile (ADR 0023)", () => {
   it("shows the saved profile and sends it back", () => {
     const values = nzbgetFormFrom({ host: "nzbget", port: 6789, ssl: false, username: "u", password: { configured: true }, api_profile: "nzbget-26" });
     expect(values.apiProfile).toBe("nzbget-26");

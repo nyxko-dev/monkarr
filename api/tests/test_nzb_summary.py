@@ -103,7 +103,7 @@ def test_a_foreign_namespace_is_refused() -> None:
     assert _code(sample_nzb(namespace="http://other.invalid/ns").encode()) == "nzb_invalid"
 
 
-def test_the_standard_nzb_doctype_written_by_the_binary_is_accepted() -> None:
+def test_the_standard_nzb_doctype_written_by_the_search_is_accepted() -> None:
     assert CANONICAL_DOCTYPE.decode() in sample_nzb()
     assert _summary(sample_nzb()).file_count == 2
 

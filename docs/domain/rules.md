@@ -4,13 +4,13 @@ All example data is fictitious; addresses use `.invalid`.
 
 ## R1 — Search fields
 
-- **R1.1** The subject, at least one group and the post date are mandatory for a search, whatever its source (screenshot, forum text or fields typed by hand). An NZB file needs no search and none of these fields (R22). The reference password is **optional** (a release may have none, ADR 0001): absent, `null` or empty means "no password" and nothing password-related is passed on (no `--password` argument, no `*unpack:password` parameter, `reference_password_set` is `false`).
+- **R1.1** The subject, at least one group and the post date are mandatory for a search, whatever its source (screenshot, forum text or fields typed by hand). An NZB file needs no search and none of these fields (R22). The reference password is **optional** (a release may have none, ADR 0001): absent, `null` or empty means "no password" and nothing password-related is passed on (no `password` meta in the NZB, no `*unpack:password` parameter, `reference_password_set` is `false`).
 - **R1.2** The release defaults to the subject if it is absent or empty.
 - **R1.3** Each text field is at most 300 characters long and contains no control characters. The source text (pasted or OCR) allows line breaks and tabs and is at most 20,000 characters long.
 - **R1.4** The category target belongs to the allowlist `sonarr` / `radarr` / `none`; `none` by default.
-- **R1.5** On a run request, the post date is strictly `DD.MM.YYYY` (two-digit day and month, year 19xx/20xx, the binary's own format); the post age is not a run field (it only serves to prefill the date).
+- **R1.5** On a run request, the post date is strictly `DD.MM.YYYY` (two-digit day and month, year 19xx/20xx); the post age is not a run field (it only serves to prefill the date).
 - **R1.6** Error messages never echo the entered value. The API serializes validation errors without the input (`include_input=False`).
-- **R1.7** The poster is displayed but never passed on: nzb-monkey-go v0.5.0 has no poster option (see ADR 0002).
+- **R1.7** The poster (author of the post) is optional. It is a tie-breaker only: when several candidate posts match the name, the search ranks first the posts whose author contains it (R24.9); it never refuses a post. A search request carries it (`RunRequest.poster`, at most 300 characters, no control character like the other text fields, R1.3), the new download page sends the one read from the source, and a queue entry stores it (`rss_items.poster`): a manual entry the one of its request, an RSS item the one its feed mapping reads (R14.25), an NZB file entry none (no search). It is not a secret, but it is shown nowhere else than the poster line of step ②.
 - **R1.8** When there is a reference password it is passed exactly as typed: it is never trimmed or otherwise altered (only a non-empty but blank password, i.e. spaces only, is refused). Plain text fields are trimmed.
 
 ## R2 — Groups
@@ -49,14 +49,14 @@ All example data is fictitious; addresses use `.invalid`.
 - **R4.2** Dates read by the parser: `DD.MM.YYYY` (or `/`, `-`), `YYYY-MM-DD`, with an optional `HH:MM` time. A time is kept as a wall-clock `post_time` (`HH:MM`, no time zone: the browser reads it in its own zone, R4.6). In an NZBLNK, `d` also accepts a Unix timestamp (kept exactly as `post_timestamp` when it has 10 digits). Dates without a time zone are interpreted as UTC.
 - **R4.3** The parser prefills the post day by priority: NZBLNK `d`, else a date label, else deduced from the age: UTC day of `now - age` (e.g. « 41 jours, 07h00m » on 2026-01-15 12:00 UTC → `05.12.2025`). The post time is prefilled independently, by priority (ADR 0003): NZBLNK `d` given as a Unix timestamp → `post_timestamp` (exact); else a date label with a time → `post_time`; else a parsed age → `post_timestamp = now - age` rounded down to the minute, with the warning `post_time_from_age` (R4.7). Pasted text and screenshots behave the same (R3.11 only concerns the subject).
 - **R4.4** A post day later than the UTC day of now plus one day (tolerance for the user's time zone) is refused (`400 post_date_in_future`). A post timestamp later than now plus one hour (clock skew) is refused the same way, with the same code.
-- **R4.5** Without a post timestamp, the post day is passed as `--date DD.MM.YYYY`. The binary reads it as midnight UTC (it runs with `TZ=UTC`) and adds the 24 h of the day itself; Monkarr adds a margin on each side (`hours`, `forward_hours`; `day_hours_back` / `day_hours_forward` in the settings, default 6 h each, R4.9): with the defaults the scan covers day − 6 h to day + 30 h. There is no default window: without a post date no search is launched.
-- **R4.6** With a post timestamp (`RunRequest.post_timestamp`, Unix seconds UTC, converted by the browser from the user's local date and time), it is passed as `--date <timestamp>` with `hours` and `forward_hours` taken from the settings (`timestamp_hours_back` / `timestamp_hours_forward`, default 1 h each, `TIMESTAMP_MARGIN_HOURS`, R4.9): with the defaults the scan covers timestamp − 1 h to timestamp + 1 h. The binary adds no 24 h for a timestamp. `post_date` stays mandatory.
+- **R4.5** Without a post timestamp, the search window is the post day: from midnight UTC of that day minus `day_hours_back` to midnight UTC of the next day plus `day_hours_forward` (the margins of R4.9, default 6 h each: day − 6 h to day + 30 h). The reference moment of the post is noon UTC of that day. There is no default window: without a post date no search is launched.
+- **R4.6** With a post timestamp (`RunRequest.post_timestamp`, Unix seconds UTC, converted by the browser from the user's local date and time), the window is `timestamp − timestamp_hours_back` to `timestamp + timestamp_hours_forward` (margins of R4.9, default 1 h each) and the timestamp is the reference moment; no extra 24 h is added. `post_date` stays mandatory.
 - **R4.7** A time deduced from the post age is an estimate: the parser always flags it with the warning `post_time_from_age` so the user checks it. A date label without a time (or an NZBLNK day) keeps its day; the age timestamp is only provided if its UTC day is at most one day from that day, otherwise no timestamp is provided (no extra warning). A date label with a time, or an NZBLNK timestamp, wins over the age (no warning).
-- **R4.8** A post timestamp must be an integer within the binary's own range, 1 000 000 000 to 9 999 999 999 (`^[1-9]\d{9}$`), else `422` with the error type `post_timestamp_out_of_range`; and the UTC day of the timestamp must be at most one day from `post_date` (local day versus UTC day), else `422` with the error type `post_timestamp_mismatch`. The error `details[].type` carries these codes.
-- **R4.9** The margins of the search window are settings (`search_window`, ADR 0003): `timestamp_hours_back` and `timestamp_hours_forward` (with a post time, defaults 1 and 1), `day_hours_back` and `day_hours_forward` (day only, defaults 6 and 6). They are read from the saved settings when a run is launched and written as `hours` / `forward_hours`. A missing value reads as its default. The section holds no secret: the public view shows the values.
-- **R4.10** Bounds of the margins: hours before and hours after 1 to 168 (nzb-monkey-go replaces `hours = 0` and `forward_hours = 0` by 12, `nzbdirectsearch.go:56-61`, so 0 is refused); whole numbers only. A margin of 0 saved earlier reads as 1 (database migration v4). A partial update keeps the margins it does not mention; an invalid value is a `422` that does not echo it, and nothing is saved.
-- **R4.11** The Usenet overview requests of the direct search are settings too (`search_window.overview_timeout`, default 15 s, and `search_window.overview_retries`, default 3; ADR 0002), written as `overview_timeout` / `overview_retries` in `[directsearch]`. They are read at launch time; a missing value reads as its default. The default timeout is higher than nzb-monkey-go's own 5 s to make aborted scans, and the upstream crash they can trigger, less likely (mitigation, not a fix).
-- **R4.12** Bounds: overview timeout 1 to 300 seconds, overview retries 1 to 10, whole numbers; 0 is refused because nzb-monkey-go replaces `overview_timeout = 0` by 5 and `overview_retries = 0` by 3 (`nzbdirectsearch.go:64-69`). Same error behaviour as R4.10 (`422`, value not echoed, nothing saved, partial update keeps the others). The number of connections stays in the Usenet settings (R8.1).
+- **R4.8** A post timestamp must be an integer of ten digits, 1 000 000 000 to 9 999 999 999 (`^[1-9]\d{9}$`), else `422` with the error type `post_timestamp_out_of_range`; and the UTC day of the timestamp must be at most one day from `post_date` (local day versus UTC day), else `422` with the error type `post_timestamp_mismatch`. The error `details[].type` carries these codes.
+- **R4.9** The margins of the search window are settings (`search_window`, ADR 0003): `timestamp_hours_back` and `timestamp_hours_forward` (with a post time, defaults 1 and 1), `day_hours_back` and `day_hours_forward` (day only, defaults 6 and 6). They are read from the saved settings when a run is launched; they only bound the search, which turns them into article numbers (R24.2). A missing value reads as its default. The section holds no secret: the public view shows the values.
+- **R4.10** Bounds of the margins: hours before and hours after 1 to 168; whole numbers only (0 is refused). A margin of 0 saved earlier reads as 1 (database migration v4). A partial update keeps the margins it does not mention; an invalid value is a `422` that does not echo it, and nothing is saved.
+- **R4.11** The Usenet requests of the search are settings too (`search_window.overview_timeout`, default 15 s, and `search_window.overview_retries`, default 3; ADR 0002): the timeout is how long a server may stay silent on a command before its connection is dropped, and the retries are how many times a command is tried, each time on another connection (R24.11). They are read at launch time; a missing value reads as its default.
+- **R4.12** Bounds: overview timeout 1 to 300 seconds, overview retries 1 to 10, whole numbers; 0 is refused. Same error behaviour as R4.10 (`422`, value not echoed, nothing saved, partial update keeps the others). The number of connections stays in the Usenet settings (R8.1).
 
 ## R5 — Categories
 
@@ -65,25 +65,25 @@ All example data is fictitious; addresses use `.invalid`.
 - **R5.3** An unknown label is never classified automatically: the target is left for the user to choose.
 - **R5.4** The client category (NZBGet or SABnzbd, R23.4) is the one from the rule matching the forum label passed at launch (`category_label`) if that rule specifies one and targets the chosen target, otherwise the name configured for Sonarr/Radarr; `none` or an empty name → sent without a category.
 
-## R6 — Running nzb-monkey-go and NZB retrieval
+## R6 — Search runs and NZB retrieval
 
-- **R6.1** Direct search only: `directsearch = 1`, `nzbindex`, `nzbking`, `binsearch`, `easynews` set to `0`. The binary only retrieves the NZB (R6.11). The configuration only uses verified keys (ADR 0002); `success_wait_time` / `error_wait_time` are set to `1` (the value `0` is ignored by the binary).
-- **R6.2** Generation is refused if the Usenet provider is incomplete (host, user, password). No fallback to another engine.
-- **R6.3** A configuration value containing a double quote, a backslash or a control character is refused (no escaping: the binary's escape handling is not verified), which prevents injection of keys or sections.
-- **R6.4** Arguments form a list, without a shell. `--date` is always passed (without it, the direct search is skipped); `--category` only if a category is resolved; `--password` only if there is a reference password (R1.1; the binary only uses the value when it is non-empty, verified in v0.5.0); the poster is never passed.
-- **R6.5** Only one run at a time (Usenet connection quota, `one_instance_only`). The queue worker is the only starter of runs (R16.1, ADR 0013): it handles one entry at a time, so a second run can never start.
-- **R6.6** Minimal environment (`HOME` = the run's temporary directory, `PATH`, `TZ=UTC`). The directory (0700, with its `nzb/` sub-directory) and `config.txt` (0600) are deleted in every case: success, failure, timeout, cancellation.
-- **R6.7** Configurable maximum duration (15 min by default); cancellation by SIGTERM then SIGKILL after a grace period. Exit code `0` = success if it also left exactly one valid NZB (R6.12, R6.13), anything else = failure.
+- **R6.1** Direct search only: a run reads the headers of the Usenet server itself (R24) and never uses a search engine website or an indexer. There is no fallback to another engine.
+- **R6.2** A run is refused if the Usenet provider is incomplete (host, user, password): the entry fails with `usenet_not_configured` before anything is opened, and the launch route answers 409. 
+- **R6.3** The Usenet credentials are only sent to the server (`AUTHINFO`), never written in a file, an error or a log; an NNTP command containing a line break is never sent (no command injection), and the reply text of the server never reaches an error or a log.
+- **R6.4** A run is built from the validated fields of R1 and the settings read at launch time (R4.9, R8.1): subject, release title, groups in order, optional reference password, window, and the client category that only serves the send (R5.4). A post day or timestamp in the future is refused before the run (R4.4).
+- **R6.5** Only one run at a time (Usenet connection quota). The queue worker is the only starter of runs (R16.1, ADR 0013): it handles one entry at a time, so a second run can never start.
+- **R6.6** A run starts no process and writes nothing to disk: its connections and the NZB live in memory. Every connection is closed in every case: success, failure, timeout, cancellation.
+- **R6.7** Configurable maximum duration (15 min by default, `MONKARR_RUN_TIMEOUT_SECONDS`): a run over it stops and ends `timeout`; cancelling the entry cancels the run at once, which closes its connections. A run ends `succeeded` only with an NZB that passes R6.13.
 - **R6.8** A run has a random identifier, recorded as the `run_id` of its queue entry and used only to stop it when the entry is cancelled (R16.6). No route reads or follows a run: its output is the entry's log (R17.2).
 - **R6.9** A run ends `succeeded`, `failed`, `timeout` or `cancelled`; the worker turns that into the entry's status and error code (R16.4) and the log ends with a fixed line (R17.2).
-- **R6.10** Each group is a separate argument after `--group` (`--group g1 g2`). The binary reads a list: a single `"g1 g2"` argument is searched as **one** group named `g1 g2`, so only the first group is really scanned (verified on v0.5.0).
-- **R6.11** The binary only retrieves the NZB: `target = "EXECUTE"` with `nzbsavepath` = an existing private directory (0700) inside the run directory, `passtofile = false` (the password would end up in the file name), `passtoclipboard`, `category_folder`, `save_as_zip`, `clean_up_enable` false, `dontexecute = true`. The configuration has no `[NZBGET]` section: the NZBGet credentials never reach the binary. Nothing is sent to NZBGet by the binary.
-- **R6.12** After a successful exit, exactly one regular `*.nzb` file must be in that directory (not a symlink, not a FIFO or directory, at most 64 MiB). It is read in memory and deleted at once. Zero files, several files, an unsafe or oversized file make the run `failed` with a code (`nzb_missing`, `nzb_multiple`, `nzb_unsafe`, `nzb_too_large`); the run directory is deleted in every case.
-- **R6.13** The NZB is parsed with a size cap; any DOCTYPE or entity declaration is refused, except one external DOCTYPE header before the root, whatever its name and identifiers (`<!DOCTYPE nzb>`, `PUBLIC "<id>" "<url>"` or `SYSTEM "<url>"`, any value), as long as it has no internal subset `[...]`: it is cut off before parsing and its DTD is never fetched; an internal subset, an entity declaration or a second DOCTYPE is refused; the namespace `http://www.newzbin.com/DTD/2003/nzb` (or its `https://` spelling) is optional. It applies to a found NZB and to an NZB file provided by the user (R22.2). An invalid NZB makes the run `failed` with a code (`nzb_invalid`, `nzb_forbidden_xml`) and nothing is sent.
+- **R6.10** The groups are searched one by one, in the order given, each selected by its own `GROUP` command (R24.10); a group name never holds a space (R2.2).
+- **R6.11** The search only retrieves the NZB: it is built in memory and returned to the worker, which sends it (R16.3). The search never contacts a download client; the reference password is only written in the `password` meta of the NZB (R24.12), never in a log.
+- **R6.12** The NZB is at most 64 MiB (`MAX_NZB_BYTES`); a larger one makes the run `failed` ("Search failed: The NZB is too large").
+- **R6.13** The NZB is parsed with a size cap; any DOCTYPE or entity declaration is refused, except one external DOCTYPE header before the root, whatever its name and identifiers (`<!DOCTYPE nzb>`, `PUBLIC "<id>" "<url>"` or `SYSTEM "<url>"`, any value), as long as it has no internal subset `[...]`: it is cut off before parsing and its DTD is never fetched; an internal subset, an entity declaration or a second DOCTYPE is refused; the namespace `http://www.newzbin.com/DTD/2003/nzb` (or its `https://` spelling) is optional. It applies to a found NZB and to an NZB file provided by the user (R22.2). An invalid NZB makes the run `failed` with a code (`nzb_invalid`, `nzb_forbidden_xml`) and nothing is sent; the NZB the search writes has the canonical header (R24.12).
 
 ## R7 — Secrets
 
-- **R7.1** The binary's output is sanitized **before** it is stored in the entry log: ANSI sequences and control characters removed, each secret (reference password when there is one, Usenet and NZBGet credentials, the SABnzbd API key; an empty value is never treated as a secret) and its URL-encoded variants replaced by `•••••`, every `Password:` line fully masked, lines capped at 500 characters, « Ending program in » countdown removed.
+- **R7.1** Every line of a run is sanitized **before** it is stored in the entry log: ANSI sequences and control characters removed, each secret (reference password when there is one, Usenet credentials; an empty value is never treated as a secret) and its URL-encoded variants replaced by `•••••`, lines capped at 500 characters. The lines of the search are fixed formats that hold no secret in the first place (R24.13); the masking is a second line of defense.
 - **R7.2** Settings live in the SQLite database `monkarr.db` (ADR 0004), one row per field. Every secret (`usenet.password`, `nzbget.password`, `sabnzbd.api_key`; `SECRET_FIELDS`) is encrypted on its own (Fernet) with `MONKARR_SECRET_KEY`, which is mandatory: never generated implicitly, clear error if missing, invalid or not matching the stored data (a canary row detects a wrong key even when no secret is stored). A secret never appears in clear on disk.
 - **R7.3** `monkarr.db` is 0600 within a 0700 directory, written in transactions (a failed write rolls back); default values for every field or section that has no row.
 - **R7.4** Write-only secrets: absent or `None` keeps the value, a value replaces it, `clear_password` deletes it (both together are refused). The public view only returns `configured: true/false`.
@@ -93,7 +93,7 @@ All example data is fictitious; addresses use `.invalid`.
 
 ## R8 — Settings
 
-- **R8.1** Host: hostname or IP address, without scheme, port or space; port 1 to 65535; connections 1 to 50.
+- **R8.1** Host: hostname or IP address, without scheme, port or space; port 1 to 65535; connections 1 to 100.
 - **R8.2** Default values: Usenet port 563, SSL enabled, 4 connections, search window margins 1 h / 1 h with a post time and 6 h / 6 h for a day only (R4.9), overview timeout 15 s and 3 retries (R4.11); active download client NZBGet (R23.1); NZBGet `nzbget:6789`, without SSL; SABnzbd `sabnzbd:8080`, without SSL, no URL base (R23.2); categories `tv` (Sonarr) and `movies` (Radarr); R5.1 rules.
 - **R8.3** Settings validation errors never echo the entered value.
 - **R8.4** Settings sections `labels` and `exclusions` (R3.12 to R3.16) are replaced as a whole by an update (a part missing is a 422 `missing`); an update of another section keeps them. A saved change of the exclusions makes the next refresh of every feed read it again (R14.22).
@@ -139,8 +139,8 @@ All example data is fictitious; addresses use `.invalid`.
 
 - **R13.1** Launching a manual search is `POST /api/queue` (session and CSRF): the body is a search request (`subject`, `title`, `groups`, `reference_password`, `post_date`, `post_timestamp`, `category_target`, `category_label`, `client_category`; R1, R2, R4.8 apply with the same 422 locations and error types) plus `priority` (strict boolean, default `false`). It answers 201 with the created `QueueItem` (R16.8).
 - **R13.2** Refusals before anything is stored: 400 `post_date_in_future` (post day or time in the future, R4.4); 409 `usenet_not_configured` (the Usenet provider is incomplete, R6.2); 409 `client_not_configured` (the active download client is not configured, R23.5: for NZBGet no user name saved, since the host and port have defaults and NZBGet ships with authentication on; for SABnzbd no API key saved). A refused launch stores nothing and never echoes the password.
-- **R13.3** A launched search is stored as a `queued` entry of source `manual`, without feed, at its first attempt, with its subject (`filename`), release (`release_name`, default the subject), groups, post day, optional post time, category target and label, optional forced NZBGet category and priority. The password is sealed with `MONKARR_SECRET_KEY` (`password_enc`) and kept until the entry is purged; empty means none.
-- **R13.4** The worker searches a manual entry with the stored fields exactly as a search request would (subject, title, groups, password, `--date` and window of R4.5/R4.6, category of R5.4 or the forced one) and sends the NZB it finds to NZBGet at once, without review (same append as R16.3: `*unpack:password` only if there is a password). The entry becomes `sent_to_client` with the NZBGet id only after NZBGet confirmed.
+- **R13.3** A launched search is stored as a `queued` entry of source `manual`, without feed, at its first attempt, with its subject (`filename`), release (`release_name`, default the subject), groups, post day, optional post time, category target and label, optional forced NZBGet category, optional poster (R1.7) and priority. The password is sealed with `MONKARR_SECRET_KEY` (`password_enc`) and kept until the entry is purged; empty means none.
+- **R13.4** The worker searches a manual entry with the stored fields exactly as a search request would (subject, title, groups, password, poster, window of R4.5/R4.6, category of R5.4 or the forced one) and sends the NZB it finds to NZBGet at once, without review (same append as R16.3: `*unpack:password` only if there is a password). The entry becomes `sent_to_client` with the NZBGet id only after NZBGet confirmed.
 - **R13.5** A manual entry is never visible to the Newznab API: not listed by any search, and its id is a 404 on the trigger route (it is never re-queued by it).
 - **R13.6** A manual entry is persistent: it survives a restart (R16.5), can be cancelled, retried and removed like an RSS item (R16.6), and keeps its priority when retried.
 - **R13.7** (web) The new download page (`/grab`) is titled "New download" with a short text under the title saying the request joins the queue, is searched live directly in the Usenet groups (an NZB file needs no search) and sent to NZBGet without review. It has two steps shown by a horizontal stepper (ADR 0018): numbered circles joined by a line, each a button with its title and a one-line summary — "① Source" and "② Post details", or "② NZB file details" for an NZB file. Only the panel of the current step is shown: ① on a muted panel, ② on a card edged with the primary colour ending in "Add to queue" (ADR 0007). ① is current first; once a source is read, ② becomes current and ① shows a check with its summary (kind of source and number of detected fields, or the NZB file name); a click on a step of the stepper shows it again, values kept. ② shows "Provide a source in step 1, or type the fields by hand." and cannot be shown before a source is read or the fields are typed by hand. "Add to queue" posts to the queue, clears both steps, goes back to ① and opens the Queue page with the new entry expanded (`/queue?item=<id>`); nothing of the reference password is kept by the browser; a refusal keeps the steps and shows the error (a 409 offers a link to Settings). The "Jump the queue" switch is off by default, sends `priority` and goes back to off after a launch.
@@ -164,17 +164,18 @@ All example data is fictitious; addresses use `.invalid`.
 - **R14.11** Deleting a feed deletes all its items (indexed items, queue and history entries, hidden or not) with their log lines, and the refresher forgets the feed's last check, mapping and exclusions; items of other feeds and manual entries are kept. It is refused with 409 `feed_busy` while one of its items is `searching` or `sending`. Items `indexed` and not seen for 30 days are purged; `queued`, `searching`, `sending` (and finished items) never are.
 - **R14.12** The indexer API key is generated by `POST /api/settings/indexer/api-key` (random, URL-safe), returned that once, stored only as its SHA-256 hash and compared in constant time; generating a new one invalidates the previous one. Without a configured key nothing verifies.
 - **R14.13** Settings section `indexer`: `public_url` (http/https, no credentials, query or fragment; trailing `/` dropped), `rss_cache_seconds` (whole number 30 to 86400, default 300); missing values read as these defaults; the public view only says `api_key_configured`.
-- **R14.14** Each feed has a **field mapping** (ADR 0015): `{field: [source, ...]}` for the 12 fields `subject`, `release`, `groups`, `password`, `pub_date`, `title`, `guid`, `link`, `category`, `language`, `subtitles`, `size`. The default mapping is the behaviour of R14.5 (`filename`; `release`, `title`; `group`; `password`; `pubDate`; `title`; `guid`; `link`; `category`; `language`; `subtitles`) plus `size`, `enclosure@length` for the size (R14.24), so a feed created without a mapping reads RSS items with these names. It is stored as JSON in `rss_feeds.mapping` (NULL = default; the default mapping is stored as NULL; an unreadable value reads as the default).
+- **R14.14** Each feed has a **field mapping** (ADR 0015): `{field: [source, ...]}` for the 13 fields `subject`, `release`, `groups`, `password`, `pub_date`, `title`, `guid`, `link`, `category`, `language`, `subtitles`, `size`, `poster`. The default mapping is the behaviour of R14.5 (`filename`; `release`, `title`; `group`; `password`; `pubDate`; `title`; `guid`; `link`; `category`; `language`; `subtitles`) plus `size`, `enclosure@length` for the size (R14.24) and `author`, `dc:creator` for the poster (R14.25), so a feed created without a mapping reads RSS items with these names. It is stored as JSON in `rss_feeds.mapping` (NULL = default; the default mapping is stored as NULL; an unreadable value reads as the default).
 - **R14.15** Validation (422, errors located on `["body","mapping",<field>]` or `[..., <field>, <index>]`, never echoing a source): `mapping_required` (subject, release, groups or pub_date without any source; the password is optional, as in a manual search, and never listed in `missing`), `mapping_too_many_sources` (more than 5 on a field), `mapping_invalid_source` (not matching the grammar or longer than 200 characters); a given mapping must contain every field (`missing`) and no unknown one (`extra_forbidden`); `mapping: null` is refused. Absent `mapping`: defaults on create, unchanged on update.
 - **R14.16** Source grammar: `[prefix:]name`, `[prefix:]name@attr`, `[prefix:]name[attr=value]@attr`, matched against the direct children of `<item>`; element names are compared ignoring case, attribute names and filter values exactly. A prefix is resolved to a namespace URI with the `xmlns:` declarations of the document (any prefix bound to the same URI works; an unknown prefix matches nothing); a name without prefix matches only an element without namespace.
 - **R14.17** Sources are tried in order and the first giving a non-empty value wins. For `groups`, all matching elements of the first source that has a value are taken, split on commas, semicolons and whitespace, normalized and deduplicated (R14.5). `pub_date` accepts RFC 822 and ISO 8601 (a date without zone is UTC; an invalid one gives no date and a warning). The release is mandatory to keep an item (skipped with a warning otherwise); the display title falls back to the release.
 - **R14.18** The password is removed from the stored `raw_xml` wherever the mapping reads it: the element, or the attribute of the matched element (every password source); an element named `password` is also dropped as a safety net.
 - **R14.19** Changing the mapping of a feed makes the next refresh fetch the feed again even inside the cache duration (also after a restart) and re-parse the items still in the feed: values are updated, status and queue data are kept. A change of the guid/link mapping that changes an item's dedup key creates new `indexed` items (the old ones are purged when stale).
 - **R14.20** `POST /api/rss/feeds/test` reads the feed with the mapping of the request (else that of `feed_id`, else the default). Besides the existing keys, the result has `available_sources` (distinct sources of the first 20 items, at most 100, sorted) and each item has `fields` (password as a boolean only), `matched` (the source that produced each value, null when none, never a value) and `missing` (required fields without value).
-- **R14.21** The exclusions of R3.14 apply to the RSS values **after the field mapping**: subject, release, title, each group, category, language and subtitles. They never apply to the password, the publication date, the guid, the link or the stored `raw_xml`. A release left empty skips the item (R14.17); a title left empty falls back to the release; a subject, category, language or subtitles left empty is absent; a group left empty or invalid is dropped. The dedup key is computed from the values **before** the exclusions, so changing the list never turns a known item into a new one. The feed test (R14.20) shows the values as mapped, without the exclusions.
+- **R14.21** The exclusions of R3.14 apply to the RSS values **after the field mapping**: subject, release, title, each group, category, language and subtitles. They never apply to the password, the poster, the publication date, the guid, the link or the stored `raw_xml`. A release left empty skips the item (R14.17); a title left empty falls back to the release; a subject, category, language or subtitles left empty is absent; a group left empty or invalid is dropped. The dedup key is computed from the values **before** the exclusions, so changing the list never turns a known item into a new one. The feed test (R14.20) shows the values as mapped, without the exclusions.
 - **R14.22** A saved change of the exclusions makes the next refresh of every feed fetch it again even inside the cache duration (also after a restart: the check dates are forgotten) and re-parse the items still in the feed: values are updated, status and queue data are kept, queue entries already created keep their values. Saving the same list changes nothing.
 - **R14.23** Each `Feed` of the API carries `item_stats` = `{total, indexed, active, sent, failed}`: the number of its items in the database, then by stage (`indexed`; `queued`, `searching` or `sending`; `sent_to_client`; `error` or `cancelled`), entries hidden from the queue view included, manual entries never. (web) The Feeds page shows an "Entries" column: the total, then each non-empty stage; the delete confirmation says how many entries are deleted with the feed.
 - **R14.24** The optional mapping field `size` gives the file size of an item: the first source (in order) whose value reads as a size wins; a value that is not a size, or a size of 0 (an enclosure `length="0"`), moves on to the next source. A plain number is bytes (thousands may be separated by spaces; no fraction); a number followed by `B`, `KB`/`MB`/`GB`/`TB`, `KiB`/`MiB`/`GiB`/`TiB`, `K`/`M`/`G`/`T`, or the French `o`/`Ko`/`Mo`/`Go`/`To` (case ignored, decimal point or comma) is converted in base 1024 and rounded down to whole bytes; above 1 PiB is no size. It is stored as `rss_items.size` (bytes, NULL = unknown), updated at each refresh, never touched by the exclusions; the feed test shows it as bytes (`fields.size`, the UI in readable units). Without a size nothing is advertised (R15.5).
+- **R14.25** The optional mapping field `poster` gives the author of an item: the first source (in order) with a non-empty value wins, read as is (at most 300 characters, control characters removed) and never changed by the exclusions (R14.21). The default sources are `author`, then `dc:creator` (the `dc` prefix is resolved from the namespace declarations of the document, R14.16). It is stored with the item (`rss_items.poster`) and handed to the search as a tie-breaker (R1.7); an item without author has none.
 
 ## R15 — Newznab API and trigger (ADR 0012)
 
@@ -189,9 +190,9 @@ All example data is fictitious; addresses use `.invalid`.
 ## R16 — Queue worker and API (ADR 0013)
 
 - **R16.1** Order: the worker takes the `queued` entry with the highest `priority`, then the oldest `triggered_at`, then the lowest id. A priority entry never interrupts the entry in progress: it goes right after it, before the older waiting entries. A retried entry keeps its priority. The worker is the only starter of runs (R6.5).
-- **R16.2** The worker (one asyncio task of the application) takes the next `queued` entry (R16.1), moves it to `searching` and runs the usual search with the runner (no browser session is involved: a run can only be stopped by cancelling its entry). RSS item: `filename` -> subject, `release_name` -> title, groups -> groups, the decrypted `password` -> reference password (none if absent), the publication time -> post timestamp and its UTC day -> post day (the "with a post time" window of R4), the feed's target -> category target, the feed's NZBGet category else the Settings category of that target -> NZBGet category. Manual entry: R13.4. NZB file entry: R22.9. It never logs a name, a password or an exception text.
-- **R16.3** When the search found an NZB the worker moves the item to `sending` and sends it to the active download client (R23.3; SABnzbd: R23.4). NZBGet: JSON-RPC `append`, same parameters as nzb-monkey-go: file name `title.nzb`, category, priority 0, not at top, not paused, no dupe key, score 0, mode `ALL` (`FORCE` for a forced re-download, R16.10), `*unpack:password` = the reference password only when there is one, else an empty object, without review; the item becomes `sent_to_client` with the client and its id only after the client confirmed (NZBGet: result > 0). The NZB and the password held in memory are dropped whatever the outcome. Items are processed one at a time; a failed item never blocks the next.
-- **R16.4** An item that fails becomes `error` with a code and a fixed message (never an exception or server text): `item_incomplete` (R15.6), `no_post_date` (no publication date), `item_invalid` (item data refused by the search validation), `post_date_in_future`, `usenet_not_configured` (checked before the binary starts), `nzb_not_found` (no NZB found, "No results", or the run ended without an NZB file), `search_failed` (the binary could not start, exited with an error or an internal error), `search_timeout` (the run time limit), `client_failed` (the download client refused or was unreachable), `client_not_configured` (the entry's client is not configured, checked before any send), `interrupted` (the run was cancelled without the item being cancelled), `internal_error`.
+- **R16.2** The worker (one asyncio task of the application) takes the next `queued` entry (R16.1), moves it to `searching` and runs the search with the search engine (R24; no browser session is involved: a run can only be stopped by cancelling its entry). RSS item: `filename` -> subject, `release_name` -> title, groups -> groups, the decrypted `password` -> reference password (none if absent), the publication time -> post timestamp and its UTC day -> post day (the "with a post time" window of R4), the feed's target -> category target, the feed's NZBGet category else the Settings category of that target -> NZBGet category. Manual entry: R13.4. NZB file entry: R22.9. It never logs a name, a password or an exception text.
+- **R16.3** When the search found an NZB the worker moves the item to `sending` and sends it to the active download client (R23.3; SABnzbd: R23.4). NZBGet: JSON-RPC `append`, parameters: file name `title.nzb`, category, priority 0, not at top, not paused, no dupe key, score 0, mode `ALL` (`FORCE` for a forced re-download, R16.10), `*unpack:password` = the reference password only when there is one, else an empty object, without review; the item becomes `sent_to_client` with the client and its id only after the client confirmed (NZBGet: result > 0). The NZB and the password held in memory are dropped whatever the outcome. Items are processed one at a time; a failed item never blocks the next.
+- **R16.4** An item that fails becomes `error` with a code and a fixed message (never an exception or server text): `item_incomplete` (R15.6), `no_post_date` (no publication date), `item_invalid` (item data refused by the search validation), `post_date_in_future`, `usenet_not_configured` (checked before the search starts), `nzb_not_found` (no complete or acceptable post in the window: the run ended "No results found"), `search_failed` (the search failed: refused credentials, unreachable server, a request that kept failing after its retries, an invalid or oversized NZB, an internal error), `search_timeout` (the run time limit), `client_failed` (the download client refused or was unreachable), `client_not_configured` (the entry's client is not configured, checked before any send), `interrupted` (the run was cancelled without the item being cancelled), `internal_error`.
 - **R16.5** At startup items left `searching` or `sending` return to `queued` (run and error cleared, `triggered_at` and attempts kept): the search starts over. If the crash happened after NZBGet accepted the NZB but before the item was updated, it may be sent twice; NZBGet's duplicate check is the safety net. Items `queued`, `error`, `sent_to_client` and `cancelled` are left alone.
 - **R16.6** Queue API (session and CSRF): `GET /api/queue` lists the visible items (not `indexed`, not removed), most recently triggered first, at most 200, with the `QueueItem` shape of R16.8 (category target and NZBGet category are the feed's, the NZBGet category defaulting to the Settings category of the target); no password. `POST /api/queue/{id}/retry`: `error`/`cancelled` -> `queued` (attempts + 1), else 409 `queue_item_not_retryable`. `POST /api/queue/{id}/redownload`: R16.9. `POST /api/queue/{id}/cancel`: `queued` -> `cancelled`; `searching` -> `cancelled` first, then its run is stopped (the worker never overwrites it); `sending` -> `cancelled` (R16.13); `sent_to_client` -> its download is stopped in NZBGet first (R16.14); finished items -> 409 `queue_item_not_cancellable`. `DELETE /api/queue/{id}`: `sent_to_client`/`error`/`cancelled` -> 204, the item is hidden (`hidden_at`) and kept until the purge, else 409 `queue_item_not_removable`; a trigger or retry brings a failed or cancelled one back. `GET /api/queue/{id}/download`: the progress (R19) of an item `sent_to_client`, or `cancelled` with an NZBGet id (a stopped download, R16.14), else 404 `download_not_found`. An unknown, `indexed` or removed item is 404 `queue_item_not_found` everywhere.
 - **R16.7** Every queue transition is one conditional write (the expected status is in the `WHERE`): a cancel racing the worker, a double trigger or a restart can never leave two winners; `sent_to_client` is only written from `sending`; a stopped download is only written `cancelled` for the NZBGet id it was sent with.
@@ -206,11 +207,11 @@ All example data is fictitious; addresses use `.invalid`.
 
 ## R17 — Queue steps and logs (ADR 0013)
 
-- **R17.1** (web) An entry shows its step: `queued`, `searching`, `sending`, `downloading` (status `sent_to_client` while the NZBGet phase is not final, or before its first answer), `done` (final NZBGet phase); an error or a cancellation stops at the step where it happened (an entry that never started stops at `queued`; a cancelled entry stops at `downloading` once NZBGet received its NZB, at `sending` when it was cancelled while sent, ADR 0020). An NZB file entry has no `searching` step: its short `searching` status, and an error or a cancellation after it started, show on `sending`. NZBGet is only asked about an entry that was sent. The expanded entry shows its groups, then its steps as a bar (Queued › Searching › Sending › Downloading › Done) where every reached step is a button: the details of the step in progress (running, stopped, else the last reached) are open, a click on another reached step shows its details instead and a click on the open one closes them (one at a time); queued, searching and sending show the nzb-monkey-go log, downloading and done the NZBGet progress (for a stopped download, where it stopped).
-- **R17.2** Every line the run prints (already redacted, R7.1) is appended to the entry's log while the run goes on, in order; the worker adds a few fixed lines (NZB found, sent to NZBGet with its id, the fixed message of an error code, "Run cancelled"). Lines carry `seq` (1, 2, 3... contiguous, continuing across attempts), `at` (UTC), `level` (`info`, `warning`, `error`) and `message`. A secret never reaches the log (R7.1); the log is deleted with the entry (R18.2).
+- **R17.1** (web) An entry shows its step: `queued`, `searching`, `sending`, `downloading` (status `sent_to_client` while the NZBGet phase is not final, or before its first answer), `done` (final NZBGet phase); an error or a cancellation stops at the step where it happened (an entry that never started stops at `queued`; a cancelled entry stops at `downloading` once NZBGet received its NZB, at `sending` when it was cancelled while sent, ADR 0020). An NZB file entry has no `searching` step: its short `searching` status, and an error or a cancellation after it started, show on `sending`. NZBGet is only asked about an entry that was sent. The expanded entry shows its groups, then its steps as a bar (Queued › Searching › Sending › Downloading › Done) where every reached step is a button: the details of the step in progress (running, stopped, else the last reached) are open, a click on another reached step shows its details instead and a click on the open one closes them (one at a time); queued, searching and sending show the search log, downloading and done the NZBGet progress (for a stopped download, where it stopped).
+- **R17.2** Every line the run emits (already redacted, R7.1) is appended to the entry's log while the run goes on, in order; the worker adds a few fixed lines (NZB found, sent to NZBGet with its id, the fixed message of an error code, "Run cancelled"). Lines carry `seq` (1, 2, 3... contiguous, continuing across attempts), `at` (UTC), `level` (`info`, `warning`, `error`) and `message`. A secret never reaches the log (R7.1); the log is deleted with the entry (R18.2).
 - **R17.3** At most 2000 lines are kept per attempt; then one line "Log truncated: the following lines are not kept" (level `warning`) is written once and the rest of that attempt is dropped. Each attempt has its own cap.
 - **R17.4** A retry starts a new attempt (`attempts` + 1) and keeps the previous lines; its first line is the separator `--- attempt N ---` (level `info`, written once: a restart resumes the same attempt without a new one). The first attempt has no separator.
-- **R17.5** `GET /api/queue/{id}/logs?after=<seq>` (session; `after` a whole number >= 0, default 0, else 422) returns `{lines: [{seq, at, level, message}], attempt, done}` with the lines after `seq`, oldest first (at most 5000 per answer). `attempt` is the entry's current attempt. `done` is true once the entry is neither `queued`, `searching` nor `sending`, the worker has finished with it and no line remains after the ones returned: the client can stop polling. An unknown or removed entry is 404 `queue_item_not_found`.
+- **R17.5** `GET /api/queue/{id}/logs?after=<seq>` (session; `after` a whole number >= 0, default 0, else 422) returns `{lines: [{seq, at, level, message}], attempt, done}` with the lines after `seq`, oldest first (at most 5000 per answer). `attempt` is the entry's current attempt. `done` is true once the entry is neither `queued`, `searching` nor `sending`, the worker has finished with it and no line remains after the ones returned: the client can stop polling. It only reads the database: it never calls the search, so following a log costs the search nothing. An unknown or removed entry is 404 `queue_item_not_found`.
 - **R17.6** (web) The log of an expanded entry is read in full, then from the last `seq` every 2 s while the entry is active, once more when it stops being active, and no longer once the server says `done`; a collapsed entry or a hidden document is not polled; repeated failures slow the polling down and are reported. Lines are shown as text (never HTML), warnings and errors are styled and named for screen readers, a line `--- attempt N ---` is a separator, the region does not announce every line, and the view follows the end of the log only while the user stays at the bottom. The log list is the containing block of its screen-reader prefixes (`relative`), so a long log never lengthens the page below its content.
 - **R17.7** (web) Every new string of the queue entries, the launch and the Queue settings exists in French as well as in English.
 
@@ -218,7 +219,7 @@ All example data is fictitious; addresses use `.invalid`.
 
 - **R18.1** Settings section `queue` holds `history_days`, a whole number from 1 to 365 (default 30); an invalid value is a 422 that does not echo it and saves nothing; a missing value reads as the default. The public view shows the value (it is not a secret). (web) The "Queue" tab of Settings shows it, keeps Save disabled until it changes and saves only the `queue` section.
 - **R18.2** The daily purge deletes the finished manual and NZB file entries (`sent_to_client`, `error`, `cancelled`; hidden or not) finished more than `history_days` days ago, together with their log lines and, for an NZB file entry, its NZB. The purge runs at startup, then at most once a day, in the worker. RSS entries follow the retention of their feed instead (R18.4), whatever `history_days`. `queued`, `searching` and `sending` entries are never purged. An RSS item still in its feed comes back as `indexed` at the next refresh.
-- **R18.4** Each RSS feed has `retention_days`, a whole number from 0 to 365 (default 30; ADR 0023): its `indexed` items not seen in the feed for that many days and its finished entries (`sent_to_client`, `error`, `cancelled`; hidden or not) finished that many days ago are purged with their logs, by the daily purge (and the `indexed` ones also after each refresh). `0` keeps them for ever. `queued`, `searching` and `sending` entries are never purged. A value outside 0 to 365 (or not a whole number, or null) is a 422; an update without it keeps the stored value; the database refuses one out of bounds. (web) The feed form has "Keep entries (days)", 30 for a new feed, checked before any request.
+- **R18.4** Each RSS feed has `retention_days`, a whole number from 0 to 365 (default 30; ADR 0022): its `indexed` items not seen in the feed for that many days and its finished entries (`sent_to_client`, `error`, `cancelled`; hidden or not) finished that many days ago are purged with their logs, by the daily purge (and the `indexed` ones also after each refresh). `0` keeps them for ever. `queued`, `searching` and `sending` entries are never purged. A value outside 0 to 365 (or not a whole number, or null) is a 422; an update without it keeps the stored value; the database refuses one out of bounds. (web) The feed form has "Keep entries (days)", 30 for a new feed, checked before any request.
 - **R18.3** The reference password of a manual entry, and the NZB of an NZB file entry, are stored (encrypted) until the entry is purged: these are the exceptions to "never stored" that the history duration bounds.
 
 ## R19 — Download progress (ADR 0014)
@@ -252,7 +253,7 @@ All example data is fictitious; addresses use `.invalid`.
 - **R21.1** The version shown in "About" is the `[project].version` of `pyproject.toml`; the repository placeholder `0.0.0-dev` and a missing file show `dev`; an unreadable file or a version that does not look like a tag stops the startup.
 - **R21.2** The author shown in "About" is the names of `[project].authors` (comma-separated); without any, no author row is shown. The author row comes first, before the version. The repository declares nyxko-dev in `pyproject.toml` and `package.json`.
 - **R21.3** On a tag build the CI writes the tag (leading `v` dropped) into `pyproject.toml` and `package.json` with `scripts/set-version.sh`; a tag that is not a version is refused and nothing is written.
-- **R21.4** (web) After the version, "About" shows the row "Source code" with a link to the public repository `https://github.com/nyxko-dev/monkarr` (shown without its scheme, opened in a new tab with `rel="noopener noreferrer"`, the new tab named for screen readers); then a separator, then the nzb-monkey-go version, a link to its repository `https://github.com/Tensai75/nzb-monkey-go` opened the same way.
+- **R21.4** (web) After the version, "About" shows the row "Source code" with a link to the public repository `https://github.com/nyxko-dev/monkarr` (shown without its scheme, opened in a new tab with `rel="noopener noreferrer"`, the new tab named for screen readers); and nothing else: the row is the last one.
 - **R21.5** (web) The login page shows "Monkarr version {version}" under the sign-in form, without any request: the `package.json` version inlined at build time (only that string is bundled), `dev` for the placeholder `0.0.0-dev`, a missing value or a value that does not look like a tag.
 ## R22 — NZB files (ADR 0018)
 
@@ -267,14 +268,14 @@ All example data is fictitious; addresses use `.invalid`.
 - **R22.9** An NZB file entry is stored as a `queued` manual entry holding the NZB compressed then sealed with `MONKARR_SECRET_KEY` (`nzb_enc`) and its SHA-256 (`nzb_sha256`); its password is sealed as in R13.3; neither is ever returned. The worker skips the search: `queued` → `sending` (log line "NZB file provided: no search, sending it to NZBGet") → NZBGet append of R16.3 with the release as title, the password and the forced NZBGet category, else the one of its target → `sent_to_client` with the NZBGet id, or `error` `client_failed` / `client_not_configured`. A retry sends the same NZB again; a cancel, removal and purge work as for a manual entry (R13.6, R18).
 - **R22.10** (web) For an NZB file, step ② shows only the release name, the destination (prefilled, with a hint saying whether it comes from the NZB, is guessed or is missing), the reference password and "Jump the queue"; the destination and password blocks are marked "To check" when guessed or read from the file; when neither the NZB nor its name tells the destination and the user has not chosen one, the destination block is to check with the notice "Category not determined." of R13.11. The inspection warnings are listed above the form. The side panel shows the file name and the summary (files, size, segments, post date, PAR2, groups, posters). "Add to queue" stays disabled without a release name.
 
-## R23 — Download clients (ADR 0022)
+## R23 — Download clients (ADR 0021)
 
 - **R23.1** Settings > Download client chooses the **active client**: `nzbget` (default) or `sabnzbd` (`download_client.active`); any other value is refused. Both clients keep their own settings; only the active one receives new NZBs.
 - **R23.2** SABnzbd settings: host (default `sabnzbd`), port (default 8080, 1 to 65535), SSL (off), URL base (empty or a path of `/`-separated segments of letters, digits and `. _ ~ -`, without `..`, at most 100 characters, trailing `/` dropped) and the full API key, a write-only secret (R7.4): encrypted at rest, shown only as `configured`, kept when omitted, replaced when typed, erased by `clear_api_key`; typing one and clearing it together is refused. SABnzbd counts as configured once its API key is saved; NZBGet once its user name is saved.
 - **R23.3** The worker sends a found (or provided) NZB to the active client and records, in one conditional write, the client (`download_client`) and the client's id (`download_id`, a text: NZBGet's NZBID, SABnzbd's `nzo_id`). A client that is not configured fails the entry with `client_not_configured` before any call; a client that refuses or cannot be reached fails it with `client_failed`. The entry log names the client ("Sent to SABnzbd (id …)").
 - **R23.4** SABnzbd send: `mode=addfile`, the NZB as the multipart file `name` (`<release>.nzb`), `nzbname` = the release, `cat` only when a category is resolved (R5.4), `password` only when there is a reference password; `output=json` and the API key go in the query. Success is `status: true` with an `nzo_id` of 1 to 128 letters, digits, `_ . -`; anything else is `rejected` / `invalid_response`.
 - **R23.5** Launching a search or adding an NZB file (`POST /api/queue`, `POST /api/queue/nzb`) is refused with 409 `client_not_configured` while the active client is not configured; the message names the client.
-- **R23.6** An entry is always followed, stopped and shown in the client recorded on it, whatever the active client is now. An entry sent before ADR 0022 belongs to NZBGet.
+- **R23.6** An entry is always followed, stopped and shown in the client recorded on it, whatever the active client is now. An entry with no recorded client belongs to NZBGet.
 - **R23.7** SABnzbd progress: the queue is read first, then the history, both filtered by the `nzo_id`; a job in neither is unknown (gone, R20.5). Queue `Queued`, `Grabbing`, `Propagating` → `queued` (a job of a paused queue → `paused`), `Paused` → `paused`, `Downloading`, `Fetching`, `Checking` → `downloading`; history `Completed` → `completed`, `Failed` → `failed`, any other history status (`Queued`, `QuickCheck`, `Verifying`, `Repairing`, `Fetching`, `Extracting`, `Moving`, `Running`) → `post_processing`, reported as the post-processing stage with `action_line` as its info. `final_status` is the history status once `Completed` or `Failed`.
 - **R23.8** SABnzbd figures: sizes from the queue MB (`mb`, `mbleft`), from the history bytes (`bytes`, `downloaded`; a size of 0 is unknown). Speed (`kbpersec`) and time left (`timeleft`) only while downloading. Health is estimated from `mbmissing` (`1000 × (1 − missing / total)`); the progress of a post-processing stage is never reported. A failed job gives the share downloaded, or no percent when its size is unknown.
 - **R23.9** SABnzbd messages: the queue labels are warnings; the history `stage_log` lines are info (`Stage: action`), then `fail_message` is the error, once (its copy in `stage_log` is left out). At most 50, the newest kept, control characters stripped, the API key masked.
@@ -283,12 +284,28 @@ All example data is fictitious; addresses use `.invalid`.
 - **R23.12** SABnzbd connection test (`POST /api/settings/sabnzbd/test`, session and CSRF, saved settings): `not_configured` without an API key and no call; else `mode=version` (the version must look like a version), then `mode=get_cats`, which needs the full key. HTTP 401/403 (SABnzbd 5) or an `API Key` error (older versions) is `auth_failed`; redirects are not followed; only fixed codes and the version are answered (R12.1).
 - **R23.13** Migration v7 renames, in place: the status `sent_to_nzbget` → `sent_to_client`, the error codes `nzbget_failed` / `nzbget_not_configured` → `client_failed` / `client_not_configured`, `nzbget_category` → `client_category` (entries, feeds and category rules), the NZBID → the text `download_id` with `download_client = nzbget`, and the stored snapshots get `client`, `download_id` and `client_status`. Nothing else changes; the logs are kept.
 - **R23.14** (web) Settings > Download client shows a list of the two clients (the active one selected) and the settings of the active client. Choosing another client in the list makes it active at once (`download_client.active`, no separate button); a failed save keeps the active client and shows why; a warning says when the active client is not configured yet (NZBGet without a user name, SABnzbd without an API key). The SABnzbd form mirrors R23.2 and its test saves unsaved changes first.
-- **R23.16** API profiles (ADR 0024): each client has one API profile per API Monkarr knows, covering one major version or a range of consecutive major versions with the same API, with the versions that were tested: NZBGet 26.x (tested 26.3) and SABnzbd 5.x (tested 5.2.1). A profile is labelled with its major version (`NZBGet 26.x`) or with both ends of its range (`NZBGet 24.x–26.x`); a range goes up. The profile decides which implementation of the client is used for the send, the follow-up and the stop.
+- **R23.16** API profiles (ADR 0023): each client has one API profile per API Monkarr knows, covering one major version or a range of consecutive major versions with the same API, with the versions that were tested: NZBGet 26.x (tested 26.3) and SABnzbd 5.x (tested 5.2.1). A profile is labelled with its major version (`NZBGet 26.x`) or with both ends of its range (`NZBGet 24.x–26.x`); a range goes up. The profile decides which implementation of the client is used for the send, the follow-up and the stop.
 - **R23.17** The NZBGet and SABnzbd settings hold `api_profile`: `auto` (default; a missing value reads as `auto`) or a profile id of that client. Another value is a 422 that does not echo it and saves nothing; an update without it keeps the stored value. The public view shows it.
 - **R23.18** With `auto`, the profile follows the version the client reports (NZBGet `version`, SABnzbd `mode=version`): a tested version is `tested`; another version whose major version a profile covers is `untested`; a major version no profile covers uses the profile whose range is nearest, the newer one between two as near (`unknown_major`); a version that cannot be read uses the newest profile (`undetected`). A forced profile is used whatever the version: `forced`, or `forced_mismatch` when the profile does not cover the major version read. A version that was not tested is never refused.
 - **R23.19** The version is read by the connection test and, when not known, before a send and before a follow-up; it is kept in memory 1 hour (5 minutes after a failed read) and forgotten when the client's host, port, SSL or URL base change. The read waits at most about 3 seconds and never blocks a send; while one read is running, another caller does not wait for it. Only a value that looks like a version is kept. The NZBGet and SABnzbd connection tests add `api_profile` and `version_status`; a send whose status is `untested`, `unknown_major`, `undetected` or `forced_mismatch` adds one fixed warning line to the entry log.
 - **R23.20** (web) The NZBGet and SABnzbd forms have "Client version": "Automatic (recommended)", then one option per profile, named by its major version or range (`SABnzbd 5.x`) without its tested versions; it is saved with the form. A successful test shows the API profile used and, for the statuses of R23.19, a warning naming the version and the profile; a failed test shows only its diagnostic.
 - **R23.15** (web) A sent entry says which client holds it ("in SABnzbd"); the gone mention, the stop dialog and the download details ("SABnzbd messages", loading text, last known state) name the entry's client. Info messages are shown with an "Info" badge; missing figures (health, stage progress) are not shown.
+
+## R24 — Direct search (ADR 0002)
+
+- **R24.1** The queue worker searches the Usenet server itself (`NativeSearchRunner`, ADR 0002). A run turns a `RunSpec` into a `RunOutcome`: `succeeded` with the NZB in memory, `failed`, `timeout` or `cancelled` (R6.9). One run at a time (R6.5), bounded by the run time limit (R6.7), cancelled at once by the cancellation of its entry (R6.6).
+- **R24.2** The window of R4.5 and R4.6 only bounds the search. Its start and its end are turned into article numbers by a k-ary search on the article number, each known within 2 000 articles: one probe per connection in each round (at most 32; a plain binary search with one connection), the two bounds searched at the same time with half of the probes each. The first round probes positions at growing distances (x4 from 40 000 articles) from the newest articles of the group instead of from its oldest article; there is no interpolation (dates are too noisy for it to converge). The date of a position is the median date of the articles around it (21, widening to 201 then 2 001 when none has a readable date), so a forged date is outvoted; a position that cannot be dated says nothing. A window older than the oldest article collapses to the oldest articles, a window after the newest one to the newest. The reference moment is placed between the two bounds in proportion.
+- **R24.3** The window is read by progressive sampling: probes of 1 000 articles at a stride (200 000 articles, an eighth of a small window, at least two probes), each level ordered by distance from the reference moment and spread over all connections. With no hit the stride is halved and the new offsets are probed; when the stride is at most 16 000 the rest of the window is read in chunks of 25 000, nearest first. With no hit, the whole window has been read at the end (a very short post is never missed, it only costs more), and no article is read twice.
+- **R24.4** At the first range with a hit no new probe is launched and everything around the hit is read in requests of 2 500 articles, outward on both sides on all connections at once: each connection takes the next request of the side that has advanced the least, a side whose 25 000 farthest articles read hold no match (a clean chunk) advancing four times slower while the post is incomplete. A side stops when a post is complete and its clean chunk was read, or at the edge of the window; the requests in flight end normally, so what is read past the post is at most the clean chunk and those requests. The first complete post ends the search of the group: the rest of the window is not read. Only the matching headers are kept, never a reply (R24.11).
+- **R24.5** The header commands are chosen once per server, on the first connection, by `CAPABILITIES` and a real test on the newest 200 articles of the group: a command that is advertised or accepted but does not answer in the expected shape (`HDR` and `OVER` answer 400 on some providers, `XPAT` never answers on others) is not used, and `XPAT` is never used. Subjects and dates, in order: `XZHDR` (zlib stream), `XFEATURE COMPRESS GZIP` then `XHDR` (same framing), `HDR` / `XHDR` (plain, the RFC 3977 one first when advertised), the overview command itself; the dates come from the overview when the header command has none. Overviews (Message-ID, size, date, poster): `XZVER`, `XOVER` (compressed after `XFEATURE`), `OVER`. When the overview command is compressed it reads the range around the hit itself (R24.4), so every match arrives with its overview and nothing is read again; otherwise the subjects are read and the overviews of the chosen post only (and of the matches that came without one, such as those of the first probe) are read at the end by batched ranges. The poster of the overviews is one shared string. A compressed reply ends with its terminator inside the stream or right after it. A server with no usable overview command fails the run (`search_failed`).
+- **R24.6** A header matches when the searched name is a substring of its subject, ignoring case; the poster, the Message-ID and the other fields are never searched. A block of headers without the name is never split into lines.
+- **R24.7** The file counter is `[k/N]` (also `<k/N>`, `(k/N)` placed before the segment counter, `k/N`, `k of N`), the file name is the last quoted text, the segment counter is the last `(p/P)`; the `yEnc` keyword is not required. A counter with an index of 0 or above its total is ignored; a subject without counters is one file of one segment whose number of files is unknown.
+- **R24.8** A header belongs to the post identified by its header text (lower case, counters and `yEnc` removed; the base file name without part, volume and archive extensions when it is empty) and the number of files N. Files are grouped by name and segments by number: a segment seen twice counts once (the oldest article wins); segments arrive in any order, interleaved with other posts. A post is complete when its N files are all present and each has all its P segments (without a file counter: when every file seen has all its segments).
+- **R24.9** A complete post ends the search. When the window is exhausted without one, the best candidate is accepted if at most 1 file and at most 1 % of the segments (counted over the files present) are missing; otherwise there is no NZB (`nzb_not_found`, R16.4). Candidates rank by fewer files missing, then fewer segments missing, then the lowest article number. When the run carries a poster and several candidates remain, the posts whose From contains it (ignoring case) come first; the poster never refuses a post. Segments the server no longer lists are dropped before the tolerance is checked a second time.
+- **R24.10** The groups are searched in the order given, each with its own window; the search ends with the first group that yields a complete or acceptable post. A group the server does not have (411) or without article is skipped with a warning.
+- **R24.11** The pool opens at most the connections of the Usenet settings (R8.1), as needed, and the selected group stays selected between commands. A command waits at most `overview_timeout` seconds for the server to speak; a command that fails (timeout, closed or broken connection, expired session 480/481/482, corrupt data) is retried on another connection up to `overview_retries` times (R4.11), and only a command that fails every time fails the search (`search_failed`). A header range of 400 articles or more is tried once: if that attempt fails it is read as two halves, each tried the same way (a server can stall on one exact range and answer its halves), and a range of fewer than 400 articles gets all the retries. A refusal (a 4xx or 5xx answer) is not retried and fails the search with its code only. A connection whose reply was not read to its end is closed and never reused. A server that refuses more connections (502) lowers the pool to the number it accepted; refused credentials (481/482) or no accepted connection fail the search. With SSL on, the certificate and the host name are verified (R12.2). A reply line over 16 KiB, or a block over 256 MiB once decompressed, is refused. A header reply is searched as it arrives, in parts of at most 256 KiB, and is never kept: only the unfinished last line of a part is carried over to the next one, and a command retried after a broken reply starts again from nothing.
+- **R24.12** The NZB has the canonical DOCTYPE header, the head metas `title` (the release) and `password` (only with a reference password), and one `file` per post file in file order with the poster (From), the date (the newest of its segments), the subject of its first segment, the searched group and its segments sorted by number with their size in bytes and Message-ID; every text is escaped and the characters XML forbids are removed. Its file name is the release name made safe.
+- **R24.13** The run writes English lines in fixed formats with numbers and group names only: commands chosen, window, sampling progress (one line per level), the hit, progress around the hit (one line each time the articles read around it have doubled, from one chunk of 25 000), the result: a few tens of lines at most, whatever the size of the window, so the database is not written at every request. The log is read by the interface from the database only (R17.5): following it never reaches the search. Never the searched name, a secret or the text of a server reply. "No results found in the search window" ends a run without NZB (`nzb_not_found`), "Search failed: ..." a failed run (`search_failed`), "The run exceeded the time limit and was stopped" a timeout (`search_timeout`).
 
 ## Test coverage
 
@@ -300,11 +317,6 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R1.1 | `api/tests/test_schemas.py::test_reference_password_may_be_absent` |
 | R1.1 | `api/tests/test_schemas.py::test_null_reference_password_means_no_password` |
 | R1.1 | `api/tests/test_schemas.py::test_empty_reference_password_means_no_password` |
-| R1.1 | `api/tests/test_runner.py::test_argv_has_no_password_option_without_a_password` |
-| R1.1 | `api/tests/test_runner.py::test_argv_keeps_the_other_options_without_a_password` |
-| R1.1 | `api/tests/test_runner.py::test_a_run_without_a_password_succeeds_and_passes_no_password` |
-| R1.1 | `api/tests/test_runner.py::test_a_run_without_a_password_still_masks_the_other_secrets` |
-| R1.1 | `api/tests/test_runner.py::test_no_empty_secret_is_collected_without_a_password` |
 | R1.1 | `api/tests/test_redaction.py::test_an_empty_secret_is_never_masked` |
 | R1.1 | `api/tests/test_redaction.py::test_a_redactor_without_any_secret_changes_nothing` |
 | R1.1 | `api/tests/test_nzbget_push.py::test_without_a_password_the_pp_parameters_are_an_empty_object` |
@@ -315,12 +327,15 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R1.1 | `api/tests/test_api_queue_launch.py::test_the_subject_is_mandatory` |
 | R1.1 | `api/tests/test_api_queue_launch.py::test_a_group_is_mandatory` |
 | R1.1 | `api/tests/test_api_queue_launch.py::test_an_empty_password_means_no_password` |
-| R1.1 | `api/tests/test_queue_manual.py::test_an_entry_without_password_runs_without_the_option` |
+| R1.1 | `api/tests/test_queue_manual.py::test_an_entry_without_password_runs_without_a_password` |
 | R1.1 | `api/tests/test_queue_manual.py::test_nzbget_receives_no_password_when_there_is_none` |
+| R1.1 | `api/tests/usenet/test_nzb_writer.py::test_the_head_carries_the_release_as_title_and_the_password_only_when_given` |
+| R1.1 | `api/tests/test_run_spec.py::test_a_request_without_password_has_no_reference_password` |
 | R1.2 | `api/tests/test_schemas.py::test_title_defaults_to_subject` |
 | R1.2 | `api/tests/test_schemas.py::test_blank_title_defaults_to_subject` |
 | R1.2 | `api/tests/test_parser.py::test_title_defaults_to_subject` |
 | R1.2 | `api/tests/test_api_queue_launch.py::test_the_release_defaults_to_the_subject` |
+| R1.2 | `api/tests/test_run_spec.py::test_the_title_defaults_to_the_subject` |
 | R1.3 | `api/tests/test_validation.py::test_field_rejects_more_than_300_characters` |
 | R1.3 | `api/tests/test_validation.py::test_field_rejects_control_characters` |
 | R1.3 | `api/tests/test_validation.py::test_source_text_allows_line_separators_and_tabs` |
@@ -342,7 +357,17 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R1.6 | `api/tests/test_schemas.py::test_validation_error_details_without_input_never_echo_the_password` |
 | R1.6 | `api/tests/test_schemas.py::test_reference_password_is_masked_in_repr_and_dump` |
 | R1.6 | `api/tests/test_api_queue_launch.py::test_a_refused_request_never_echoes_the_password` |
-| R1.7 | `web/tests/lib/grab-form.test.ts::run request > never sends the poster (R1.7)` |
+| R1.7 | `api/tests/test_run_spec.py::test_the_poster_reaches_the_spec_as_a_tie_breaker` |
+| R1.7 | `api/tests/test_run_spec.py::test_a_spec_without_poster_has_none` |
+| R1.7 | `api/tests/test_poster.py::test_a_manual_entry_stores_the_poster` |
+| R1.7 | `api/tests/test_poster.py::test_the_poster_of_a_manual_entry_reaches_the_search` |
+| R1.7 | `api/tests/test_poster.py::test_a_manual_entry_without_poster_searches_without_one` |
+| R1.7 | `api/tests/test_poster.py::test_a_poster_with_a_control_character_is_refused` |
+| R1.7 | `api/tests/test_poster.py::test_a_poster_over_300_characters_is_refused` |
+| R1.7 | `api/tests/test_poster.py::test_the_poster_of_a_feed_item_is_stored_and_reaches_the_search` |
+| R1.7 | `web/tests/lib/grab-form.test.ts::run request > sends the poster as a tie-breaker (R1.7)` |
+| R1.7 | `web/tests/lib/grab-form.test.ts::run request > leaves the poster out when there is none (R1.7)` |
+| R1.7 | `web/tests/lib/grab-form.test.ts::run request > leaves an unusable poster out instead of failing the request (R1.7)` |
 | R1.8 | `api/tests/test_schemas.py::test_reference_password_keeps_edge_spaces` |
 | R1.8 | `api/tests/test_schemas.py::test_text_fields_are_still_trimmed` |
 | R1.8 | `api/tests/test_schemas.py::test_reference_password_with_inner_spaces_is_kept_verbatim` |
@@ -719,37 +744,33 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R4.3 | `api/tests/test_parser.py::test_no_age_means_no_timestamp_and_no_warning` |
 | R4.4 | `api/tests/test_search_window.py::test_future_post_day_is_rejected` |
 | R4.4 | `api/tests/test_search_window.py::test_tomorrow_is_tolerated_for_time_zones` |
-| R4.4 | `api/tests/test_runner.py::test_prepare_run_rejects_a_future_post_date` |
+| R4.4 | `api/tests/test_run_spec.py::test_prepare_run_rejects_a_future_post_date` |
 | R4.4 | `api/tests/test_parser.py::test_future_date_is_dropped_with_warning` |
 | R4.4 | `api/tests/test_search_window.py::test_timestamp_in_the_future_is_rejected` |
 | R4.4 | `api/tests/test_search_window.py::test_timestamp_within_clock_skew_tolerance_is_accepted` |
-| R4.4 | `api/tests/test_runner.py::test_prepare_run_rejects_a_future_post_timestamp` |
+| R4.4 | `api/tests/test_run_spec.py::test_prepare_run_rejects_a_future_post_timestamp` |
 | R4.4 | `api/tests/test_parser.py::test_nzblnk_unix_date_in_the_future_gives_no_timestamp` |
 | R4.4 | `web/tests/lib/dates.test.ts::isFutureDay (R4.4) > refuses the day after tomorrow` |
 | R4.4 | `api/tests/test_api_queue_launch.py::test_a_post_time_in_the_future_is_a_400` |
 | R4.4 | `api/tests/test_api_queue_launch.py::test_a_post_date_in_the_future_is_a_400` |
 | R4.5 | `api/tests/test_search_window.py::test_post_day_window_has_six_hour_margins` |
-| R4.5 | `api/tests/test_search_window.py::test_date_argument_is_day_month_year` |
-| R4.5 | `api/tests/test_runner.py::test_post_day_is_passed_as_day_date_with_margins` |
-| R4.5 | `api/tests/test_nzbmonkey_config.py::test_window_margins_are_written` |
+| R4.5 | `api/tests/test_search_window.py::test_a_day_only_window_has_the_post_day_and_no_timestamp` |
 | R4.5 | `api/tests/test_search_window.py::test_window_without_timestamp_keeps_day_and_six_hour_margins` |
-| R4.5 | `api/tests/test_queue_manual.py::test_the_post_day_is_the_search_date` |
-| R4.5 | `api/tests/test_queue_manual.py::test_the_post_day_uses_the_day_window_margins` |
+| R4.5 | `api/tests/usenet/test_window_bounds.py::test_the_window_of_a_day_covers_the_24_hours_of_the_day_plus_margins` |
+| R4.5 | `api/tests/usenet/test_engine.py::test_a_day_window_is_searched_around_the_middle_of_the_day` |
 | R4.6 | `api/tests/test_search_window.py::test_window_with_timestamp_uses_one_hour_margins` |
-| R4.6 | `api/tests/test_search_window.py::test_window_with_timestamp_passes_it_as_date_argument` |
-| R4.6 | `api/tests/test_runner.py::test_build_argv_passes_the_timestamp_as_date` |
-| R4.6 | `api/tests/test_runner.py::test_timestamp_run_gets_one_hour_margins_in_the_config` |
-| R4.6 | `api/tests/test_nzbmonkey_config.py::test_timestamp_window_writes_one_hour_margins` |
+| R4.6 | `api/tests/test_search_window.py::test_window_with_timestamp_keeps_it_as_the_reference_moment` |
 | R4.6 | `api/tests/test_schemas.py::test_post_timestamp_is_optional` |
 | R4.6 | `api/tests/test_schemas.py::test_post_timestamp_null_is_accepted` |
 | R4.6 | `api/tests/test_schemas.py::test_post_timestamp_is_accepted` |
 | R4.6 | `api/tests/test_api_queue_launch.py::test_a_post_time_of_the_same_day_is_accepted` |
-| R4.6 | `api/tests/test_queue_manual.py::test_a_post_time_is_the_search_date` |
-| R4.6 | `api/tests/test_queue_manual.py::test_a_post_time_uses_the_timestamp_window_margins` |
+| R4.6 | `api/tests/usenet/test_window_bounds.py::test_the_window_of_a_timestamp_is_centered_on_it_with_the_timestamp_margins` |
+| R4.6 | `api/tests/usenet/test_window_bounds.py::test_the_article_range_contains_the_window_and_the_reference_is_inside` |
+| R4.6 | `api/tests/test_run_spec.py::test_a_post_time_gives_the_timestamp_margins` |
 | R4.7 | `api/tests/test_parser.py::test_age_timestamp_comes_with_the_estimate_warning` |
 | R4.7 | `api/tests/test_parser.py::test_label_day_without_time_keeps_its_day_and_takes_the_age_time` |
 | R4.7 | `api/tests/test_parser.py::test_age_timestamp_is_dropped_when_label_day_is_over_a_day_away` |
-| R4.8 | `api/tests/test_search_window.py::test_timestamp_bounds_follow_the_binary_regex` |
+| R4.8 | `api/tests/test_search_window.py::test_timestamp_bounds_are_ten_digits` |
 | R4.8 | `api/tests/test_search_window.py::test_timestamp_utc_day_one_day_apart_matches` |
 | R4.8 | `api/tests/test_search_window.py::test_timestamp_utc_day_two_days_apart_does_not_match` |
 | R4.8 | `api/tests/test_schemas.py::test_post_timestamp_out_of_range_is_rejected` |
@@ -765,22 +786,19 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R4.9 | `api/tests/test_search_window.py::test_window_uses_the_configured_timestamp_margins` |
 | R4.9 | `api/tests/test_search_window.py::test_timestamp_margins_do_not_change_a_day_only_window` |
 | R4.9 | `api/tests/test_search_window.py::test_day_margins_do_not_change_a_timestamp_window` |
-| R4.9 | `api/tests/test_runner.py::test_prepare_run_reads_the_margins_from_the_settings_it_is_given` |
-| R4.9 | `api/tests/test_runner.py::test_day_run_writes_the_configured_day_margins` |
-| R4.9 | `api/tests/test_runner.py::test_timestamp_run_writes_the_configured_timestamp_margins` |
-| R4.9 | `api/tests/test_nzbmonkey_config.py::test_configured_margins_are_written_unchanged` |
-| R4.9 | `api/tests/test_nzbmonkey_config.py::test_one_forward_hour_is_written_as_is` |
+| R4.9 | `api/tests/test_run_spec.py::test_prepare_run_reads_the_margins_from_the_settings_it_is_given` |
 | R4.9 | `api/tests/test_api_settings.py::test_get_returns_the_default_search_window` |
 | R4.9 | `api/tests/test_api_settings.py::test_a_partial_search_window_update_keeps_the_other_values` |
 | R4.9 | `api/tests/test_settings_models.py::test_partial_search_window_update_keeps_the_other_values` |
 | R4.9 | `api/tests/test_settings_models.py::test_search_window_update_leaves_the_other_sections_untouched` |
 | R4.9 | `web/tests/lib/search-window-form.test.ts::search window form > has the documented defaults` |
 | R4.9 | `web/tests/lib/search-window-form.test.ts::search window form > builds a partial update with the changed margins only` |
-| R4.9 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > sends only the changed margins` |
-| R4.9 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > restores the defaults in the form without saving` |
+| R4.9 | `web/tests/components/search-window-tab.test.tsx::Search settings tab > sends only the changed margins` |
+| R4.9 | `web/tests/components/search-window-tab.test.tsx::Search settings tab > restores the defaults in the form without saving` |
 | R4.9 | `web/tests/components/post-time-field.test.tsx::post time hint with the saved search window > uses the saved symmetric timestamp margins` |
 | R4.9 | `web/tests/components/post-time-field.test.tsx::post time hint with the saved search window > uses the saved day margins when no time is set` |
 | R4.9 | `web/tests/components/post-time-field.test.tsx::post time hint with the saved search window > falls back to the defaults when the settings cannot be read` |
+| R4.9 | `api/tests/usenet/test_window_bounds.py::test_the_article_range_contains_the_window_and_the_reference_is_inside` |
 | R4.10 | `api/tests/test_settings_models.py::test_zero_hours_back_is_refused` |
 | R4.10 | `api/tests/test_settings_models.py::test_more_than_168_hours_is_refused` |
 | R4.10 | `api/tests/test_settings_models.py::test_hours_back_bounds_are_accepted` |
@@ -792,24 +810,24 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R4.10 | `web/tests/lib/search-window-form.test.ts::search window form > refuses 0 hours after` |
 | R4.10 | `web/tests/lib/search-window-form.test.ts::search window form > accepts 1 hour after` |
 | R4.10 | `api/tests/test_settings_models.py::test_zero_hours_forward_is_refused` |
-| R4.10 | `api/tests/test_nzbmonkey_config.py::test_zero_forward_hours_is_refused` |
 | R4.10 | `api/tests/test_db_migration_v4.py::test_a_saved_zero_hours_after_becomes_one` |
 | R4.10 | `api/tests/test_db_migration_v4.py::test_other_margins_are_kept` |
-| R4.10 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > refuses 0 hours after and does not call the API` |
+| R4.10 | `web/tests/components/search-window-tab.test.tsx::Search settings tab > refuses 0 hours after and does not call the API` |
 | R4.10 | `web/tests/lib/search-window-form.test.ts::search window form > refuses 169 hours` |
-| R4.10 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > refuses 0 hours before and does not call the API` |
-| R4.10 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > refuses 169 hours after` |
+| R4.10 | `web/tests/components/search-window-tab.test.tsx::Search settings tab > refuses 0 hours before and does not call the API` |
+| R4.10 | `web/tests/components/search-window-tab.test.tsx::Search settings tab > refuses 169 hours after` |
 | R4.11 | `api/tests/test_settings_models.py::test_overview_defaults_are_15_seconds_and_3_retries` |
 | R4.11 | `api/tests/test_settings_models.py::test_settings_stored_without_overview_values_load_with_the_defaults` |
 | R4.11 | `api/tests/test_settings_models.py::test_partial_overview_update_keeps_the_window_margins` |
 | R4.11 | `api/tests/test_settings_models.py::test_public_view_shows_the_overview_values` |
-| R4.11 | `api/tests/test_nzbmonkey_config.py::test_default_overview_values_are_written` |
-| R4.11 | `api/tests/test_nzbmonkey_config.py::test_configured_overview_values_are_written` |
 | R4.11 | `api/tests/test_api_settings.py::test_overview_values_can_be_updated_alone` |
-| R4.11 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > shows the Usenet server requests group with the saved values` |
-| R4.11 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > sends only the changed overview value` |
-| R4.11 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > restores the overview defaults 15 s and 3 retries` |
-| R4.11 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > renders the Usenet server requests group in French` |
+| R4.11 | `web/tests/components/search-window-tab.test.tsx::Search settings tab > shows the Usenet server requests group with the saved values` |
+| R4.11 | `web/tests/components/search-window-tab.test.tsx::Search settings tab > sends only the changed overview value` |
+| R4.11 | `web/tests/components/search-window-tab.test.tsx::Search settings tab > restores the overview defaults 15 s and 3 retries` |
+| R4.11 | `web/tests/components/search-window-tab.test.tsx::Search settings tab > renders the Usenet server requests group in French` |
+| R4.11 | `api/tests/usenet/test_engine.py::test_a_chunk_that_breaks_is_retried_and_the_search_goes_on` |
+| R4.11 | `api/tests/usenet/test_nntp_client.py::test_a_command_the_server_never_answers_times_out_and_closes_the_connection` |
+| R4.11 | `api/tests/usenet/test_pool.py::test_a_command_that_keeps_failing_fails_the_search_after_its_retries` |
 | R4.12 | `api/tests/test_settings_models.py::test_zero_overview_value_is_refused` |
 | R4.12 | `api/tests/test_settings_models.py::test_overview_value_above_the_maximum_is_refused` |
 | R4.12 | `api/tests/test_settings_models.py::test_overview_bounds_are_accepted` |
@@ -818,8 +836,8 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R4.12 | `web/tests/lib/search-window-form.test.ts::overview request settings > refuses a timeout of 0 seconds` |
 | R4.12 | `web/tests/lib/search-window-form.test.ts::overview request settings > refuses a timeout above 300 seconds and accepts 300` |
 | R4.12 | `web/tests/lib/search-window-form.test.ts::overview request settings > refuses 0 retries and 11 retries, accepts 1 and 10` |
-| R4.12 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > refuses a timeout of 0 and does not call the API` |
-| R4.12 | `web/tests/components/search-window-tab.test.tsx::nzb-monkey-go settings tab > refuses 11 retries` |
+| R4.12 | `web/tests/components/search-window-tab.test.tsx::Search settings tab > refuses a timeout of 0 and does not call the API` |
+| R4.12 | `web/tests/components/search-window-tab.test.tsx::Search settings tab > refuses 11 retries` |
 | R5.1 | `api/tests/test_categories.py::test_series_label_maps_to_sonarr` |
 | R5.1 | `api/tests/test_categories.py::test_movies_label_maps_to_radarr` |
 | R5.1 | `api/tests/test_categories.py::test_forum_path_with_series_maps_to_sonarr` |
@@ -833,86 +851,53 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R5.4 | `api/tests/test_categories.py::test_rule_category_overrides_configured_name` |
 | R5.4 | `api/tests/test_categories.py::test_none_target_sends_without_category` |
 | R5.4 | `api/tests/test_categories.py::test_empty_configured_name_means_no_category` |
-| R5.4 | `api/tests/test_runner.py::test_prepare_run_applies_the_matching_rule_category` |
-| R5.4 | `api/tests/test_runner.py::test_prepare_run_ignores_rule_category_when_user_changed_target` |
-| R5.4 | `api/tests/test_runner.py::test_prepare_run_without_label_uses_configured_name` |
+| R5.4 | `api/tests/test_run_spec.py::test_prepare_run_applies_the_matching_rule_category` |
+| R5.4 | `api/tests/test_run_spec.py::test_prepare_run_ignores_rule_category_when_user_changed_target` |
+| R5.4 | `api/tests/test_run_spec.py::test_prepare_run_without_label_uses_configured_name` |
 | R5.4 | `web/tests/lib/grab-form.test.ts::run request > sends the forum category label so a rule's NZBGet category applies (R5.4)` |
 | R5.4 | `api/tests/test_queue_manual.py::test_the_target_gives_the_settings_category` |
 | R5.4 | `api/tests/test_queue_manual.py::test_a_forced_client_category_wins` |
-| R6.1 | `api/tests/test_nzbmonkey_config.py::test_only_directsearch_is_enabled` |
-| R6.1 | `api/tests/test_nzbmonkey_config.py::test_generated_sections_and_keys_are_exactly_the_verified_ones` |
-| R6.1 | `api/tests/test_nzbmonkey_config.py::test_wait_times_are_one_second_because_zero_is_ignored` |
-| R6.1 | `api/tests/test_runner.py::test_config_content_is_directsearch_only` |
-| R6.2 | `api/tests/test_nzbmonkey_config.py::test_missing_required_usenet_setting_is_an_error` |
-| R6.2 | `api/tests/test_nzbmonkey_config.py::test_default_settings_are_not_enough_to_generate` |
-| R6.2 | `api/tests/test_runner.py::test_missing_settings_fail_without_starting_anything` |
+| R6.1 | `api/tests/usenet/test_engine.py::test_the_same_post_is_found_whatever_commands_the_server_has` |
+| R6.1 | `api/tests/usenet/test_wiring.py::test_an_entry_is_searched_natively_and_its_nzb_is_sent_to_the_client` |
 | R6.2 | `api/tests/test_api_queue_launch.py::test_an_unconfigured_usenet_provider_is_a_409` |
 | R6.2 | `api/tests/test_queue_worker.py::test_a_missing_usenet_provider_is_usenet_not_configured` |
-| R6.3 | `api/tests/test_nzbmonkey_config.py::test_injection_attempts_in_secrets_are_refused` |
-| R6.3 | `api/tests/test_nzbmonkey_config.py::test_injection_attempt_in_the_save_path_is_refused` |
-| R6.3 | `api/tests/test_nzbmonkey_config.py::test_nzbget_credentials_are_not_in_the_binary_configuration` |
-| R6.3 | `api/tests/test_nzbmonkey_config.py::test_injection_attempt_in_host_is_refused` |
-| R6.4 | `api/tests/test_runner.py::test_argv_is_a_list_with_expected_shape` |
-| R6.4 | `api/tests/test_runner.py::test_build_argv_always_passes_date` |
-| R6.4 | `api/tests/test_runner.py::test_no_category_option_when_none_is_resolved` |
-| R6.4 | `api/tests/test_runner.py::test_poster_is_never_passed` |
-| R6.4 | `api/tests/test_runner.py::test_title_defaults_to_subject_in_argv` |
-| R6.4 | `api/tests/test_runner.py::test_prepare_run_resolves_the_category_from_settings` |
-| R6.4 | `api/tests/test_runner.py::test_prepare_run_rejects_a_future_post_date` |
-| R6.5 | `api/tests/test_runner.py::test_second_concurrent_run_gets_a_busy_error` |
+| R6.2 | `api/tests/usenet/test_engine.py::test_an_incomplete_provider_fails_the_search_at_once` |
+| R6.3 | `api/tests/usenet/test_nntp_client.py::test_a_command_with_a_line_break_is_never_sent` |
+| R6.3 | `api/tests/usenet/test_nntp_client.py::test_the_tls_certificate_is_verified` |
+| R6.3 | `api/tests/usenet/test_engine.py::test_no_secret_and_no_search_name_reach_the_log` |
+| R6.3 | `api/tests/usenet/test_engine.py::test_wrong_credentials_fail_the_search_without_echoing_them` |
+| R6.4 | `api/tests/test_run_spec.py::test_prepare_run_resolves_the_category_from_settings` |
+| R6.4 | `api/tests/test_run_spec.py::test_prepare_run_rejects_a_future_post_date` |
+| R6.4 | `api/tests/usenet/test_wiring.py::test_an_entry_is_searched_natively_and_its_nzb_is_sent_to_the_client` |
+| R6.4 | `api/tests/usenet/test_engine.py::test_the_nzb_carries_the_release_and_the_reference_password` |
+| R6.4 | `api/tests/test_run_spec.py::test_the_spec_carries_the_request_fields` |
+| R6.5 | `api/tests/usenet/test_engine.py::test_a_second_run_while_one_is_in_progress_is_refused` |
 | R6.5 | `api/tests/test_queue_manual.py::test_entries_are_processed_in_arrival_order` |
 | R6.5 | `api/tests/test_queue_manual.py::test_a_priority_entry_never_interrupts_the_one_in_progress` |
-| R6.6 | `api/tests/test_runner.py::test_process_runs_in_a_minimal_environment_with_private_home` |
-| R6.6 | `api/tests/test_runner.py::test_config_file_and_directory_are_private_while_running` |
-| R6.6 | `api/tests/test_runner.py::test_run_dir_is_not_world_readable_during_run` |
-| R6.6 | `api/tests/test_runner.py::test_tmp_dir_is_created_private_when_missing` |
-| R6.6 | `api/tests/test_runner.py::test_temp_dir_removed_after_success` |
-| R6.6 | `api/tests/test_runner.py::test_temp_dir_removed_after_failure` |
-| R6.6 | `api/tests/test_runner.py::test_temp_dir_removed_after_timeout_and_process_is_stopped` |
-| R6.6 | `api/tests/test_runner.py::test_temp_dir_removed_after_cancel` |
-| R6.6 | `api/tests/test_runner.py::test_temp_dir_removed_when_the_binary_cannot_start` |
-| R6.7 | `api/tests/test_runner.py::test_exit_code_zero_is_success_and_one_is_failure` |
-| R6.7 | `api/tests/test_runner.py::test_temp_dir_removed_after_timeout_and_process_is_stopped` |
-| R6.7 | `api/tests/test_runner.py::test_sigterm_ignoring_process_is_killed_after_the_grace_period` |
-| R6.7 | `api/tests/test_runner.py::test_runner_config_from_env` |
-| R6.7 | `api/tests/test_runner.py::test_runner_config_defaults` |
+| R6.5 | `api/tests/usenet/test_engine.py::test_a_second_run_while_one_is_in_progress_is_refused` |
+| R6.6 | `api/tests/usenet/test_engine.py::test_every_connection_is_closed_at_the_end_of_the_run` |
+| R6.6 | `api/tests/usenet/test_engine.py::test_cancelling_a_run_closes_every_connection_and_frees_the_runner` |
+| R6.6 | `api/tests/usenet/test_engine.py::test_a_run_over_the_time_limit_ends_timeout` |
+| R6.6 | `api/tests/usenet/test_pool.py::test_closing_the_pool_closes_every_connection` |
 | R6.7 | `api/tests/test_queue_worker.py::test_a_run_over_the_time_limit_is_search_timeout` |
 | R6.7 | `api/tests/test_api_queue.py::test_cancel_of_a_searching_item_stops_its_run_then_cancels` |
+| R6.7 | `api/tests/usenet/test_engine.py::test_a_run_over_the_time_limit_ends_timeout` |
+| R6.7 | `api/tests/usenet/test_engine.py::test_cancelling_a_run_closes_every_connection_and_frees_the_runner` |
+| R6.7 | `api/tests/usenet/test_wiring.py::test_the_run_time_limit_is_read_from_the_environment` |
+| R6.7 | `api/tests/usenet/test_wiring.py::test_cancelling_an_entry_during_the_search_stops_the_native_run` |
 | R6.8 | `api/tests/test_api_queue_launch.py::test_no_route_reads_or_follows_a_run` |
 | R6.8 | `api/tests/test_queue_manual.py::test_a_sent_entry_has_its_times_and_run` |
 | R6.9 | `api/tests/test_queue_worker.py::test_error_code_of_a_timeout` |
 | R6.9 | `api/tests/test_queue_worker.py::test_error_code_of_a_cancelled_run_is_interrupted` |
-| R6.10 | `api/tests/test_runner.py::test_each_group_is_a_separate_argument` |
-| R6.10 | `api/tests/test_runner.py::test_no_argument_holds_several_groups` |
-| R6.10 | `api/tests/test_runner.py::test_group_list_is_followed_by_an_option` |
-| R6.11 | `api/tests/test_nzbmonkey_config.py::test_the_binary_only_retrieves_the_nzb` |
-| R6.11 | `api/tests/test_nzbmonkey_config.py::test_execute_section_saves_into_the_given_directory_without_side_effects` |
-| R6.11 | `api/tests/test_nzbmonkey_config.py::test_the_password_never_goes_to_the_file_name` |
-| R6.11 | `api/tests/test_nzbmonkey_config.py::test_nzbget_credentials_are_not_in_the_binary_configuration` |
-| R6.11 | `api/tests/test_nzbmonkey_config.py::test_the_reference_password_is_never_in_the_configuration` |
-| R6.11 | `api/tests/test_nzbmonkey_config.py::test_a_relative_save_path_is_refused` |
-| R6.11 | `api/tests/test_nzbmonkey_config.py::test_injection_attempt_in_the_save_path_is_refused` |
-| R6.11 | `api/tests/test_nzbmonkey_config.py::test_generated_sections_and_keys_are_exactly_the_verified_ones` |
-| R6.11 | `api/tests/test_runner.py::test_the_binary_gets_an_existing_private_save_directory_inside_the_run_directory` |
-| R6.11 | `api/tests/test_runner.py::test_the_nzbget_credentials_are_not_given_to_the_binary` |
-| R6.11 | `api/tests/test_runner.py::test_the_password_is_not_in_the_name_of_the_saved_file` |
-| R6.12 | `api/tests/test_runner.py::test_the_nzb_is_read_into_memory_and_the_file_is_deleted` |
-| R6.12 | `api/tests/test_runner.py::test_the_nzb_is_deleted_from_disk_before_the_run_directory_is_removed` |
-| R6.12 | `api/tests/test_runner.py::test_a_bad_nzb_directory_content_fails_the_run_and_cleans_up` |
-| R6.12 | `api/tests/test_runner.py::test_a_failed_binary_never_yields_an_nzb` |
-| R6.12 | `api/tests/test_nzb_file.py::test_the_single_nzb_is_returned_and_deleted` |
-| R6.12 | `api/tests/test_nzb_file.py::test_no_file_is_an_error` |
-| R6.12 | `api/tests/test_nzb_file.py::test_two_files_are_refused` |
-| R6.12 | `api/tests/test_nzb_file.py::test_a_symlink_is_refused_and_its_target_is_left_alone` |
-| R6.12 | `api/tests/test_nzb_file.py::test_a_directory_named_like_an_nzb_is_refused` |
-| R6.12 | `api/tests/test_nzb_file.py::test_a_fifo_is_refused_without_blocking` |
-| R6.12 | `api/tests/test_nzb_file.py::test_an_oversized_file_is_refused_and_deleted` |
-| R6.12 | `api/tests/test_nzb_file.py::test_the_size_is_also_enforced_while_reading` |
-| R6.12 | `api/tests/test_nzb_file.py::test_error_messages_never_contain_the_file_name` |
+| R6.10 | `api/tests/usenet/test_engine.py::test_groups_are_searched_in_order_until_one_has_the_post` |
+| R6.10 | `api/tests/usenet/test_engine.py::test_a_group_the_server_does_not_have_is_skipped_with_a_warning` |
+| R6.11 | `api/tests/usenet/test_engine.py::test_the_nzb_carries_the_release_and_the_reference_password` |
+| R6.11 | `api/tests/usenet/test_wiring.py::test_an_entry_is_searched_natively_and_its_nzb_is_sent_to_the_client` |
+| R6.12 | `api/tests/usenet/test_engine.py::test_an_nzb_over_the_size_cap_fails_the_run` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_the_namespace_is_optional` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_the_standard_namespace_is_accepted` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_a_foreign_namespace_is_refused` |
-| R6.13 | `api/tests/test_nzb_summary.py::test_the_standard_nzb_doctype_written_by_the_binary_is_accepted` |
+| R6.13 | `api/tests/test_nzb_summary.py::test_the_standard_nzb_doctype_written_by_the_search_is_accepted` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_a_document_without_doctype_is_accepted` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_a_doctype_with_an_internal_subset_is_refused` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_an_entity_declaration_is_refused_even_after_the_standard_doctype` |
@@ -934,29 +919,22 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R6.13 | `api/tests/test_nzb_summary.py::test_a_system_doctype_with_an_internal_subset_is_refused` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_a_standard_public_doctype_with_an_internal_subset_is_refused` |
 | R6.13 | `api/tests/test_nzb_summary.py::test_a_standard_doctype_after_the_root_is_refused` |
+| R6.13 | `api/tests/usenet/test_nzb_writer.py::test_the_nzb_passes_the_summary_and_reports_its_counters` |
+| R6.13 | `api/tests/usenet/test_nzb_writer.py::test_untrusted_text_is_escaped_and_forbidden_characters_are_dropped` |
 | R7.1 | `api/tests/test_redaction.py::test_known_secret_is_masked_anywhere_in_a_line` |
 | R7.1 | `api/tests/test_redaction.py::test_every_secret_is_masked` |
 | R7.1 | `api/tests/test_redaction.py::test_url_encoded_variants_are_masked` |
 | R7.1 | `api/tests/test_redaction.py::test_lowercase_percent_encoding_is_masked` |
-| R7.1 | `api/tests/test_redaction.py::test_password_line_is_masked_even_if_the_value_is_unknown` |
-| R7.1 | `api/tests/test_redaction.py::test_password_line_is_masked_case_insensitively_and_with_equals` |
 | R7.1 | `api/tests/test_redaction.py::test_ansi_sequences_are_stripped` |
 | R7.1 | `api/tests/test_redaction.py::test_secret_split_by_ansi_codes_is_still_masked` |
 | R7.1 | `api/tests/test_redaction.py::test_control_characters_are_removed` |
-| R7.1 | `api/tests/test_redaction.py::test_countdown_lines_are_dropped` |
-| R7.1 | `api/tests/test_redaction.py::test_real_countdown_with_cursor_resets_yields_no_events` |
 | R7.1 | `api/tests/test_redaction.py::test_long_lines_are_capped_after_redaction` |
 | R7.1 | `api/tests/test_redaction.py::test_overlapping_secrets_leave_no_leftover` |
-| R7.1 | `api/tests/test_redaction.py::test_overlong_line_is_cut_without_exposing_a_partial_secret` |
-| R7.1 | `api/tests/test_redaction.py::test_lines_are_classified` |
-| R7.1 | `api/tests/test_runner.py::test_output_never_contains_any_secret` |
-| R7.1 | `api/tests/test_runner.py::test_password_line_is_masked_and_other_lines_are_kept` |
-| R7.1 | `api/tests/test_runner.py::test_countdown_lines_are_not_forwarded` |
-| R7.1 | `api/tests/test_runner.py::test_ansi_codes_are_stripped_from_every_line` |
-| R7.1 | `api/tests/test_runner.py::test_binary_output_is_never_logged_with_the_command_line` |
 | R7.1 | `api/tests/test_queue_logs.py::test_the_reference_password_never_reaches_the_log` |
 | R7.1 | `api/tests/test_queue_logs.py::test_the_usenet_credentials_never_reach_the_log` |
 | R7.1 | `api/tests/test_queue_logs.py::test_the_stored_log_never_holds_a_secret` |
+| R7.1 | `api/tests/usenet/test_engine.py::test_no_secret_and_no_search_name_reach_the_log` |
+| R7.1 | `api/tests/usenet/test_wiring.py::test_an_entry_is_searched_natively_and_its_nzb_is_sent_to_the_client` |
 | R7.2 | `api/tests/test_config_store.py::test_secrets_are_encrypted_at_rest_in_the_database` |
 | R7.2 | `api/tests/test_config_store.py::test_round_trip` |
 | R7.2 | `api/tests/test_config_store.py::test_missing_key_is_a_clear_error` |
@@ -1006,13 +984,14 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R7.4 | `api/tests/test_api_settings.py::test_password_and_clear_password_together_are_a_422` |
 | R7.4 | `web/tests/lib/settings-form.test.ts::secret semantics (R7.4) > keeps the stored secret when the input is empty (no password key)` |
 | R7.4 | `web/tests/lib/settings-form.test.ts::secret semantics (R7.4) > clears the secret on the explicit action` |
-| R7.5 | `api/tests/test_runner.py::test_spec_repr_hides_secrets` |
+| R7.5 | `api/tests/test_run_spec.py::test_spec_repr_hides_secrets` |
 | R7.5 | `api/tests/test_schemas.py::test_reference_password_is_masked_in_repr_and_dump` |
 | R7.5 | `api/tests/test_api_queue_launch.py::test_the_response_never_holds_the_password` |
 | R7.5 | `api/tests/test_queue_manual.py::test_the_password_is_stored_encrypted` |
 | R7.5 | `api/tests/test_queue_manual.py::test_the_password_is_nowhere_in_clear_on_disk` |
 | R7.5 | `api/tests/test_queue_manual.py::test_the_password_is_in_no_api_response` |
 | R7.5 | `api/tests/test_queue_manual.py::test_a_manual_entry_repr_hides_the_password` |
+| R7.5 | `api/tests/test_poster.py::test_the_repr_of_a_manual_entry_hides_everything` |
 | R7.6 | `api/tests/test_settings_models.py::test_public_view_shows_the_search_window_values` |
 | R7.6 | `api/tests/test_settings_storage.py::test_non_secret_values_are_stored_readable` |
 | R7.7 | `api/tests/test_admin_store.py::test_the_hash_is_not_reversibly_encrypted` |
@@ -1309,7 +1288,7 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R13.2 | `api/tests/test_api_queue_launch.py::test_an_unconfigured_nzbget_is_a_409` |
 | R13.2 | `api/tests/test_api_queue_launch.py::test_a_409_stores_nothing` |
 | R13.2 | `api/tests/test_api_queue_launch.py::test_a_refused_request_stores_nothing` |
-| R13.3 | `api/tests/test_nzbget_push.py::test_the_append_parameters_are_exactly_those_of_nzb_monkey_go` |
+| R13.3 | `api/tests/test_nzbget_push.py::test_the_append_parameters_are_exactly_those_of_the_nzbget_api` |
 | R13.3 | `api/tests/test_nzbget_push.py::test_no_category_is_an_empty_string` |
 | R13.3 | `api/tests/test_nzbget_push.py::test_without_a_password_the_pp_parameters_are_an_empty_object` |
 | R13.3 | `api/tests/test_nzbget_push.py::test_the_request_repr_hides_the_nzb_and_the_password` |
@@ -1336,11 +1315,13 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R13.3 | `api/tests/test_db_schema.py::test_a_manual_entry_needs_no_feed` |
 | R13.3 | `api/tests/test_db_schema.py::test_a_manual_entry_cannot_belong_to_a_feed` |
 | R13.3 | `api/tests/test_db_schema.py::test_the_priority_is_zero_or_one` |
+| R13.3 | `api/tests/test_poster.py::test_a_manual_entry_without_poster_stores_none` |
+| R13.3 | `api/tests/test_poster.py::test_the_schema_v9_adds_the_poster_column_to_existing_entries` |
 | R13.4 | `api/tests/test_queue_manual.py::test_the_subject_is_the_search_subject` |
 | R13.4 | `api/tests/test_queue_manual.py::test_the_release_is_the_search_title` |
 | R13.4 | `api/tests/test_queue_manual.py::test_the_groups_are_the_search_groups` |
 | R13.4 | `api/tests/test_queue_manual.py::test_the_password_is_the_reference_password` |
-| R13.4 | `api/tests/test_queue_manual.py::test_an_entry_without_password_runs_without_the_option` |
+| R13.4 | `api/tests/test_queue_manual.py::test_an_entry_without_password_runs_without_a_password` |
 | R13.4 | `api/tests/test_queue_manual.py::test_the_post_day_is_the_search_date` |
 | R13.4 | `api/tests/test_queue_manual.py::test_a_post_time_is_the_search_date` |
 | R13.4 | `api/tests/test_queue_manual.py::test_the_target_gives_the_settings_category` |
@@ -1780,6 +1761,7 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R14.21 | `api/tests/test_rss_exclusions.py::test_the_identity_of_an_item_does_not_depend_on_the_exclusions` |
 | R14.21 | `api/tests/test_rss_exclusions.py::test_without_exclusions_the_values_are_unchanged` |
 | R14.21 | `api/tests/test_rss_exclusions.py::test_empty_exclusions_change_nothing` |
+| R14.21 | `api/tests/test_poster.py::test_the_exclusions_never_change_the_poster` |
 | R14.22 | `api/tests/test_api_parsing_settings.py::test_changing_the_exclusions_forgets_when_the_feeds_were_checked` |
 | R14.22 | `api/tests/test_api_parsing_settings.py::test_saving_the_same_exclusions_keeps_the_check_dates` |
 | R14.22 | `api/tests/test_api_parsing_settings.py::test_changing_the_labels_keeps_the_check_dates` |
@@ -1821,6 +1803,13 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R14.24 | `api/tests/test_db_migration_v6.py::test_every_feed_is_read_again_at_the_next_refresh` |
 | R14.24 | `web/tests/components/feed-mapping.test.tsx::suggestions and test panel > shows a size in readable units, and a dash when the item has none (R14.24)` |
 | R14.24 | `web/tests/components/feed-mapping.test.tsx::suggestions and test panel > offers size as an optional mapping field with its defaults (R14.24)` |
+| R14.25 | `api/tests/test_poster.py::test_the_default_mapping_reads_the_poster_from_the_author_element` |
+| R14.25 | `api/tests/test_poster.py::test_the_default_mapping_falls_back_to_the_dc_creator_element` |
+| R14.25 | `api/tests/test_poster.py::test_the_author_wins_over_the_dc_creator` |
+| R14.25 | `api/tests/test_poster.py::test_an_item_without_author_has_no_poster` |
+| R14.25 | `api/tests/test_poster.py::test_the_poster_is_capped_like_the_other_text_fields` |
+| R14.25 | `api/tests/test_poster.py::test_the_matched_source_of_the_poster_is_reported` |
+| R14.25 | `api/tests/test_poster.py::test_the_poster_of_a_feed_item_is_stored_and_reaches_the_search` |
 | R15.1 | `api/tests/test_newznab_api.py::test_a_missing_key_is_error_100_with_http_200` |
 | R15.1 | `api/tests/test_newznab_api.py::test_a_wrong_key_is_error_100` |
 | R15.1 | `api/tests/test_newznab_api.py::test_a_wrong_key_is_not_echoed` |
@@ -1944,7 +1933,7 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R16.2 | `api/tests/test_queue_worker.py::test_the_release_name_is_the_search_title` |
 | R16.2 | `api/tests/test_queue_worker.py::test_the_groups_are_the_search_groups` |
 | R16.2 | `api/tests/test_queue_worker.py::test_the_item_password_is_the_reference_password` |
-| R16.2 | `api/tests/test_queue_worker.py::test_an_item_without_password_runs_without_the_option` |
+| R16.2 | `api/tests/test_queue_worker.py::test_an_item_without_password_runs_without_a_password` |
 | R16.2 | `api/tests/test_queue_worker.py::test_the_publication_time_is_the_search_timestamp` |
 | R16.2 | `api/tests/test_queue_worker.py::test_the_feed_target_gives_the_settings_category` |
 | R16.2 | `api/tests/test_queue_worker.py::test_a_movie_feed_uses_the_radarr_category` |
@@ -1970,17 +1959,21 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R16.4 | `api/tests/test_queue_worker.py::test_an_item_without_publication_date_is_no_post_date` |
 | R16.4 | `api/tests/test_queue_worker.py::test_a_future_publication_date_is_post_date_in_future` |
 | R16.4 | `api/tests/test_queue_worker.py::test_a_missing_usenet_provider_is_usenet_not_configured` |
-| R16.4 | `api/tests/test_queue_worker.py::test_a_binary_that_cannot_start_is_search_failed` |
 | R16.4 | `api/tests/test_queue_worker.py::test_a_run_over_the_time_limit_is_search_timeout` |
 | R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_a_timeout` |
 | R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_a_cancelled_run_is_interrupted` |
 | R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_a_run_that_found_nothing` |
-| R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_a_run_that_ended_without_an_nzb_file` |
-| R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_a_failed_binary` |
-| R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_a_binary_that_did_not_start` |
 | R16.4 | `api/tests/test_queue_worker.py::test_every_error_code_the_worker_uses_has_a_fixed_message` |
 | R16.4 | `api/tests/test_queue_store.py::test_an_unknown_error_code_gets_the_internal_error_message` |
 | R16.4 | `api/tests/test_newznab_trigger.py::test_an_incomplete_item_is_marked_item_incomplete` |
+| R16.4 | `api/tests/usenet/test_engine.py::test_a_post_outside_the_window_is_not_found` |
+| R16.4 | `api/tests/usenet/test_engine.py::test_a_chunk_that_keeps_failing_fails_the_search` |
+| R16.4 | `api/tests/usenet/test_wiring.py::test_an_entry_whose_post_is_not_there_fails_with_nzb_not_found` |
+| R16.4 | `api/tests/usenet/test_wiring.py::test_an_entry_with_refused_credentials_fails_with_search_failed` |
+| R16.4 | `api/tests/usenet/test_engine.py::test_a_run_over_the_time_limit_ends_timeout` |
+| R16.4 | `api/tests/test_queue_worker.py::test_a_failed_search_is_search_failed` |
+| R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_a_failed_search` |
+| R16.4 | `api/tests/test_queue_worker.py::test_error_code_of_an_internal_error_of_the_search` |
 | R16.5 | `api/tests/test_queue_worker.py::test_an_interrupted_item_is_requeued_and_completed_after_a_restart` |
 | R16.5 | `api/tests/test_queue_worker.py::test_recovery_clears_the_previous_run_and_error` |
 | R16.5 | `api/tests/test_queue_worker.py::test_recovery_leaves_finished_and_queued_items_alone` |
@@ -2156,6 +2149,7 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R17.2 | `api/tests/test_db_schema.py::test_logs_are_deleted_with_their_entry` |
 | R17.2 | `api/tests/test_db_schema.py::test_a_log_line_needs_an_existing_entry` |
 | R17.2 | `api/tests/test_db_schema.py::test_a_log_sequence_number_is_unique_per_entry` |
+| R17.2 | `api/tests/usenet/test_wiring.py::test_an_entry_is_searched_natively_and_its_nzb_is_sent_to_the_client` |
 | R17.3 | `api/tests/test_queue_logs.py::test_an_attempt_keeps_at_most_the_cap_plus_the_truncation_line` |
 | R17.3 | `api/tests/test_queue_logs.py::test_the_truncation_line_comes_last_and_once` |
 | R17.3 | `api/tests/test_queue_logs.py::test_the_lines_before_the_cap_are_kept_in_order` |
@@ -2168,6 +2162,7 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R17.4 | `api/tests/test_queue_logs.py::test_the_sequence_continues_across_attempts` |
 | R17.5 | `api/tests/test_queue_logs.py::test_the_log_answer_has_exactly_the_contract_keys` |
 | R17.5 | `api/tests/test_queue_logs.py::test_the_attempt_is_the_entry_attempt_number` |
+| R17.5 | `api/tests/test_queue_logs.py::test_polling_the_log_of_a_searching_entry_never_touches_the_search` |
 | R17.5 | `api/tests/test_queue_logs.py::test_the_log_reports_the_current_attempt` |
 | R17.5 | `api/tests/test_queue_logs.py::test_the_log_is_not_done_while_the_entry_is_in_progress` |
 | R17.5 | `api/tests/test_queue_logs.py::test_the_log_is_done_with_its_last_line_once_the_entry_is_finished` |
@@ -2406,13 +2401,13 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R20.13 | `web/tests/components/queue-tracking.test.tsx::Clear finished > is disabled while nothing is finished` |
 | R20.13 | `web/tests/components/queue-tracking.test.tsx::Clear finished > clears, reloads the list and reports the number of removed entries` |
 | R20.13 | `web/tests/components/queue-tracking.test.tsx::Clear finished > does nothing when the confirmation is declined` |
-| R21.1 | `api/tests/test_version.py::test_config_reads_both_versions` |
+| R21.1 | `api/tests/test_version.py::test_config_reads_the_version` |
 | R21.1 | `api/tests/test_version.py::test_malformed_version_stops_startup` |
 | R21.1 | `api/tests/test_version.py::test_dev_placeholder_is_shown_as_dev` |
 | R21.1 | `api/tests/test_version.py::test_release_version_is_shown_as_written` |
 | R21.1 | `api/tests/test_version.py::test_missing_pyproject_means_dev` |
 | R21.1 | `api/tests/test_version.py::test_unreadable_pyproject_stops_startup` |
-| R21.1 | `api/tests/test_api_about.py::test_about_returns_the_injected_versions` |
+| R21.1 | `api/tests/test_api_about.py::test_about_returns_the_version_and_the_author` |
 | R21.2 | `api/tests/test_version.py::test_author_joins_the_names_of_the_authors_table` |
 | R21.2 | `api/tests/test_version.py::test_missing_authors_give_no_author` |
 | R21.2 | `api/tests/test_version.py::test_repository_pyproject_holds_the_dev_placeholder_and_the_author` |
@@ -2425,12 +2420,9 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > drops a leading v from the tag` |
 | R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > keeps the other fields, the author included` |
 | R21.3 | `web/tests/scripts/set-version.test.ts::set-version script (ADR 0009) > refuses a tag that is not a version and changes nothing` |
-| R21.4 | `web/tests/components/about.test.tsx::about dialog: source code and nzb-monkey-go (R21.4) > links to the GitHub repository in a new tab` |
-| R21.4 | `web/tests/components/about.test.tsx::about dialog: source code and nzb-monkey-go (R21.4) > names the row Source code, after the version` |
-| R21.4 | `web/tests/components/about.test.tsx::about dialog: source code and nzb-monkey-go (R21.4) > separates nzb-monkey-go from the application rows` |
-| R21.4 | `web/tests/components/about.test.tsx::about dialog: source code and nzb-monkey-go (R21.4) > links the nzb-monkey-go version to its GitHub repository in a new tab` |
+| R21.4 | `web/tests/components/about.test.tsx::about dialog: source code (R21.4) > links to the GitHub repository in a new tab` |
+| R21.4 | `web/tests/components/about.test.tsx::about dialog: source code (R21.4) > names the row Source code, after the version` |
 | R21.4 | `web/tests/i18n/french.test.tsx::French rendering > renders the source code row of the about dialog in French` |
-| R21.4 | `web/tests/i18n/french.test.tsx::French rendering > names the new tab of the nzb-monkey-go link in French` |
 | R21.5 | `web/tests/lib/app-version.test.ts::application version of the login page (ADR 0009) > shows a release version as it is` |
 | R21.5 | `web/tests/lib/app-version.test.ts::application version of the login page (ADR 0009) > shows dev for the placeholder of a source build` |
 | R21.5 | `web/tests/lib/app-version.test.ts::application version of the login page (ADR 0009) > shows dev without a version` |
@@ -2536,7 +2528,6 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R23.2 | `api/tests/test_settings_sabnzbd.py::test_the_api_key_is_stored_encrypted` |
 | R23.2 | `api/tests/test_settings_sabnzbd.py::test_the_api_saves_sabnzbd_and_never_echoes_the_key` |
 | R23.2 | `api/tests/test_sabnzbd_client.py::test_sabnzbd_is_configured_once_its_api_key_is_saved` |
-| R23.2 | `api/tests/test_runner.py::test_the_sabnzbd_api_key_is_masked_in_the_output` |
 | R23.2 | `web/tests/lib/download-client-settings.test.ts::SABnzbd URL base (mirror of the server) > accepts %j` |
 | R23.2 | `web/tests/lib/download-client-settings.test.ts::SABnzbd URL base (mirror of the server) > refuses %j` |
 | R23.2 | `web/tests/lib/download-client-settings.test.ts::SABnzbd URL base (mirror of the server) > refuses a URL base longer than 100 characters` |
@@ -2632,10 +2623,10 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R23.10 | `api/tests/test_queue_sabnzbd.py::test_stop_during_post_processing_aborts_it` |
 | R23.11 | `api/tests/test_sabnzbd_client.py::test_a_duplicate_cannot_be_forced_in_sabnzbd` |
 | R23.11 | `api/tests/test_queue_sabnzbd.py::test_a_sabnzbd_entry_cannot_be_forced` |
-| R23.11 | `web/tests/lib/download-client-settings.test.ts::forced download by client (ADR 0022) > is possible in NZBGet` |
-| R23.11 | `web/tests/lib/download-client-settings.test.ts::forced download by client (ADR 0022) > is never possible in SABnzbd` |
-| R23.11 | `web/tests/lib/download-client-settings.test.ts::forced download by client (ADR 0022) > is not offered for a SABnzbd entry, whatever its final status` |
-| R23.11 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0022) > never offers to force a duplicate deleted in SABnzbd` |
+| R23.11 | `web/tests/lib/download-client-settings.test.ts::forced download by client (ADR 0021) > is possible in NZBGet` |
+| R23.11 | `web/tests/lib/download-client-settings.test.ts::forced download by client (ADR 0021) > is never possible in SABnzbd` |
+| R23.11 | `web/tests/lib/download-client-settings.test.ts::forced download by client (ADR 0021) > is not offered for a SABnzbd entry, whatever its final status` |
+| R23.11 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0021) > never offers to force a duplicate deleted in SABnzbd` |
 | R23.12 | `api/tests/test_sabnzbd_check.py::test_a_reachable_sabnzbd_with_a_good_key_is_ok_with_its_version` |
 | R23.12 | `api/tests/test_sabnzbd_check.py::test_the_key_is_proven_by_a_call_that_needs_it` |
 | R23.12 | `api/tests/test_sabnzbd_check.py::test_without_api_key_nothing_is_called` |
@@ -2676,23 +2667,23 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > keeps the active client and shows why when the switch fails` |
 | R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > warns when the active client is not configured yet` |
 | R23.14 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > does not warn once the active client is configured` |
-| R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0022) > names the client of a sent entry` |
-| R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0022) > names NZBGet for an entry NZBGet received` |
-| R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0022) > says that SABnzbd no longer has a gone entry` |
-| R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0022) > names SABnzbd in the stop dialog` |
-| R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0022) > shows the SABnzbd stage, its messages and the info kind in the details` |
-| R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0022) > names SABnzbd in French` |
+| R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0021) > names the client of a sent entry` |
+| R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0021) > names NZBGet for an entry NZBGet received` |
+| R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0021) > says that SABnzbd no longer has a gone entry` |
+| R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0021) > names SABnzbd in the stop dialog` |
+| R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0021) > shows the SABnzbd stage, its messages and the info kind in the details` |
+| R23.15 | `web/tests/components/queue-sabnzbd.test.tsx::queue entry sent to SABnzbd (ADR 0021) > names SABnzbd in French` |
 | R23.16 | `api/tests/test_client_profiles.py::test_the_tested_versions_are_nzbget_26_3_and_sabnzbd_5_2_1` |
 | R23.16 | `api/tests/test_client_profiles.py::test_every_profile_has_an_implementation` |
 | R23.16 | `api/tests/test_client_profiles.py::test_each_client_is_built_from_its_profile` |
 | R23.16 | `api/tests/test_client_profiles.py::test_routing_follows_the_profile_factory` |
 | R23.16 | `api/tests/test_client_profiles.py::test_the_profiles_are_sorted_oldest_first` |
-| R23.16 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > mirrors the server profiles and their tested versions` |
+| R23.16 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0023) > mirrors the server profiles and their tested versions` |
 | R23.16 | `api/tests/test_client_profiles.py::test_a_single_major_profile_is_labelled_with_its_major` |
 | R23.16 | `api/tests/test_client_profiles.py::test_a_range_profile_is_labelled_with_both_ends` |
 | R23.16 | `api/tests/test_client_profiles.py::test_a_range_must_go_up` |
-| R23.16 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > labels a single major profile with its major` |
-| R23.16 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > labels a range profile with both ends` |
+| R23.16 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0023) > labels a single major profile with its major` |
+| R23.16 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0023) > labels a range profile with both ends` |
 | R23.17 | `api/tests/test_api_client_profiles.py::test_both_clients_follow_the_version_by_default` |
 | R23.17 | `api/tests/test_api_client_profiles.py::test_a_profile_can_be_forced_and_back_to_auto` |
 | R23.17 | `api/tests/test_api_client_profiles.py::test_an_unknown_profile_is_refused_without_echo` |
@@ -2734,8 +2725,223 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R23.20 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > warns about a %s version` |
 | R23.20 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > shows no profile on a failed test, which already says why` |
 | R23.20 | `web/tests/components/download-client-tab.test.tsx::Settings > Download client > translates the version warning in French` |
-| R23.20 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > accepts %s %s` |
-| R23.20 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > refuses %s %s` |
-| R23.20 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > warns about the same statuses as the server` |
-| R23.20 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0024) > sends the chosen profile with the SABnzbd settings` |
-| R23.20 | `web/tests/lib/settings-form.test.ts::NZBGet API profile (ADR 0024) > shows the saved profile and sends it back` |
+| R23.20 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0023) > accepts %s %s` |
+| R23.20 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0023) > refuses %s %s` |
+| R23.20 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0023) > warns about the same statuses as the server` |
+| R23.20 | `web/tests/lib/download-client-settings.test.ts::API profiles (ADR 0023) > sends the chosen profile with the SABnzbd settings` |
+| R23.20 | `web/tests/lib/settings-form.test.ts::NZBGet API profile (ADR 0023) > shows the saved profile and sends it back` |
+| R24.1 | `api/tests/usenet/test_wiring.py::test_the_queue_worker_searches_with_the_native_engine_by_default` |
+| R24.1 | `api/tests/usenet/test_engine.py::test_a_second_run_while_one_is_in_progress_is_refused` |
+| R24.1 | `api/tests/usenet/test_engine.py::test_cancelling_a_run_closes_every_connection_and_frees_the_runner` |
+| R24.1 | `api/tests/usenet/test_engine.py::test_a_run_over_the_time_limit_ends_timeout` |
+| R24.1 | `api/tests/usenet/test_engine.py::test_a_complete_post_is_found_among_interleaved_articles` |
+| R24.1 | `api/tests/usenet/test_wiring.py::test_an_entry_is_searched_natively_and_its_nzb_is_sent_to_the_client` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_locate_brackets_the_first_article_at_or_after_a_moment` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_locate_works_with_one_probe_at_a_time` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_a_moment_after_the_newest_article_is_bracketed_at_the_high_end` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_a_moment_before_the_oldest_article_is_bracketed_at_the_low_end` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_probes_that_cannot_be_dated_are_ignored` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_nothing_that_can_be_dated_leaves_the_whole_range` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_the_window_of_a_timestamp_is_centered_on_it_with_the_timestamp_margins` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_the_window_of_a_day_covers_the_24_hours_of_the_day_plus_margins` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_the_article_range_contains_the_window_and_the_reference_is_inside` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_a_window_entirely_older_than_the_group_collapses_to_its_low_end` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_the_number_of_probes_grows_slowly_with_the_group_size` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_a_round_probes_one_position_per_connection` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_a_round_never_probes_more_than_the_cap` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_more_connections_need_fewer_rounds_to_bound_a_window` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_the_two_bounds_of_a_window_are_searched_at_the_same_time` |
+| R24.2 | `api/tests/usenet/test_window_bounds.py::test_the_article_range_of_a_window_is_known_within_the_bound_resolution` |
+| R24.2 | `api/tests/usenet/test_engine.py::test_a_post_is_found_though_dates_of_other_articles_are_forged` |
+| R24.2 | `api/tests/usenet/test_engine.py::test_a_post_outside_the_window_is_not_found` |
+| R24.2 | `api/tests/usenet/test_headers.py::test_the_date_of_a_position_is_the_median_of_the_articles_around_it` |
+| R24.2 | `api/tests/usenet/test_headers.py::test_a_position_without_a_dated_article_around_widens_its_window` |
+| R24.2 | `api/tests/usenet/test_headers.py::test_a_position_outside_the_group_cannot_be_dated` |
+| R24.3 | `api/tests/usenet/test_sampler.py::test_coverage_merges_touching_and_overlapping_ranges` |
+| R24.3 | `api/tests/usenet/test_sampler.py::test_coverage_reports_the_gaps_of_a_range` |
+| R24.3 | `api/tests/usenet/test_sampler.py::test_coverage_region_of_an_unread_article_is_none` |
+| R24.3 | `api/tests/usenet/test_sampler.py::test_coverage_add_bridging_several_ranges_merges_them` |
+| R24.3 | `api/tests/usenet/test_sampler.py::test_first_stride_is_a_fraction_of_a_small_window_and_capped_for_a_large_one` |
+| R24.3 | `api/tests/usenet/test_sampler.py::test_each_level_lists_its_probes_nearest_to_the_reference_first` |
+| R24.3 | `api/tests/usenet/test_sampler.py::test_the_stride_halves_from_level_to_level_until_the_sweep` |
+| R24.3 | `api/tests/usenet/test_sampler.py::test_the_levels_together_read_the_whole_window` |
+| R24.3 | `api/tests/usenet/test_sampler.py::test_a_small_window_goes_straight_to_the_sweep` |
+| R24.3 | `api/tests/usenet/test_sampler.py::test_a_short_post_between_probes_is_still_read_by_the_sweep` |
+| R24.3 | `api/tests/usenet/test_sampler.py::test_the_first_probe_is_the_nearest_to_the_reference` |
+| R24.3 | `api/tests/usenet/test_engine.py::test_the_post_is_found_without_reading_the_whole_window` |
+| R24.3 | `api/tests/usenet/test_engine.py::test_a_short_post_between_the_probes_is_found_by_refinement` |
+| R24.3 | `api/tests/usenet/test_engine.py::test_a_name_that_matches_nothing_reads_the_whole_window_then_gives_up` |
+| R24.4 | `api/tests/usenet/test_engine.py::test_the_search_reads_one_clean_chunk_on_each_side_of_the_post` |
+| R24.4 | `api/tests/usenet/test_engine.py::test_the_search_stops_at_the_first_complete_post` |
+| R24.4 | `api/tests/usenet/test_engine.py::test_a_complete_post_is_found_among_interleaved_articles` |
+| R24.4 | `api/tests/usenet/test_engine.py::test_the_post_is_found_without_reading_the_whole_window` |
+| R24.4 | `api/tests/usenet/test_engine.py::test_the_overviews_around_the_hit_come_with_the_search_so_no_final_pass_is_needed` |
+| R24.4 | `api/tests/usenet/test_engine.py::test_what_is_read_past_the_post_is_the_clean_chunk_and_the_requests_in_flight` |
+| R24.4 | `api/tests/usenet/test_engine.py::test_the_requests_around_the_hit_are_small_and_never_overlap` |
+| R24.4 | `api/tests/usenet/test_group_search.py::test_a_side_hands_out_the_next_articles_outward_and_stops_at_the_window_edge` |
+| R24.4 | `api/tests/usenet/test_group_search.py::test_the_sides_are_read_alternately_while_nothing_tells_them_apart` |
+| R24.4 | `api/tests/usenet/test_group_search.py::test_a_side_with_a_match_in_its_farthest_chunk_is_not_clean` |
+| R24.4 | `api/tests/usenet/test_group_search.py::test_a_side_is_not_clean_until_a_whole_chunk_has_been_read_beyond_its_origin` |
+| R24.4 | `api/tests/usenet/test_group_search.py::test_a_clean_side_is_read_four_times_slower_while_the_post_is_incomplete` |
+| R24.4 | `api/tests/usenet/test_group_search.py::test_a_complete_post_and_a_clean_chunk_end_the_side` |
+| R24.4 | `api/tests/usenet/test_group_search.py::test_a_complete_post_still_reads_the_side_that_is_not_clean` |
+| R24.5 | `api/tests/usenet/test_capabilities.py::test_the_zlib_commands_come_first` |
+| R24.5 | `api/tests/usenet/test_capabilities.py::test_without_xzhdr_the_gzip_feature_and_xhdr_come_second` |
+| R24.5 | `api/tests/usenet/test_capabilities.py::test_without_any_compression_plain_commands_are_used` |
+| R24.5 | `api/tests/usenet/test_capabilities.py::test_a_command_the_server_refuses_is_skipped_even_when_advertised` |
+| R24.5 | `api/tests/usenet/test_capabilities.py::test_the_rfc_commands_are_used_when_the_server_has_them` |
+| R24.5 | `api/tests/usenet/test_capabilities.py::test_a_command_accepted_but_never_answered_is_skipped_after_its_timeout` |
+| R24.5 | `api/tests/usenet/test_capabilities.py::test_xpat_is_never_used` |
+| R24.5 | `api/tests/usenet/test_capabilities.py::test_the_dates_come_from_the_overview_when_the_header_command_has_none` |
+| R24.5 | `api/tests/usenet/test_capabilities.py::test_the_overview_command_scans_the_subjects_when_no_header_command_works` |
+| R24.5 | `api/tests/usenet/test_capabilities.py::test_a_server_without_any_overview_command_fails_the_search` |
+| R24.5 | `api/tests/usenet/test_capabilities.py::test_an_unknown_group_is_a_refusal_and_no_connection_leaks` |
+| R24.5 | `api/tests/usenet/test_capabilities.py::test_an_empty_group_is_reported_without_testing_any_command` |
+| R24.5 | `api/tests/usenet/test_engine.py::test_the_same_post_is_found_whatever_commands_the_server_has` |
+| R24.5 | `api/tests/usenet/test_engine.py::test_the_log_tells_the_commands_the_window_and_the_result` |
+| R24.5 | `api/tests/usenet/test_nntp_client.py::test_a_compressed_block_is_read_with_the_terminator_inside_or_after` |
+| R24.5 | `api/tests/usenet/test_nntp_client.py::test_after_xfeature_the_plain_commands_answer_compressed` |
+| R24.5 | `api/tests/usenet/test_nntp_client.py::test_a_range_without_articles_is_an_empty_block_not_an_error` |
+| R24.5 | `api/tests/usenet/test_nntp_client.py::test_capabilities_are_the_upper_cased_labels` |
+| R24.5 | `api/tests/usenet/test_headers.py::test_range_commands_name_the_field_only_for_header_commands` |
+| R24.5 | `api/tests/usenet/test_headers.py::test_dates_are_read_from_header_lines_and_overview_lines` |
+| R24.5 | `api/tests/usenet/test_headers.py::test_an_unreadable_date_is_none` |
+| R24.5 | `api/tests/usenet/test_headers.py::test_overview_hits_carry_the_message_id_poster_date_and_size` |
+| R24.5 | `api/tests/usenet/test_headers.py::test_an_overview_line_with_a_broken_shape_is_refused` |
+| R24.5 | `api/tests/usenet/test_headers.py::test_overview_ranges_read_through_small_gaps_and_split_big_ones` |
+| R24.5 | `api/tests/usenet/test_headers.py::test_overview_ranges_are_capped_in_size` |
+| R24.5 | `api/tests/usenet/test_headers.py::test_a_scan_with_overviews_reads_the_overview_command` |
+| R24.5 | `api/tests/usenet/test_engine.py::test_a_server_whose_overviews_are_not_compressed_reads_subjects_around_the_hit` |
+| R24.5 | `api/tests/usenet/test_headers.py::test_the_posters_of_many_overviews_share_one_string` |
+| R24.6 | `api/tests/usenet/test_headers.py::test_a_block_without_the_name_is_never_split_into_lines` |
+| R24.6 | `api/tests/usenet/test_headers.py::test_matching_is_case_insensitive` |
+| R24.6 | `api/tests/usenet/test_headers.py::test_the_name_is_searched_in_the_subject_only_not_in_the_other_fields` |
+| R24.6 | `api/tests/usenet/test_headers.py::test_the_article_number_is_not_part_of_the_subject` |
+| R24.6 | `api/tests/usenet/test_headers.py::test_a_name_with_accents_is_matched_case_insensitively` |
+| R24.6 | `api/tests/usenet/test_headers.py::test_a_match_on_the_last_line_without_a_final_line_break_is_found` |
+| R24.6 | `api/tests/usenet/test_headers.py::test_two_matches_on_one_line_give_one_candidate_line` |
+| R24.6 | `api/tests/usenet/test_headers.py::test_the_candidate_lines_of_a_block_are_found_without_altering_it` |
+| R24.6 | `api/tests/usenet/test_headers.py::test_a_reply_fed_in_tiny_parts_gives_the_same_matches_as_the_whole_block` |
+| R24.6 | `api/tests/usenet/test_engine.py::test_the_matching_is_case_insensitive` |
+| R24.6 | `api/tests/usenet/test_engine.py::test_only_the_subject_is_searched_not_the_poster` |
+| R24.7 | `api/tests/usenet/test_subjects.py::test_a_bracketed_file_counter_a_quoted_name_and_a_segment_counter` |
+| R24.7 | `api/tests/usenet/test_subjects.py::test_the_yenc_keyword_is_not_required` |
+| R24.7 | `api/tests/usenet/test_subjects.py::test_every_file_counter_spelling_is_read` |
+| R24.7 | `api/tests/usenet/test_subjects.py::test_the_segment_counter_is_the_last_parenthesis` |
+| R24.7 | `api/tests/usenet/test_subjects.py::test_the_file_name_is_the_last_quoted_text` |
+| R24.7 | `api/tests/usenet/test_subjects.py::test_a_subject_without_counters_is_a_single_file_single_segment` |
+| R24.7 | `api/tests/usenet/test_subjects.py::test_a_subject_without_a_quoted_name_uses_the_whole_subject_as_file_name` |
+| R24.7 | `api/tests/usenet/test_subjects.py::test_an_impossible_counter_is_ignored` |
+| R24.7 | `api/tests/usenet/test_subjects.py::test_the_header_is_case_folded_and_whitespace_collapsed` |
+| R24.7 | `api/tests/usenet/test_subjects.py::test_two_files_of_one_post_share_a_post_key` |
+| R24.7 | `api/tests/usenet/test_subjects.py::test_the_number_of_files_is_part_of_the_post_key` |
+| R24.7 | `api/tests/usenet/test_subjects.py::test_without_a_header_the_post_key_uses_the_base_file_name` |
+| R24.7 | `api/tests/usenet/test_subjects.py::test_base_file_name_drops_part_and_archive_extensions` |
+| R24.8 | `api/tests/usenet/test_post_assembly.py::test_a_post_with_every_file_and_segment_is_complete` |
+| R24.8 | `api/tests/usenet/test_post_assembly.py::test_segments_out_of_order_and_interleaved_with_another_post_still_complete` |
+| R24.8 | `api/tests/usenet/test_post_assembly.py::test_a_missing_segment_makes_the_post_incomplete` |
+| R24.8 | `api/tests/usenet/test_post_assembly.py::test_a_missing_file_makes_the_post_incomplete` |
+| R24.8 | `api/tests/usenet/test_post_assembly.py::test_the_same_article_number_is_added_once` |
+| R24.8 | `api/tests/usenet/test_post_assembly.py::test_a_reposted_segment_counts_once_and_the_oldest_article_wins` |
+| R24.8 | `api/tests/usenet/test_post_assembly.py::test_two_posts_with_different_headers_are_kept_apart` |
+| R24.8 | `api/tests/usenet/test_post_assembly.py::test_two_posts_with_the_same_header_and_another_file_count_are_kept_apart` |
+| R24.8 | `api/tests/usenet/test_post_assembly.py::test_without_file_counters_the_post_is_complete_when_every_seen_file_is_full` |
+| R24.8 | `api/tests/usenet/test_post_assembly.py::test_count_in_counts_hits_inside_a_range_whatever_the_insertion_order` |
+| R24.8 | `api/tests/usenet/test_post_assembly.py::test_a_name_matching_too_many_headers_fails_the_search` |
+| R24.8 | `api/tests/usenet/test_subjects.py::test_two_files_of_one_post_share_a_post_key` |
+| R24.8 | `api/tests/usenet/test_subjects.py::test_the_number_of_files_is_part_of_the_post_key` |
+| R24.8 | `api/tests/usenet/test_subjects.py::test_without_a_header_the_post_key_uses_the_base_file_name` |
+| R24.9 | `api/tests/usenet/test_post_assembly.py::test_one_missing_file_and_a_negligible_share_of_segments_is_acceptable` |
+| R24.9 | `api/tests/usenet/test_post_assembly.py::test_two_missing_files_are_refused_even_with_every_segment_of_the_others` |
+| R24.9 | `api/tests/usenet/test_post_assembly.py::test_one_percent_of_the_segments_missing_is_acceptable_more_is_not` |
+| R24.9 | `api/tests/usenet/test_post_assembly.py::test_the_tolerance_counts_segments_over_the_files_present_only` |
+| R24.9 | `api/tests/usenet/test_post_assembly.py::test_posts_are_ranked_fewer_files_missing_first_then_fewer_segments_missing` |
+| R24.9 | `api/tests/usenet/test_engine.py::test_one_segment_missing_out_of_a_hundred_is_accepted` |
+| R24.9 | `api/tests/usenet/test_engine.py::test_two_segments_missing_out_of_a_hundred_are_refused` |
+| R24.9 | `api/tests/usenet/test_engine.py::test_one_missing_file_is_accepted_two_are_refused` |
+| R24.9 | `api/tests/usenet/test_engine.py::test_the_poster_breaks_a_tie_between_two_complete_posts` |
+| R24.9 | `api/tests/usenet/test_engine.py::test_without_a_poster_the_first_post_seen_wins` |
+| R24.9 | `api/tests/usenet/test_engine.py::test_a_poster_nobody_matches_never_refuses_the_post` |
+| R24.9 | `api/tests/usenet/test_engine.py::test_a_known_poster_and_a_single_post_read_no_extra_overview` |
+| R24.9 | `api/tests/usenet/test_nzb_writer.py::test_a_segment_without_overview_is_left_out` |
+| R24.10 | `api/tests/usenet/test_engine.py::test_groups_are_searched_in_order_until_one_has_the_post` |
+| R24.10 | `api/tests/usenet/test_engine.py::test_the_first_group_with_an_acceptable_post_ends_the_search` |
+| R24.10 | `api/tests/usenet/test_engine.py::test_a_group_the_server_does_not_have_is_skipped_with_a_warning` |
+| R24.10 | `api/tests/usenet/test_engine.py::test_only_unknown_groups_end_with_no_result` |
+| R24.10 | `api/tests/usenet/test_capabilities.py::test_an_unknown_group_is_a_refusal_and_no_connection_leaks` |
+| R24.10 | `api/tests/usenet/test_capabilities.py::test_an_empty_group_is_reported_without_testing_any_command` |
+| R24.11 | `api/tests/usenet/test_pool.py::test_a_connection_is_reused_between_commands` |
+| R24.11 | `api/tests/usenet/test_pool.py::test_the_pool_never_opens_more_connections_than_its_size` |
+| R24.11 | `api/tests/usenet/test_pool.py::test_a_command_that_broke_its_connection_is_retried_on_another_one` |
+| R24.11 | `api/tests/usenet/test_pool.py::test_a_command_that_keeps_failing_fails_the_search_after_its_retries` |
+| R24.11 | `api/tests/usenet/test_pool.py::test_a_refused_command_is_not_retried_and_keeps_its_connection` |
+| R24.11 | `api/tests/usenet/test_pool.py::test_a_server_limit_lowers_the_pool_size_instead_of_failing` |
+| R24.11 | `api/tests/usenet/test_pool.py::test_a_server_that_accepts_no_connection_fails_the_search` |
+| R24.11 | `api/tests/usenet/test_pool.py::test_a_cancelled_command_does_not_leave_its_connection_in_the_pool` |
+| R24.11 | `api/tests/usenet/test_pool.py::test_closing_the_pool_closes_every_connection` |
+| R24.11 | `api/tests/usenet/test_pool.py::test_an_unreachable_server_is_retried_then_fails` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_open_reads_the_greeting_and_authenticates` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_wrong_password_is_an_auth_error` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_502_greeting_is_a_limit_error` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_an_unreachable_server_is_a_transport_error` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_group_returns_the_article_range_and_remembers_the_selection` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_an_unknown_group_is_a_refusal_and_the_connection_stays_usable` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_plain_block_is_returned_up_to_its_terminator` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_range_without_articles_is_an_empty_block_not_an_error` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_compressed_block_is_read_with_the_terminator_inside_or_after` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_after_xfeature_the_plain_commands_answer_compressed` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_refused_command_leaves_the_connection_usable` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_corrupt_compressed_stream_closes_the_connection` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_reply_cut_short_closes_the_connection` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_command_the_server_never_answers_times_out_and_closes_the_connection` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_cancelled_command_closes_the_connection` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_closed_connection_refuses_further_commands` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_command_with_a_line_break_is_never_sent` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_session_lost_in_the_middle_is_a_transport_error` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_capabilities_are_the_upper_cased_labels` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_split_block_removes_dot_stuffing` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_large_plain_block_is_read_in_linear_time` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_the_tls_certificate_is_verified` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_reply_line_over_the_limit_is_refused` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_compressed_block_is_handed_to_the_sink_in_parts_and_not_kept` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_plain_block_is_handed_to_the_sink_and_not_kept` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_range_without_articles_never_calls_the_sink` |
+| R24.11 | `api/tests/usenet/test_headers.py::test_a_scanner_keeps_only_the_unfinished_line_between_two_parts` |
+| R24.11 | `api/tests/usenet/test_headers.py::test_a_line_longer_than_any_header_is_not_kept` |
+| R24.11 | `api/tests/usenet/test_headers.py::test_a_scan_after_a_broken_reply_returns_each_header_once` |
+| R24.11 | `api/tests/usenet/test_pool.py::test_a_request_can_be_limited_to_fewer_attempts_than_the_retries` |
+| R24.11 | `api/tests/usenet/test_pool.py::test_more_attempts_than_the_retries_are_never_made` |
+| R24.11 | `api/tests/usenet/test_headers.py::test_a_range_that_stalls_is_read_as_two_halves` |
+| R24.11 | `api/tests/usenet/test_headers.py::test_a_range_is_tried_once_before_it_is_split` |
+| R24.11 | `api/tests/usenet/test_headers.py::test_a_small_range_is_never_split_and_gets_all_its_retries` |
+| R24.11 | `api/tests/usenet/test_headers.py::test_a_range_that_stalls_in_every_piece_fails_after_the_retries_of_the_smallest` |
+| R24.11 | `api/tests/usenet/test_headers.py::test_the_overviews_of_a_range_that_stalls_are_read_in_halves` |
+| R24.11 | `api/tests/usenet/test_headers.py::test_a_refused_command_is_never_split` |
+| R24.11 | `api/tests/usenet/test_engine.py::test_a_request_the_server_stalls_on_is_read_in_halves_and_the_search_goes_on` |
+| R24.11 | `api/tests/usenet/test_nntp_client.py::test_a_block_that_inflates_over_the_limit_is_refused` |
+| R24.11 | `api/tests/usenet/test_engine.py::test_the_number_of_connections_is_the_setting` |
+| R24.11 | `api/tests/usenet/test_engine.py::test_a_server_limit_of_connections_is_accepted` |
+| R24.11 | `api/tests/usenet/test_engine.py::test_a_chunk_that_breaks_is_retried_and_the_search_goes_on` |
+| R24.11 | `api/tests/usenet/test_engine.py::test_a_chunk_that_keeps_failing_fails_the_search` |
+| R24.11 | `api/tests/usenet/test_engine.py::test_wrong_credentials_fail_the_search_without_echoing_them` |
+| R24.11 | `api/tests/usenet/test_engine.py::test_an_unreachable_server_fails_the_search` |
+| R24.11 | `api/tests/usenet/test_engine.py::test_every_connection_is_closed_at_the_end_of_the_run` |
+| R24.12 | `api/tests/usenet/test_nzb_writer.py::test_the_nzb_passes_the_summary_and_reports_its_counters` |
+| R24.12 | `api/tests/usenet/test_nzb_writer.py::test_the_head_carries_the_release_as_title_and_the_password_only_when_given` |
+| R24.12 | `api/tests/usenet/test_nzb_writer.py::test_segments_are_sorted_by_number_and_files_by_file_number` |
+| R24.12 | `api/tests/usenet/test_nzb_writer.py::test_a_file_has_the_poster_the_newest_date_and_the_subject_of_its_first_segment` |
+| R24.12 | `api/tests/usenet/test_nzb_writer.py::test_message_ids_are_written_without_angle_brackets` |
+| R24.12 | `api/tests/usenet/test_nzb_writer.py::test_untrusted_text_is_escaped_and_forbidden_characters_are_dropped` |
+| R24.12 | `api/tests/usenet/test_nzb_writer.py::test_a_segment_without_overview_is_left_out` |
+| R24.12 | `api/tests/usenet/test_nzb_writer.py::test_the_file_name_keeps_only_safe_characters` |
+| R24.12 | `api/tests/usenet/test_engine.py::test_the_nzb_carries_the_release_and_the_reference_password` |
+| R24.13 | `api/tests/usenet/test_engine.py::test_the_log_tells_the_commands_the_window_and_the_result` |
+| R24.13 | `api/tests/usenet/test_engine.py::test_no_secret_and_no_search_name_reach_the_log` |
+| R24.13 | `api/tests/usenet/test_engine.py::test_a_post_outside_the_window_is_not_found` |
+| R24.13 | `api/tests/usenet/test_engine.py::test_a_chunk_that_keeps_failing_fails_the_search` |
+| R24.13 | `api/tests/usenet/test_engine.py::test_a_run_over_the_time_limit_ends_timeout` |
+| R24.13 | `api/tests/usenet/test_engine.py::test_a_name_that_matches_nothing_reads_the_whole_window_then_gives_up` |
+| R24.13 | `api/tests/usenet/test_engine.py::test_the_progress_log_does_not_grow_with_the_size_of_the_post` |
+| R24.13 | `api/tests/usenet/test_wiring.py::test_an_entry_is_searched_natively_and_its_nzb_is_sent_to_the_client` |
+| R24.13 | `api/tests/usenet/test_wiring.py::test_an_entry_whose_post_is_not_there_fails_with_nzb_not_found` |
+| R24.13 | `api/tests/usenet/test_wiring.py::test_an_entry_with_refused_credentials_fails_with_search_failed` |

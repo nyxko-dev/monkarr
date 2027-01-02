@@ -15,18 +15,12 @@ from tests.conftest import (
     NZBGET_PASSWORD,
     REFERENCE_PASSWORD,
     USENET_PASSWORD,
-    FakeBinary,
     sample_nzb,
 )
 from tests.db_support import disk_bytes, raw_execute, raw_query
 from tests.queue_support import Factory, Indexer, build_indexer, call_in_app, launch
 
 POST_TIMESTAMP = 1768046400  # 2026-01-10 12:00 UTC
-
-
-def _argv(binary: FakeBinary, option: str) -> str:
-    argv: list[str] = binary.record["argv"]
-    return argv[argv.index(option) + 1]
 
 
 def _sent(indexer: Indexer, **overrides: Any) -> dict[str, Any]:
@@ -39,68 +33,65 @@ def _sent(indexer: Indexer, **overrides: Any) -> dict[str, Any]:
 
 def test_the_subject_is_the_search_subject(indexer: Indexer) -> None:
     _sent(indexer)
-    assert _argv(indexer.binary, "--subject") == "SUJET-FICTIF"
+    assert indexer.search.spec.subject == "SUJET-FICTIF"
 
 
 def test_the_release_is_the_search_title(indexer: Indexer) -> None:
     _sent(indexer)
-    assert _argv(indexer.binary, "--title") == "T-FICTIF"
+    assert indexer.search.spec.title == "T-FICTIF"
 
 
 def test_the_groups_are_the_search_groups(indexer: Indexer) -> None:
     _sent(indexer)
-    argv: list[str] = indexer.binary.record["argv"]
-    start = argv.index("--group") + 1
-    assert argv[start : start + 2] == ["alt.binaries.example", "alt.binaries.example.series"]
+    assert indexer.search.spec.groups == ("alt.binaries.example", "alt.binaries.example.series")
 
 
 def test_the_password_is_the_reference_password(indexer: Indexer) -> None:
     _sent(indexer)
-    assert _argv(indexer.binary, "--password") == REFERENCE_PASSWORD
+    assert indexer.search.password == REFERENCE_PASSWORD
 
 
-def test_an_entry_without_password_runs_without_the_option(indexer: Indexer) -> None:
+def test_an_entry_without_password_runs_without_a_password(indexer: Indexer) -> None:
     _sent(indexer, reference_password=None)
-    assert "--password" not in indexer.binary.record["argv"]
+    assert indexer.search.spec.reference_password is None
 
 
 def test_the_post_day_is_the_search_date(indexer: Indexer) -> None:
     _sent(indexer)
-    assert _argv(indexer.binary, "--date") == "10.01.2026"
+    window = indexer.search.spec.window
+    assert (window.day.isoformat(), window.timestamp) == ("2026-01-10", None)
 
 
 def test_the_post_day_uses_the_day_window_margins(indexer: Indexer) -> None:
     _sent(indexer)
-    config = indexer.binary.record["config_text"]
-    assert "\nhours = 6\n" in config
-    assert "\nforward_hours = 6\n" in config
+    window = indexer.search.spec.window
+    assert (window.hours_back, window.hours_forward) == (6, 6)
 
 
 def test_a_post_time_is_the_search_date(indexer: Indexer) -> None:
     _sent(indexer, post_timestamp=POST_TIMESTAMP)
-    assert _argv(indexer.binary, "--date") == str(POST_TIMESTAMP)
+    assert indexer.search.spec.window.timestamp == POST_TIMESTAMP
 
 
 def test_a_post_time_uses_the_timestamp_window_margins(indexer: Indexer) -> None:
     _sent(indexer, post_timestamp=POST_TIMESTAMP)
-    config = indexer.binary.record["config_text"]
-    assert "\nhours = 1\n" in config
-    assert "\nforward_hours = 1\n" in config
+    window = indexer.search.spec.window
+    assert (window.hours_back, window.hours_forward) == (1, 1)
 
 
 def test_the_target_gives_the_settings_category(indexer: Indexer) -> None:
     _sent(indexer, category_target="radarr")
-    assert _argv(indexer.binary, "--category") == "movies"
+    assert indexer.search.spec.client_category == "movies"
 
 
 def test_a_forced_client_category_wins(indexer: Indexer) -> None:
     _sent(indexer, client_category="mon-tv")
-    assert _argv(indexer.binary, "--category") == "mon-tv"
+    assert indexer.search.spec.client_category == "mon-tv"
 
 
 def test_without_target_the_search_has_no_category(indexer: Indexer) -> None:
     _sent(indexer, category_target="none")
-    assert "--category" not in indexer.binary.record["argv"]
+    assert indexer.search.spec.client_category is None
 
 
 # --- sent to NZBGet without review -----------------------------------------------------------
@@ -137,7 +128,7 @@ def test_a_sent_entry_has_its_times_and_run(indexer: Indexer) -> None:
 
 
 def test_a_search_without_nzb_is_nzb_not_found(indexer: Indexer) -> None:
-    indexer.binary.configure(no_nzb=True)
+    indexer.search.configure(no_nzb=True)
     failed = indexer.wait_status(launch(indexer)["id"], "error")
     assert failed["error_code"] == "nzb_not_found"
     assert indexer.pusher.calls == []
@@ -150,10 +141,10 @@ def test_nzbget_refusing_the_nzb_is_client_failed(indexer: Indexer) -> None:
 
 
 def test_a_failed_manual_entry_can_be_retried_and_goes_through(indexer: Indexer) -> None:
-    indexer.binary.configure(no_nzb=True)
+    indexer.search.configure(no_nzb=True)
     item_id = launch(indexer)["id"]
     indexer.wait_status(item_id, "error")
-    indexer.binary.configure()
+    indexer.search.configure()
     retried = indexer.client.post(f"/api/queue/{item_id}/retry", headers=indexer.csrf)
     assert retried.status_code == 200
     assert indexer.wait_status(item_id, "sent_to_client")["attempts"] == 2
@@ -173,18 +164,18 @@ def test_a_manual_entry_interrupted_by_a_restart_is_requeued_and_sent(
         service_options,
         idle_indexer.upstream,
         idle_indexer.pusher,
-        idle_indexer.binary,
+        idle_indexer.search,
         worker=True,
     )
     assert restarted.wait_status(item_id, "sent_to_client")["download_id"] == "41"
-    assert _argv(restarted.binary, "--password") == REFERENCE_PASSWORD
+    assert restarted.search.password == REFERENCE_PASSWORD
 
 
 def test_a_cancelled_manual_entry_is_never_searched(idle_indexer: Indexer) -> None:
     item_id = launch(idle_indexer)["id"]
     cancelled = idle_indexer.client.post(f"/api/queue/{item_id}/cancel", headers=idle_indexer.csrf)
     assert cancelled.json()["status"] == "cancelled"
-    assert not idle_indexer.binary.has_record
+    assert not idle_indexer.search.has_record
 
 
 # --- order and priority ----------------------------------------------------------------------
@@ -195,7 +186,7 @@ def _titles(indexer: Indexer) -> list[str]:
 
 
 def test_entries_are_processed_in_arrival_order(indexer: Indexer) -> None:
-    indexer.binary.configure(sleep=0.3)
+    indexer.search.configure(sleep=0.3)
     ids = [launch(indexer, title=f"T-{n}")["id"] for n in range(3)]
     for item_id in ids:
         indexer.wait_status(item_id, "sent_to_client")
@@ -203,7 +194,7 @@ def test_entries_are_processed_in_arrival_order(indexer: Indexer) -> None:
 
 
 def test_a_priority_entry_goes_before_the_older_waiting_entries(indexer: Indexer) -> None:
-    indexer.binary.configure(sleep=0.5)
+    indexer.search.configure(sleep=0.5)
     first = launch(indexer, title="T-RUNNING")["id"]
     indexer.wait_status(first, "searching")
     waiting = launch(indexer, title="T-WAITING")["id"]
@@ -214,7 +205,7 @@ def test_a_priority_entry_goes_before_the_older_waiting_entries(indexer: Indexer
 
 
 def test_a_priority_entry_never_interrupts_the_one_in_progress(indexer: Indexer) -> None:
-    indexer.binary.configure(sleep=0.8)
+    indexer.search.configure(sleep=0.8)
     first = launch(indexer, title="T-RUNNING")["id"]
     indexer.wait_status(first, "searching")
     urgent = launch(indexer, title="T-URGENT", priority=True)["id"]
@@ -225,7 +216,7 @@ def test_a_priority_entry_never_interrupts_the_one_in_progress(indexer: Indexer)
 
 
 def test_a_priority_entry_goes_before_an_older_rss_item(indexer: Indexer) -> None:
-    indexer.binary.configure(sleep=0.5)
+    indexer.search.configure(sleep=0.5)
     first = launch(indexer, title="T-RUNNING")["id"]
     indexer.wait_status(first, "searching")
     indexer.add_feed()
@@ -238,7 +229,7 @@ def test_a_priority_entry_goes_before_an_older_rss_item(indexer: Indexer) -> Non
 
 
 def test_two_priority_entries_keep_their_arrival_order(indexer: Indexer) -> None:
-    indexer.binary.configure(sleep=0.5)
+    indexer.search.configure(sleep=0.5)
     first = launch(indexer, title="T-RUNNING")["id"]
     indexer.wait_status(first, "searching")
     one = launch(indexer, title="T-URGENT-1", priority=True)["id"]

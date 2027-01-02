@@ -7,7 +7,7 @@ import pytest
 
 from app.services import ServiceOptions
 from app.settings_models import AppSettings
-from tests.conftest import FakeBinary
+from tests.conftest import FakeSearch
 from tests.db_support import raw_execute, raw_query
 from tests.nzbget_fakes import FakeNzbget, history_item
 from tests.queue_support import Factory, FakePusher, Indexer, Upstream, build_indexer
@@ -163,7 +163,7 @@ def test_a_forced_entry_that_fails_stays_forced_for_its_retry(
     item_id = _queued(indexer)
     indexer.wait_status(item_id, "sent_to_client")
     _sent(data_dir, item_id, "DELETED/COPY")
-    indexer.binary.configure(no_nzb=True)
+    indexer.search.configure(no_nzb=True)
     _redownload(indexer, item_id)
     indexer.wait_status(item_id, "error")
     assert _column(data_dir, item_id, "force_duplicate") == 1
@@ -188,13 +188,13 @@ def deleted_copy(
     service_options: ServiceOptions,
     upstream: Upstream,
     pusher: FakePusher,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     stored_settings: AppSettings,
 ) -> Indexer:
     """NZBGet answers that NZBID 41 (the fake pusher's id) was deleted as a copy."""
     nzbget = FakeNzbget(history=[history_item(41, "DELETED/COPY")])
     return build_indexer(
-        client_factory, service_options, upstream, pusher, fake_binary, worker=True, nzbget=nzbget
+        client_factory, service_options, upstream, pusher, fake_search, worker=True, nzbget=nzbget
     )
 
 

@@ -1,117 +1,27 @@
-"""Shared fixtures: a fake nzb-monkey-go executable and synthetic settings.
+"""Shared fixtures: a fake search engine and synthetic settings.
 
-The fake binary never touches the network. It records how it was called
-(argv, env, cwd, config file mode and content) next to itself and replays a
-scripted behavior, so runner tests can assert on both sides.
+The fake search never touches the network. It records the `RunSpec` of every run and replays a
+scripted behavior, so queue tests can assert on both sides.
 """
 
-import json
-import stat
-import sys
-import textwrap
+import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass
-from pathlib import Path
+from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
 from pydantic import SecretStr
 
-from app.runner import NzbMonkeyRunner, RunnerConfig
+from app.nzb_file import RetrievedNzb
+from app.redaction import Redactor
+from app.run_spec import RunSpec
 from app.schemas import RunRequest
+from app.search_runner import LineSink, RunOutcome, RunStatus
 from app.settings_models import AppSettings, NzbgetSettings, UsenetSettings
 
 REFERENCE_PASSWORD = "MDP-FICTIF"
 USENET_PASSWORD = "usenet-pass-fictif"
 NZBGET_PASSWORD = "nzbget-pass-fictif"
-
-FAKE_BINARY_SOURCE = textwrap.dedent(
-    """\
-    #!{python}
-    import json, os, re, signal, sys, time
-    from pathlib import Path
-
-    here = Path(__file__).resolve().parent
-    behavior = json.loads((here / "behavior.json").read_text())
-    argv = sys.argv[1:]
-    config_path = Path(argv[argv.index("--config") + 1])
-    config_stat = config_path.stat()
-    record = {{
-        "argv": argv,
-        "env": dict(os.environ),
-        "cwd": os.getcwd(),
-        "config_path": str(config_path),
-        "config_mode": config_stat.st_mode & 0o777,
-        "config_dir_mode": config_path.parent.stat().st_mode & 0o777,
-        "config_text": config_path.read_text(),
-        "stdin_is_tty": sys.stdin.isatty(),
-        "save_dir_exists": Path(
-            [l.split(" = ", 1)[1] for l in config_path.read_text().splitlines()
-             if l.startswith("nzbsavepath")][0].strip('"')
-        ).is_dir(),
-    }}
-    (here / "record.json").write_text(json.dumps(record))
-    # Like the real binary: --date is DD.MM.YYYY or a 10-digit Unix timestamp.
-    date_value = argv[argv.index("--date") + 1] if "--date" in argv else ""
-    if not (re.fullmatch(r"[0-3]\\d\\.[0-1]\\d\\.(?:19|20)\\d\\d", date_value)
-            or re.fullmatch(r"[1-9]\\d{{9}}", date_value)):
-        sys.stderr.write("invalid --date\\n")
-        sys.exit(2)
-    if behavior.get("ignore_sigterm"):
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-
-    def out(text):
-        sys.stdout.write(text)
-        sys.stdout.flush()
-
-    password = argv[argv.index("--password") + 1] if "--password" in argv else ""
-    title = argv[argv.index("--title") + 1]
-    kv_config = dict(
-        l.split(" = ", 1) for l in record["config_text"].splitlines() if " = " in l
-    )
-    save_dir = Path(kv_config["nzbsavepath"].strip('"'))
-    names = behavior.get("nzb_names")
-    if names is None:
-        names = [] if behavior.get("no_nzb") else [title + ".nzb"]
-    nzb_text = behavior.get("nzb_content", "").replace("@@PASSWORD@@", password)
-    for name in names:
-        (save_dir / name).write_text(nzb_text)
-    if behavior.get("nzb_symlink"):
-        os.symlink("/etc/hostname", save_dir / "link.nzb")
-    if behavior.get("nzb_fifo"):
-        os.mkfifo(save_dir / "fifo.nzb")
-    if behavior.get("nzb_oversize"):
-        with open(save_dir / "big.nzb", "wb") as big:
-            big.truncate(64 * 1024 * 1024 + 1)
-    out("NZB Monkey Go v0.5.0\\n\\nArguments provided:\\n")
-    out("Title:    " + argv[argv.index("--title") + 1] + "\\n")
-    out("Header:   " + argv[argv.index("--subject") + 1] + "\\n")
-    if password:
-        out("Password: " + password + "\\n")
-    start = argv.index("--group") + 1
-    groups = []
-    while start < len(argv) and not argv[start].startswith("--"):
-        groups.append(argv[start])
-        start += 1
-    out("Groups:   " + ", ".join(groups) + "\\n")
-    out("\\nSearching on NZB direct search ...\\n")
-    for line in behavior.get("extra_lines", []):
-        out(line.replace("{{REFERENCE}}", password) + "\\n")
-    if behavior.get("echo_config_secrets"):
-        kv = dict(
-            l.split(" = ", 1) for l in record["config_text"].splitlines() if " = " in l
-        )
-        out('WARNING:  auth failed for user ' + kv["username"].strip('"') + "\\n")
-        out("WARNING:  bad pass " + kv["password"].strip('"') + " end\\n")
-    out("ERROR:    No results found for header 'X'\\n")
-    if behavior.get("hang"):
-        time.sleep(600)
-    time.sleep(behavior.get("sleep", 0))
-    out("\\x1b[G\\x1b[K   Ending program in 1 seconds \\x1b[G\\x1b[K   Ending program in 0 seconds .")
-    sys.exit(behavior.get("exit_code", 0))
-    """
-)
-
 
 NZB_DOCTYPE = (
     '<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" '
@@ -126,7 +36,7 @@ def sample_nzb(
     meta: str = '<meta type="title">T-FICTIF</meta><meta type="password">@@PASSWORD@@</meta>',
     files: str | None = None,
 ) -> str:
-    """A small NZB like the ones nzb-monkey-go writes (fictitious posts, `.invalid` posters)."""
+    """A small NZB like the ones the search writes (fictitious posts, `.invalid` posters)."""
     ns = f' xmlns="{namespace}"' if namespace else ""
     body = (
         files
@@ -147,63 +57,104 @@ def sample_nzb(
     return f"{declaration}{doctype or ''}\n<nzb{ns}><head>{meta}</head>{body}</nzb>\n"
 
 
+def _secrets(spec: RunSpec) -> list[str]:
+    usenet = spec.settings.usenet
+    values = [
+        spec.reference_password.get_secret_value() if spec.reference_password else "",
+        usenet.password.get_secret_value() if usenet.password else "",
+        usenet.username or "",
+    ]
+    return [value for value in values if value]
+
+
+def _fill(line: str, spec: RunSpec) -> str:
+    usenet = spec.settings.usenet
+    return (
+        line.replace(
+            "{REFERENCE}",
+            spec.reference_password.get_secret_value() if spec.reference_password else "",
+        )
+        .replace("{USENET_USER}", usenet.username or "")
+        .replace("{USENET_PASSWORD}", usenet.password.get_secret_value() if usenet.password else "")
+    )
+
+
 @dataclass
-class FakeBinary:
-    path: Path
-    directory: Path
+class FakeSearch:
+    """A scripted `SearchRunner`: records every `RunSpec` it receives and replays a behavior.
+
+    By default a run succeeds with a valid NZB (see `sample_nzb`, its password placeholder is
+    replaced by the reference password of the run). It never touches the network.
+    """
+
+    specs: list[RunSpec] = field(default_factory=list)
+    behavior: dict[str, Any] = field(default_factory=dict)
+    _busy: bool = False
 
     def configure(self, **behavior: Any) -> None:
-        """Script the fake; by default it saves a valid NZB (see `sample_nzb`) like the real one."""
-        behavior.setdefault("nzb_content", sample_nzb())
-        (self.directory / "behavior.json").write_text(json.dumps(behavior))
+        """Script the next runs: `no_nzb`, `sleep` (seconds), `hang`, `status`, `lines`
+        (`{REFERENCE}`, `{USENET_USER}` and `{USENET_PASSWORD}` are filled in), `nzb_content`."""
+        self.behavior = behavior
 
     @property
-    def record(self) -> dict[str, Any]:
-        data: dict[str, Any] = json.loads((self.directory / "record.json").read_text())
-        return data
+    def busy(self) -> bool:
+        return self._busy
+
+    @property
+    def spec(self) -> RunSpec:
+        """The spec of the last run."""
+        return self.specs[-1]
+
+    @property
+    def password(self) -> str | None:
+        """The reference password of the last run."""
+        secret = self.spec.reference_password
+        return secret.get_secret_value() if secret else None
 
     @property
     def has_record(self) -> bool:
-        return (self.directory / "record.json").exists()
+        """True once a run started."""
+        return bool(self.specs)
+
+    async def run(
+        self,
+        spec: RunSpec,
+        on_line: LineSink,
+        on_started: Callable[[], None] | None = None,
+    ) -> RunOutcome:
+        self.specs.append(spec)
+        self._busy = True
+        try:
+            if on_started is not None:
+                on_started()
+            redactor = Redactor(_secrets(spec))
+            on_line("info", "Searching the Usenet server")
+            for line in self.behavior.get("lines", []):
+                # Like the real engine: every line is masked before it reaches the sink.
+                on_line("info", redactor.clean(_fill(line, spec)))
+            if self.behavior.get("hang"):
+                await asyncio.sleep(3600)
+            await asyncio.sleep(self.behavior.get("sleep", 0))
+            status: RunStatus = self.behavior.get("status", "succeeded")
+            if status != "succeeded":
+                return RunOutcome(status)
+            if self.behavior.get("no_nzb"):
+                on_line("error", "No results found in the search window")
+                return RunOutcome("failed")
+            password = spec.reference_password.get_secret_value() if spec.reference_password else ""
+            content = self.behavior.get("nzb_content", sample_nzb()).replace(
+                "@@PASSWORD@@", password
+            )
+            return RunOutcome(
+                "succeeded", RetrievedNzb(file_name=f"{spec.title}.nzb", content=content.encode())
+            )
+        finally:
+            self._busy = False
 
 
 @pytest.fixture
-def fake_binary(tmp_path: Path) -> FakeBinary:
-    directory = tmp_path / "fakebin"
-    directory.mkdir()
-    path = directory / "nzb-monkey-go"
-    path.write_text(FAKE_BINARY_SOURCE.format(python=sys.executable))
-    path.chmod(path.stat().st_mode | stat.S_IXUSR)
-    binary = FakeBinary(path=path, directory=directory)
-    binary.configure()
-    return binary
-
-
-@pytest.fixture
-def run_tmp_dir(tmp_path: Path) -> Path:
-    return tmp_path / "runs"
-
-
-@pytest.fixture
-def runner_config_factory(
-    fake_binary: FakeBinary, run_tmp_dir: Path
-) -> Callable[..., RunnerConfig]:
-    def make(**overrides: Any) -> RunnerConfig:
-        params: dict[str, Any] = {
-            "binary_path": str(fake_binary.path),
-            "tmp_dir": run_tmp_dir,
-            "timeout_seconds": 20.0,
-            "kill_grace_seconds": 0.5,
-        }
-        params.update(overrides)
-        return RunnerConfig(**params)
-
-    return make
-
-
-@pytest.fixture
-def runner(runner_config_factory: Callable[..., RunnerConfig]) -> NzbMonkeyRunner:
-    return NzbMonkeyRunner(runner_config_factory())
+def fake_search() -> FakeSearch:
+    return FakeSearch()
 
 
 @pytest.fixture

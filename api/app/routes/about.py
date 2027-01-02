@@ -1,4 +1,4 @@
-"""About route: application version and author, nzb-monkey-go version (authenticated)."""
+"""About route: application version and author (authenticated)."""
 
 from fastapi import APIRouter
 
@@ -11,8 +11,4 @@ router = APIRouter(prefix="/api/about", tags=["about"])
 @router.get("", response_model=AboutInfo)
 async def read_about(services: ServicesDep, _: SessionDep) -> AboutInfo:
     config = services.config
-    return AboutInfo(
-        version=config.app_version,
-        author=config.app_author,
-        nzb_monkey_go_version=config.nzbmonkey_version,
-    )
+    return AboutInfo(version=config.app_version, author=config.app_author)

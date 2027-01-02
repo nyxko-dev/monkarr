@@ -4,7 +4,7 @@
 
 <p align="center"><a href="https://github.com/nyxko-dev/monkarr">GitHub</a> · <a href="https://github.com/nyxko-dev/monkarr/pkgs/container/monkarr">Container image</a> · <a href="https://github.com/nyxko-dev/monkarr/releases">Releases</a></p>
 
-Monkarr (*nzb-monkey* + *arr*) is a small self-hosted web app that turns forum information into a Usenet download. Paste a screenshot (local OCR), paste the forum text, or type the few fields yourself: Monkarr prefills the post details, you check them and add the request to the queue. [nzb-monkey-go](https://github.com/Tensai75/nzb-monkey-go) then searches the post live, directly in the Usenet groups of your provider (**direct search**), and Monkarr sends the NZB to **NZBGet** or **SABnzbd** in your Sonarr or Radarr category, with each step and its log visible in the queue.
+Monkarr is a small self-hosted web app that turns forum information into a Usenet download. Paste a screenshot (local OCR), paste the forum text, or type the few fields yourself: Monkarr prefills the post details, you check them and add the request to the queue. Monkarr then searches the post live, directly in the Usenet groups of your provider (**direct search**), and sends the NZB to **NZBGet** or **SABnzbd** in your Sonarr or Radarr category, with each step and its log visible in the queue.
 
 - One container, one port, no cloud OCR, no telemetry.
 - Secrets encrypted at rest, never returned by the API, never logged.
@@ -34,7 +34,7 @@ All names, servers and values in these screenshots are fictitious.
 
 ## Run with Docker Compose
 
-The image is published on the [GitHub container registry](https://github.com/nyxko-dev/monkarr/pkgs/container/monkarr) as `ghcr.io/nyxko-dev/monkarr`, next to the source code and the [release notes](https://github.com/nyxko-dev/monkarr/releases). It contains everything Monkarr needs, nzb-monkey-go included (official release, checksum-verified). You also need a Usenet provider account (NNTP over SSL; Monkarr's connections share its quota with your download client) and an NZBGet or SABnzbd that the container can reach.
+The image is published on the [GitHub container registry](https://github.com/nyxko-dev/monkarr/pkgs/container/monkarr) as `ghcr.io/nyxko-dev/monkarr`, next to the source code and the [release notes](https://github.com/nyxko-dev/monkarr/releases). It contains everything Monkarr needs: the search is done by Monkarr itself, no other program is bundled. You also need a Usenet provider account (NNTP over SSL; Monkarr's connections share its quota with your download client) and an NZBGet or SABnzbd that the container can reach.
 
 Create a folder with this `docker-compose.yml`, replace the two `REPLACE_WITH_...` values, then protect the file (`chmod 600 docker-compose.yml`): it holds the secret key and the initial password.
 

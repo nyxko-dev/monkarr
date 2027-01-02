@@ -107,7 +107,6 @@ describe("French dictionary", () => {
       "queue.col.release",
       "queue.source.rss",
       "settings.tab.byparr",
-      "settings.tab.searchWindow",
       "source.title",
     ]);
   });

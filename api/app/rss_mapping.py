@@ -1,6 +1,6 @@
 """Field mapping of a feed: which RSS element or attribute feeds which item field (ADR 0015).
 
-A mapping is `{field: [source, ...]}` with the 12 keys of `FIELDS`. A source is one string:
+A mapping is `{field: [source, ...]}` with the 13 keys of `FIELDS`. A source is one string:
 `[prefix:]name`, `[prefix:]name@attr` or `[prefix:]name[attr=value]@attr` (the filter and the
 attribute are optional), matched against the direct children of `<item>`.
 """
@@ -24,10 +24,11 @@ FIELDS: tuple[str, ...] = (
     "language",
     "subtitles",
     "size",
+    "poster",
 )
 REQUIRED_FIELDS: frozenset[str] = frozenset({"subject", "release", "groups", "pub_date"})
 """Fields that must have at least one source (an item may still lack the value). The password is
-optional, as in a manual search: a release may have none."""
+optional, as in a manual search: a release may have none. So is the poster."""
 
 MAX_SOURCES = 5
 MAX_SOURCE_LENGTH = 200
@@ -56,6 +57,7 @@ _DEFAULTS: dict[str, tuple[str, ...]] = {
     "language": ("language",),
     "subtitles": ("subtitles",),
     "size": ("size", "enclosure@length"),
+    "poster": ("author", "dc:creator"),
 }
 
 

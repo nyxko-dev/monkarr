@@ -169,7 +169,7 @@ ALTER TABLE rss_items ADD COLUMN size INTEGER;
 UPDATE rss_feeds SET last_checked_at = NULL;
 """
 
-# v7: several download clients, NZBGet or SABnzbd (ADR 0022). `rss_items` is rebuilt (SQLite
+# v7: several download clients, NZBGet or SABnzbd (ADR 0021). `rss_items` is rebuilt (SQLite
 # cannot alter a CHECK constraint):
 # - status `sent_to_nzbget` becomes `sent_to_client`;
 # - `nzbget_id` INTEGER becomes `download_id` TEXT (NZBGet's NZBID as text, SABnzbd's `nzo_id`),
@@ -284,5 +284,11 @@ ALTER TABLE rss_feeds ADD COLUMN retention_days INTEGER NOT NULL DEFAULT 30
     CHECK (retention_days BETWEEN 0 AND 365);
 """
 
-MIGRATIONS: tuple[str, ...] = (_V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8)
+# Schema v9: the author of the post (`poster`), read from a feed item or typed for a manual
+# entry; a tie-breaker of the search (R1.7).
+_V9 = """
+ALTER TABLE rss_items ADD COLUMN poster TEXT;
+"""
+
+MIGRATIONS: tuple[str, ...] = (_V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9)
 SCHEMA_VERSION = len(MIGRATIONS)

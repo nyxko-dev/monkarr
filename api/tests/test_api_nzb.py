@@ -7,7 +7,7 @@ from typing import Any
 
 from app.config_store import ConfigStore
 from app.settings_models import AppSettings, NzbgetSettings, UsenetSettings
-from tests.conftest import FakeBinary, sample_nzb
+from tests.conftest import FakeSearch, sample_nzb
 from tests.db_support import raw_query
 from tests.queue_support import Factory, FakePusher, Indexer, Upstream, build_indexer
 from tests.test_api_queue import QUEUE_KEYS
@@ -159,14 +159,14 @@ def test_an_unconfigured_nzbget_is_a_409(
     service_options: Any,
     upstream: Upstream,
     pusher: FakePusher,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     settings: AppSettings,
     data_dir: Path,
     secret_key: str,
 ) -> None:
     ConfigStore(data_dir, secret_key).save(settings.model_copy(update={"nzbget": NzbgetSettings()}))
     indexer = build_indexer(
-        client_factory, service_options, upstream, pusher, fake_binary, worker=False
+        client_factory, service_options, upstream, pusher, fake_search, worker=False
     )
     response = add(indexer)
     assert (response.status_code, response.json()["error"]["code"]) == (
@@ -180,14 +180,14 @@ def test_the_usenet_provider_is_not_needed(
     service_options: Any,
     upstream: Upstream,
     pusher: FakePusher,
-    fake_binary: FakeBinary,
+    fake_search: FakeSearch,
     settings: AppSettings,
     data_dir: Path,
     secret_key: str,
 ) -> None:
     ConfigStore(data_dir, secret_key).save(settings.model_copy(update={"usenet": UsenetSettings()}))
     indexer = build_indexer(
-        client_factory, service_options, upstream, pusher, fake_binary, worker=False
+        client_factory, service_options, upstream, pusher, fake_search, worker=False
     )
     assert add(indexer).status_code == 201
 
@@ -199,7 +199,7 @@ def test_the_entry_is_sent_without_any_search(indexer: Indexer) -> None:
     created = added(indexer)
     sent = indexer.wait_status(created["id"], "sent_to_client", "error")
     assert (sent["status"], sent["download_id"]) == ("sent_to_client", "41")
-    assert not indexer.binary.has_record
+    assert not indexer.search.has_record
 
 
 def test_nzbget_receives_the_provided_nzb_with_its_password_and_category(

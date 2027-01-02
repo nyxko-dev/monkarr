@@ -25,6 +25,9 @@ class RunSpec:
     category_target: CategoryTarget = "none"
     category_label: str | None = None
     """Forum category label, kept so the category can be recomputed when the target changes."""
+    poster: str | None = None
+    """Author of the post, when the request names one: only a tie-breaker between candidate
+    posts (R1.7, R24.9)."""
 
     def __repr__(self) -> str:
         return "RunSpec(...)"
@@ -71,4 +74,5 @@ def prepare_run(request: RunRequest, settings: AppSettings, now: datetime) -> Ru
         settings=settings,
         category_target=request.category_target,
         category_label=request.category_label,
+        poster=request.poster,
     )

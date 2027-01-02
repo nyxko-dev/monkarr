@@ -31,6 +31,7 @@ MAX_ITEMS = 1000
 MAX_RAW_XML_CHARS = 16 * 1024
 MAX_TEXT_LENGTH = 500
 MAX_PASSWORD_LENGTH = 300
+MAX_POSTER_LENGTH = 300  # like the text fields of a search request (R1.3)
 MAX_GROUPS_TEXT = 2000
 MAX_AVAILABLE_SOURCES = 100
 AVAILABLE_SOURCES_ITEMS = 20
@@ -86,6 +87,9 @@ class ParsedItem:
     """Per mapping field, the source expression that produced the value (None when none did)."""
     size: int | None = None
     """File size in bytes (R14.24); None when no source gives a usable size."""
+    poster: str | None = None
+    """Author of the post, read verbatim (never cleaned by the exclusions): it only breaks ties
+    between candidate posts of the search (R1.7)."""
 
 
 @dataclass(frozen=True)
@@ -320,6 +324,7 @@ def _parse_item(
         raw_xml=_raw_xml(element, sources["password"], namespaces),
         matched=matched,
         size=size,
+        poster=value("poster", MAX_POSTER_LENGTH),
     )
 
 

@@ -1,4 +1,4 @@
-"""NZBGet as a download client (ADR 0022): the JSON-RPC modules behind `DownloadClient`.
+"""NZBGet as a download client (ADR 0021): the JSON-RPC modules behind `DownloadClient`.
 
 Sending is `append` (`nzbget_push`), reading is `listgroups` / `history` (`nzbget_progress`) and
 stopping is `editqueue` (`nzbget_edit`). NZBGet's ids are integers (NZBID > 0): they are stored

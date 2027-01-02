@@ -1,4 +1,4 @@
-"""Migration to v7 (ADR 0022): generic download client columns, NZBGet kept for what was sent."""
+"""Migration to v7 (ADR 0021): generic download client columns, NZBGet kept for what was sent."""
 
 import json
 import sqlite3

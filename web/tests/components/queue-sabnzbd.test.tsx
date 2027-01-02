@@ -49,7 +49,7 @@ beforeEach(() => {
   endpoints.getQueueDownload.mockResolvedValue(progress());
 });
 
-describe("queue entry sent to SABnzbd (ADR 0022)", () => {
+describe("queue entry sent to SABnzbd (ADR 0021)", () => {
   it("names the client of a sent entry", async () => {
     renderPage([item(1, "sent_to_client")]);
     expect(within(await rowOf("Release.1")).getByText("in SABnzbd")).toHaveAttribute("data-client", "sabnzbd");

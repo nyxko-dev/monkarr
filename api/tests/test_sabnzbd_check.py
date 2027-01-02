@@ -1,4 +1,4 @@
-"""SABnzbd connection test (ADR 0022): `version`, then `get_cats` with the API key. No network."""
+"""SABnzbd connection test (ADR 0021): `version`, then `get_cats` with the API key. No network."""
 
 from pydantic import SecretStr
 

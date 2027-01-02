@@ -111,7 +111,7 @@ export function testByparr(): Promise<ConnectionTestResult> {
   return api.post<ConnectionTestResult>("/api/settings/byparr/test");
 }
 
-/** Application and nzb-monkey-go versions (authenticated). */
+/** Application version and author (authenticated). */
 export function getAbout(signal?: AbortSignal): Promise<AboutInfo> {
   return api.get<AboutInfo>("/api/about", { signal });
 }

@@ -8,10 +8,6 @@ data/
 tmp/
 *.log
 
-# Vendored binary: fetched and checksum-verified by scripts/fetch-nzb-monkey.sh
-vendor/*
-!vendor/.gitkeep
-
 # Test captures (synthetic fixtures only belong in api/tests/fixtures)
 captures/
 

@@ -1,7 +1,7 @@
 """HTTP application configuration read from the environment.
 
 The encrypted-store key (`MONKARR_SECRET_KEY`) and the run settings are handled
-by `config_store` and `runner`; this module covers the web layer: admin account,
+by `config_store` and the search engine; this module covers the web layer: admin account,
 cookie policy, allowed origins and the static directory. Errors are clear and
 never echo secret values.
 """
@@ -19,10 +19,7 @@ from app.validation import check_field
 from app.version import (
     DEFAULT_PYPROJECT,
     DEFAULT_VERSION,
-    ENV_NZBMONKEY_VERSION,
     ENV_PYPROJECT,
-    UNKNOWN_VERSION,
-    parse_version,
     read_project_info,
 )
 
@@ -53,7 +50,6 @@ class AppConfig:
     static_dir: Path = Path(DEFAULT_STATIC_DIR)
     app_version: str = DEFAULT_VERSION
     app_author: str | None = None
-    nzbmonkey_version: str = UNKNOWN_VERSION
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> AppConfig:
@@ -84,9 +80,6 @@ class AppConfig:
 
         try:
             project = read_project_info(Path(env.get(ENV_PYPROJECT) or DEFAULT_PYPROJECT))
-            nzbmonkey_version = parse_version(
-                env.get(ENV_NZBMONKEY_VERSION), UNKNOWN_VERSION, ENV_NZBMONKEY_VERSION
-            )
         except ValueError as exc:
             raise ConfigError(str(exc)) from None
 
@@ -99,5 +92,4 @@ class AppConfig:
             static_dir=Path(env.get(ENV_STATIC_DIR, DEFAULT_STATIC_DIR)),
             app_version=project.version,
             app_author=project.author,
-            nzbmonkey_version=nzbmonkey_version,
         )

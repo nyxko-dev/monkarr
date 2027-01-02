@@ -333,7 +333,7 @@ describe("log", () => {
   it("is a log region that does not announce every line", async () => {
     params.current = new URLSearchParams("item=1");
     renderPage([item(1, "error")]);
-    const region = await screen.findByRole("log", { name: "nzb-monkey-go log" });
+    const region = await screen.findByRole("log", { name: "Search log" });
     expect(region).toHaveAttribute("aria-live", "off");
   });
 

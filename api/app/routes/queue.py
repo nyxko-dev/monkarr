@@ -13,7 +13,6 @@ from app.download_snapshot import decode_snapshot
 from app.errors import ApiError
 from app.nzb_models import NzbQueueRequest
 from app.nzb_upload import clean_filename, decode_nzb
-from app.nzbmonkey_config import ConfigGenerationError, check_config
 from app.queue_logs import MAX_PAGE_LINES, PendingLine
 from app.queue_models import (
     ClearResult,
@@ -28,6 +27,7 @@ from app.routes.nzb import prefill
 from app.rss_items import ManualEntry, NzbEntry, RssItem
 from app.run_spec import prepare_run
 from app.schemas import QueueRequest
+from app.search_runner import UsenetNotConfiguredError, check_usenet_configured
 from app.services import Services
 from app.settings_models import AppSettings
 from app.timefmt import to_iso
@@ -72,7 +72,7 @@ async def launch_search(
     Same validation as every search request (422 located on the fields); refused before anything
     is stored when the post date is in the future (400), or when the Usenet provider (409
     `usenet_not_configured`) or the active download client (409 `client_not_configured`, ADR
-    0022) is not configured. The
+    0021) is not configured. The
     reference password is stored encrypted until the entry is purged, never returned.
     """
     settings = load_settings(services)
@@ -84,8 +84,8 @@ async def launch_search(
             400, "post_date_in_future", "The post date cannot be later than today."
         ) from None
     try:
-        check_config(spec.settings, spec.window)  # fail early, clearly
-    except ConfigGenerationError as error:
+        check_usenet_configured(spec.settings)  # fail early, clearly
+    except UsenetNotConfiguredError as error:
         raise ApiError(409, "usenet_not_configured", f"Cannot start the search: {error}.") from None
     finally:
         del spec
@@ -102,6 +102,7 @@ async def launch_search(
         category_label=body.category_label,
         client_category=body.client_category,
         priority=body.priority,
+        poster=body.poster,
     )
     del password
     item_id = await services.items.add_manual(entry, now)
@@ -186,7 +187,7 @@ async def redownload_item(
     `sent_to_client` to NZBGet with the status `DELETED/COPY`, `DELETED/DUPE` or `DELETED/GOOD`
     -> `queued`: the entry is searched again (an NZB file entry re-sends its own NZB) and sent
     with the duplicate check disabled. Else 409 `queue_item_not_redownloadable` (an entry sent
-    to SABnzbd cannot be forced, ADR 0022).
+    to SABnzbd cannot be forced, ADR 0021).
     """
     outcome = await services.queue.force_redownload(item_id, services.now())
     if outcome == "not_found":
@@ -310,7 +311,7 @@ async def get_item_logs(
     _: SessionDep,
     after: Annotated[int, Query(ge=0)] = 0,
 ) -> QueueLogs:
-    """The redacted nzb-monkey-go log of an entry: the lines with `seq` > `after`, oldest first.
+    """The redacted search log of an entry: the lines with `seq` > `after`, oldest first.
 
     `done` is true once the entry is not queued, searching or sending, the worker is finished
     with it, and no line remains after the ones returned: the client can stop polling.

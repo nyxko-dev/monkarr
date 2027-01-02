@@ -28,6 +28,7 @@ def item(
     password: str | None = None,
     pub_date: str | None = "Sat, 10 Jan 2026 12:30:00 +0000",
     link: str | None = "https://forum.example.invalid/p/1",
+    author: str | None = None,
 ) -> str:
     parts = []
     for tag, value in (
@@ -38,6 +39,7 @@ def item(
         ("password", password),
         ("pubDate", pub_date),
         ("link", link),
+        ("author", author),
     ):
         if value is not None:
             parts.append(f"<{tag}>{value}</{tag}>")
@@ -63,6 +65,7 @@ NAMESPACED_MAPPING: dict[str, list[str]] = {
     "language": ["language"],
     "subtitles": ["subtitles"],
     "size": ["size"],
+    "poster": ["dc:creator"],
 }
 NEWZNAB_MAPPING: dict[str, list[str]] = {
     "subject": ["newznab:attr[name=subject]@value"],
@@ -77,6 +80,7 @@ NEWZNAB_MAPPING: dict[str, list[str]] = {
     "language": ["language"],
     "subtitles": ["subtitles"],
     "size": ["newznab:attr[name=size]@value"],
+    "poster": ["author"],
 }
 
 
