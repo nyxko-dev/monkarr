@@ -13,6 +13,7 @@ matching header to a `PostAssembler`:
 It never decides which post wins: that is the engine's job (tolerance, poster tie-break).
 """
 
+import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -36,6 +37,10 @@ Emit = Callable[[EventLevel, str], None]
 class ReadStats:
     articles: int = 0
     requests: int = 0
+    sampling_seconds: float = 0.0
+    """Wall time of the sampling levels, up to the hit (or the end of the window)."""
+    around_seconds: float = 0.0
+    """Wall time of the read around the hit."""
 
 
 class GroupSearch:
@@ -67,18 +72,23 @@ class GroupSearch:
         """Fill the assembler from `window`; returns when a post is complete (and its
         surroundings read) or when the whole window has been read."""
         self._range = window
+        started = time.monotonic()
         for level in plan(window.first, window.last, window.reference, self._tuning):
             anchor = await self._run_level(level)
             if anchor is None:
                 continue
+            self.stats.sampling_seconds = time.monotonic() - started
             region = self._coverage.region(anchor[0]) or anchor
             self._emit(
                 "info",
                 f"Hit in articles {anchor[0]}-{anchor[1]}: reading around it "
                 f"({self._assembler.hit_count} matching header(s) so far)",
             )
+            around = time.monotonic()
             await self._expand(region)
+            self.stats.around_seconds = time.monotonic() - around
             return
+        self.stats.sampling_seconds = time.monotonic() - started
 
     # --- reading ----------------------------------------------------------------------------
 

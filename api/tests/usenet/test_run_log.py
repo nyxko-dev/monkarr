@@ -1,6 +1,7 @@
 """The arguments block and the elapsed time of a run log (R24.13)."""
 
 import asyncio
+import re
 from datetime import date
 
 import pytest
@@ -178,3 +179,32 @@ def test_the_elapsed_time_is_written_in_seconds_then_minutes_then_hours(
     seconds: float, text: str
 ) -> None:
     assert format_elapsed(seconds) == text
+
+
+async def test_the_search_done_line_tells_the_reading_rate() -> None:
+    async with fake_server_for(default_group()) as server:
+        _, lines = await search(server)
+    done = next(message for _, message in lines if message.startswith("Search done"))
+    assert re.search(r", \d+ articles/s$", done)
+
+
+async def test_each_group_search_ends_with_the_duration_of_its_phases_and_its_cpu_time() -> None:
+    async with fake_server_for(default_group()) as server:
+        _, lines = await search(server)
+    timing = next(message for _, message in lines if message.startswith("Timing: "))
+    duration = r"\d+(\.\d)? s|\d+ min \d{2} s"
+    assert re.fullmatch(
+        rf"Timing: connection ({duration}), window bounds ({duration}), "
+        rf"sampling ({duration}), around the hit ({duration}), "
+        rf"final overviews ({duration}); CPU ({duration}) of ({duration})",
+        timing,
+    )
+
+
+async def test_the_timing_line_comes_after_the_result_of_the_group() -> None:
+    async with fake_server_for(default_group()) as server:
+        _, lines = await search(server)
+    found = [message for _, message in lines]
+    timing = next(i for i, message in enumerate(found) if message.startswith("Timing: "))
+    complete = next(i for i, message in enumerate(found) if message.startswith("Post complete"))
+    assert complete < timing < len(found) - 1

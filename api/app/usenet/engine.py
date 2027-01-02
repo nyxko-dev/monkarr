@@ -196,6 +196,31 @@ class NativeSearchRunner:
         return RunOutcome("succeeded", nzb)
 
 
+class _PhaseClock:
+    """Wall time of the phases of a group search, and the CPU time the process spent meanwhile
+    (a CPU time close to the wall time means the search is bound by the client, not the server)."""
+
+    def __init__(self) -> None:
+        self._start = self._mark = time.monotonic()
+        self._cpu = time.process_time()
+
+    def lap(self) -> float:
+        now = time.monotonic()
+        elapsed, self._mark = now - self._mark, now
+        return elapsed
+
+    def total(self) -> float:
+        return time.monotonic() - self._start
+
+    def cpu(self) -> float:
+        return time.process_time() - self._cpu
+
+
+def _rate(articles: int, seconds: float) -> int:
+    """Articles per second of a phase, 0 when it took no measurable time."""
+    return round(articles / seconds) if seconds > 0 else 0
+
+
 class _Run:
     """State of one run (connections, negotiated profile)."""
 
@@ -300,9 +325,11 @@ class _Run:
 
     async def _search_group(self, group: str, times_window: TimeWindow) -> RetrievedNzb | None:
         self._emit("info", f"Searching in group '{group}' ...")
+        clock = _PhaseClock()
         source = await self._prepare(group)
         if source is None:
             return None
+        connect = clock.lap()
         window = await find_article_range(
             source.date_at,
             source.info.low,
@@ -311,6 +338,7 @@ class _Run:
             parallel=self._pool.size,
             tuning=self._config.tuning,
         )
+        bounds = clock.lap()
         self._emit(
             "info",
             f"Window: articles {window.first}-{window.last} "
@@ -326,12 +354,26 @@ class _Run:
             tuning=self._config.tuning,
         )
         await search.run(window)
+        reading = clock.lap()
+        stats = search.stats
         self._emit(
             "info",
-            f"Search done: {search.stats.articles} articles read in "
-            f"{search.stats.requests} request(s), {assembler.hit_count} matching header(s)",
+            f"Search done: {stats.articles} articles read in {stats.requests} request(s), "
+            f"{assembler.hit_count} matching header(s), "
+            f"{_rate(stats.articles, reading)} articles/s",
         )
-        return await self._conclude(group, source, assembler)
+        nzb = await self._conclude(group, source, assembler)
+        final = clock.lap()
+        self._emit(
+            "info",
+            f"Timing: connection {format_elapsed(connect)}, "
+            f"window bounds {format_elapsed(bounds)}, "
+            f"sampling {format_elapsed(stats.sampling_seconds)}, "
+            f"around the hit {format_elapsed(stats.around_seconds)}, "
+            f"final overviews {format_elapsed(final)}; CPU {format_elapsed(clock.cpu())} "
+            f"of {format_elapsed(clock.total())}",
+        )
+        return nzb
 
     # --- the post ---------------------------------------------------------------------------
 
