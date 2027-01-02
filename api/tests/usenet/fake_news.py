@@ -20,6 +20,8 @@ from dataclasses import dataclass, field
 from email.utils import formatdate
 
 ALL_COMMANDS = frozenset({"XZHDR", "XZVER", "XFEATURE", "XHDR", "XOVER", "HDR", "OVER"})
+PLAIN_ARTICLE_DELAY = {"XHDR": 2e-5, "HDR": 2e-5, "XOVER": 2e-5, "OVER": 2e-5}
+"""Cost of a plain reply per article on a slow link: a compressed one then wins the race."""
 
 
 @dataclass
@@ -70,6 +72,13 @@ class FakeNews:
     max_connections: int | None = None
     delay: float = 0.0
     """Seconds before answering a header command."""
+    article_delay: dict[str, float] = field(default_factory=dict)
+    """Seconds per article before a header reply, by the command as the server frames its
+    reply: `XZHDR`, `XZVER`, `XHDR`, `XOVER`... for the plain ones and `XHDR+GZIP`,
+    `XOVER+GZIP`... after XFEATURE COMPRESS GZIP. It models the throughput of a connection:
+    by default a plain reply costs more than a compressed one (more bytes), like on a slow
+    link (`PLAIN_ARTICLE_DELAY`); a test that wants the opposite throttles the compressed
+    commands."""
     drop_next: int = 0
     """The next N header commands get a truncated reply and a closed connection."""
     garbage_next: int = 0
@@ -89,6 +98,8 @@ class FakeNews:
     tls: ssl.SSLContext | None = None
 
     commands: list[str] = field(default_factory=list)
+    framings: list[tuple[str, bool]] = field(default_factory=list)
+    """(verb, session in XFEATURE COMPRESS GZIP mode) of every header command answered."""
     connections_opened: int = 0
     connections_open: int = 0
     connections_closed: int = 0
@@ -277,6 +288,12 @@ class FakeNews:
         articles = state.group.between(low, high)
         if not articles:
             return await self._reply(writer, "423 no articles in that range")
+        self.framings.append((verb, state.gzip))
+        framing = verb + ("+GZIP" if state.gzip and verb not in ("XZHDR", "XZVER") else "")
+        if (pause := self.article_delay.get(framing, 0.0) * len(articles)) and not (
+            await self._wait(state, None, pause)
+        ):
+            return False
         lines = [self._line(article, field_name, overview) for article in articles]
         self.articles_served += len(articles)
         code = "224" if overview else ("225" if verb == "HDR" else "221")

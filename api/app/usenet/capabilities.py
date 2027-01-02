@@ -13,6 +13,10 @@ Preference for the subject scans and probes, heaviest traffic first:
 
 The overviews (Message-ID, size, date, poster) of the matching articles, read once the
 post is known, use `XZVER`, else `XOVER` (compressed after XFEATURE), else `OVER`.
+
+The plain commands that work (`HDR` / `XHDR`, `OVER` / `XOVER`) are kept too, as alternatives
+of the compressed ones that the live race of command_race.py may prefer. They are tested first:
+XFEATURE COMPRESS GZIP cannot be undone on a connection, so a plain test must come before it.
 """
 
 from collections.abc import Awaitable, Callable
@@ -143,7 +147,29 @@ async def negotiate(open_connection: OpenConnection, group: str) -> Negotiation:
         raise
 
 
+async def _first_plain(session: _Session, order: tuple[str, str], *, overview: bool) -> str | None:
+    """The first of `order` that answers on a connection without XFEATURE COMPRESS GZIP."""
+    for command in order:
+        works = (
+            await session.overview_works(command, compressed=False)
+            if overview
+            else await session.subject_works(command, compressed=False)
+        )
+        if works:
+            return command
+    return None
+
+
 async def _choose(session: _Session, capabilities: frozenset[str]) -> HeaderProfile:
+    # The plain commands come first: XFEATURE COMPRESS GZIP cannot be undone on a connection,
+    # so they are tested before any connection enables it.
+    plain_overview = await _first_plain(
+        session, _plain_order(capabilities, "OVER", "XOVER"), overview=True
+    )
+    plain_subject = await _first_plain(
+        session, _plain_order(capabilities, "HDR", "XHDR"), overview=False
+    )
+
     subject: str | None = None
     overview: str | None = None
     if await session.subject_works("XZHDR", compressed=True):
@@ -162,18 +188,12 @@ async def _choose(session: _Session, capabilities: frozenset[str]) -> HeaderProf
         if not xfeature:
             await session.discard()  # its framing is uncertain now: start again, plain
 
-    if overview is None:
-        for command in _plain_order(capabilities, "OVER", "XOVER"):
-            if await session.overview_works(command, compressed=False):
-                overview = command
-                break
+    compressed_overview = overview is not None
+    compressed_subject = subject is not None
+    overview = overview or plain_overview
     if overview is None:
         raise SearchFailedError("The server supports no usable overview command")
-    if subject is None:
-        for command in _plain_order(capabilities, "HDR", "XHDR"):
-            if await session.subject_works(command, compressed=False):
-                subject = command
-                break
+    subject = subject or plain_subject
     if subject is None:
         subject = overview  # last resort: scan the overviews themselves
     date_command = overview
@@ -182,4 +202,12 @@ async def _choose(session: _Session, capabilities: frozenset[str]) -> HeaderProf
     ):
         date_command = subject
     assert subject in (*HEADER_COMMANDS, *OVERVIEW_COMMANDS)  # noqa: S101
-    return HeaderProfile(xfeature, subject, date_command, overview)
+    return HeaderProfile(
+        xfeature,
+        subject,
+        date_command,
+        overview,
+        # The plain commands are alternatives only when the preferred ones are compressed.
+        plain_subject=plain_subject if compressed_subject else None,
+        plain_overview=plain_overview if compressed_overview else None,
+    )

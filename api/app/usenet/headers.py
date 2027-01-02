@@ -17,8 +17,10 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from email.utils import mktime_tz, parsedate_tz
 from statistics import median_low
+from time import monotonic
 from typing import TypeVar
 
+from app.usenet.command_race import CommandRaces
 from app.usenet.concurrency import gather_all
 from app.usenet.errors import NntpCommandError, RequestFailedError, SearchFailedError
 from app.usenet.nntp_client import MAX_LINE_BYTES, GroupInfo, NntpConnection, Sink, split_block
@@ -40,23 +42,77 @@ DATE_WINDOWS = (21, 201, 2001)
 
 
 @dataclass(frozen=True)
+class Variant:
+    """One way to run a header command: its name and the framing of its reply.
+
+    `XZHDR` / `XZVER` are compressed on any connection. `XHDR` / `XOVER` are compressed only on
+    a connection where `XFEATURE COMPRESS GZIP` was enabled (and then always: the switch cannot
+    be undone), so a plain read of them needs a connection where it was not enabled."""
+
+    command: str
+    compressed: bool
+
+    @property
+    def connection_gzip(self) -> bool | None:
+        """Whether the connection must have XFEATURE COMPRESS GZIP on (True), off (False), or
+        whether it does not matter (None: the command always answers compressed)."""
+        return None if self.command in ALWAYS_COMPRESSED else self.compressed
+
+    def describe(self) -> str:
+        gzip = " (gzip)" if self.compressed and self.command not in ALWAYS_COMPRESSED else ""
+        return f"{self.command}{gzip}"
+
+
+@dataclass(frozen=True)
 class HeaderProfile:
-    """The commands chosen for this server (same for every connection of the run)."""
+    """The commands chosen for this server (same for every connection of the run).
+
+    `subject_command`, `date_command` and `overview_command` are the preferred ones (the
+    compressed ones when the server has them); `plain_subject` and `plain_overview` are the
+    plain alternatives that also work, when the preferred ones are compressed: the live race
+    of R24.5 picks between the two."""
 
     xfeature: bool
     subject_command: str
     date_command: str
     overview_command: str
+    plain_subject: str | None = None
+    plain_overview: str | None = None
 
     def compressed(self, command: str) -> bool:
         """True when the reply of `command` uses the compressed framing on this profile."""
         return command in ALWAYS_COMPRESSED or self.xfeature
 
     @property
+    def subject_variant(self) -> Variant:
+        return Variant(self.subject_command, self.compressed(self.subject_command))
+
+    @property
+    def date_variant(self) -> Variant:
+        return Variant(self.date_command, self.compressed(self.date_command))
+
+    @property
+    def overview_variant(self) -> Variant:
+        return Variant(self.overview_command, self.compressed(self.overview_command))
+
+    @property
+    def plain_subject_variant(self) -> Variant | None:
+        """The plain subject command, only when the preferred one is compressed."""
+        if self.plain_subject and self.subject_variant.compressed:
+            return Variant(self.plain_subject, False)
+        return None
+
+    @property
+    def plain_overview_variant(self) -> Variant | None:
+        if self.plain_overview and self.overview_variant.compressed:
+            return Variant(self.plain_overview, False)
+        return None
+
+    @property
     def overviews_compressed(self) -> bool:
         """True when the overview command answers compressed: reading it over a whole range
         costs about three times the bytes of a subject command, not ten times."""
-        return self.compressed(self.overview_command)
+        return self.overview_variant.compressed
 
     def describe(self) -> str:
         gzip = " with XFEATURE COMPRESS GZIP" if self.xfeature else ""
@@ -220,12 +276,23 @@ def overview_ranges(numbers: list[int]) -> list[tuple[int, int]]:
 
 
 class HeaderSource:
-    """Header commands on one group, through the pool."""
+    """Header commands on one group, through the pool.
 
-    def __init__(self, pool: ConnectionPool, profile: HeaderProfile, group: str) -> None:
+    The command of a read is the winner of the races of the run (`CommandRaces`, R24.5) or the
+    preferred one of the profile; each read asks the pool for a connection with the framing
+    that command needs."""
+
+    def __init__(
+        self,
+        pool: ConnectionPool,
+        profile: HeaderProfile,
+        group: str,
+        races: CommandRaces | None = None,
+    ) -> None:
         self._pool = pool
         self._profile = profile
         self._group = group
+        self._races = races or CommandRaces.without_race(profile)
         self.info = GroupInfo(0, 0, 0)
 
     @property
@@ -234,11 +301,14 @@ class HeaderSource:
         return self._profile.overviews_compressed
 
     async def _run(
-        self, operation: Callable[[NntpConnection], Awaitable[T]], attempts: int | None = None
+        self,
+        operation: Callable[[NntpConnection], Awaitable[T]],
+        attempts: int | None = None,
+        gzip: bool | None = None,
     ) -> T:
         """Run on a pooled connection; a refused header command fails the search."""
         try:
-            return await self._pool.run(operation, attempts=attempts)
+            return await self._pool.run(operation, attempts=attempts, gzip=gzip)
         except NntpCommandError as error:
             raise SearchFailedError(
                 f"The server refused a header command (reply {error.code})"
@@ -247,7 +317,7 @@ class HeaderSource:
     async def _block(
         self,
         connection: NntpConnection,
-        command: str,
+        variant: Variant,
         first: int,
         last: int,
         field: str | None,
@@ -255,8 +325,8 @@ class HeaderSource:
     ) -> bytes:
         await connection.ensure_group(self._group)
         return await connection.fetch(
-            range_command(command, first, last, field),
-            compressed=self._profile.compressed(command),
+            range_command(variant.command, first, last, field),
+            compressed=variant.compressed,
             sink=sink,
         )
 
@@ -301,8 +371,13 @@ class HeaderSource:
         """Headers of the articles first..last whose subject matches.
 
         With `overviews` the overview command reads the range, so every match comes with its
-        Message-ID, size, date and poster and needs no later read (R24.5)."""
-        command = self._profile.overview_command if overviews else self._profile.subject_command
+        Message-ID, size, date and poster and needs no later read (R24.5). The command is
+        the winner of its race, or takes part in the race: a read that went through in one
+        piece is timed on its connection and counts for it."""
+        race = self._races.of(overviews=overviews)
+        ticket = race.pick()
+        variant = ticket.variant
+        timings: list[float] = []
 
         async def read(
             low: int, high: int, attempts: int | None
@@ -310,22 +385,29 @@ class HeaderSource:
             async def operation(
                 connection: NntpConnection,
             ) -> list[tuple[int, str, Overview | None]]:
-                scanner = HeaderScanner(matcher, overview=command in OVERVIEW_COMMANDS)
-                await self._block(connection, command, low, high, "Subject", scanner.feed)
+                scanner = HeaderScanner(matcher, overview=variant.command in OVERVIEW_COMMANDS)
+                await connection.ensure_group(self._group)
+                began = monotonic()
+                await self._block(connection, variant, low, high, "Subject", scanner.feed)
+                timings.append(monotonic() - began)
                 return scanner.finish()
 
-            return await self._run(operation, attempts)
+            return await self._run(operation, attempts, variant.connection_gzip)
 
-        return await self._in_halves(first, last, read)
+        found = await self._in_halves(first, last, read)
+        if len(timings) == 1:  # a range that had to be split or retried says nothing
+            race.record(ticket, last - first + 1, timings[0])
+        return found
 
     async def dates_in(self, first: int, last: int) -> list[int]:
         """Unix dates of the articles first..last that have a readable one."""
-        command = self._profile.date_command
+        variant = self._profile.date_variant
 
         async def operation(connection: NntpConnection) -> bytes:
-            return await self._block(connection, command, first, last, "Date")
+            return await self._block(connection, variant, first, last, "Date")
 
-        return parse_dates(await self._run(operation), overview=command in OVERVIEW_COMMANDS)
+        block = await self._run(operation, None, variant.connection_gzip)
+        return parse_dates(block, overview=variant.command in OVERVIEW_COMMANDS)
 
     async def date_at(self, number: int) -> int | None:
         """Date of a position: the median date of the articles around it (a forged date is
@@ -344,13 +426,13 @@ class HeaderSource:
         """Overview of the given article numbers (an article that is gone is missing)."""
         wanted = set(numbers)
         found: dict[int, Overview] = {}
-        command = self._profile.overview_command
+        variant = self._races.overviews.current
 
         async def read(low: int, high: int, attempts: int | None) -> list[None]:
             async def operation(connection: NntpConnection) -> bytes:
-                return await self._block(connection, command, low, high, None)
+                return await self._block(connection, variant, low, high, None)
 
-            block = await self._run(operation, attempts)
+            block = await self._run(operation, attempts, variant.connection_gzip)
             for raw in split_block(block):
                 parsed = parse_overview_line(raw.decode("utf-8", "replace"))
                 if parsed and parsed[0] in wanted:

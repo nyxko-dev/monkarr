@@ -19,6 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from app.redaction import EventLevel
+from app.usenet.command_race import CommandRaces, spaced
 from app.usenet.concurrency import gather_all
 from app.usenet.headers import HeaderSource, LineMatcher
 from app.usenet.post_assembly import PostAssembler
@@ -54,8 +55,10 @@ class GroupSearch:
         *,
         width: Callable[[], int],
         tuning: Tuning = DEFAULT_TUNING,
+        races: CommandRaces | None = None,
     ) -> None:
         self._source = source
+        self._races = races
         self._matcher = matcher
         self._assembler = assembler
         self._emit = emit
@@ -153,13 +156,16 @@ class GroupSearch:
                 size = self._request_size(side, sizer)
                 span = side.take(size)
                 whole = self._coverage.missing(*span) == [span]
+                # While the command is still raced the requests use two commands: what they
+                # measure says nothing about the size (the command is picked as they start).
+                racing = self._races is not None and self._races.of(overviews=overviews).pending
                 began = time.monotonic()
                 await self._read_span(span, overviews=overviews)
-                if whole:
+                if whole and not racing:
                     sizer.record(size, span[1] - span[0] + 1, time.monotonic() - began)
                 if self.stats.articles - started >= next_line:
                     next_line *= 2  # a short log, whatever the size of the post
-                    self._log_progress(region)
+                    self._log_progress(region, sizer.size)
 
         await gather_all(worker() for _ in range(max(1, self._width())))
 
@@ -199,13 +205,14 @@ class GroupSearch:
         first, last = region[1] - size + 1, region[1]
         return first > side.origin and self._assembler.count_in(first, last) == 0
 
-    def _log_progress(self, anchor: Span) -> None:
+    def _log_progress(self, anchor: Span, request_size: int) -> None:
         region = self._coverage.region(anchor[0])
         first, last = region if region else anchor
         self._emit(
             "info",
             f"Reading around the hit: articles {first}-{last} read, "
-            f"{self._assembler.hit_count} matching header(s)",
+            f"{self._assembler.hit_count} matching header(s), "
+            f"requests of {spaced(request_size)}",
         )
 
 

@@ -41,8 +41,10 @@ class ConnectionPool:
         *,
         retries: int,
         retry_delay: float = DEFAULT_RETRY_DELAY_SECONDS,
+        compressed_factory: ConnectionFactory | None = None,
     ) -> None:
         self._factory = factory
+        self._compressed_factory = compressed_factory
         self._limit = max(1, size)
         self._retries = max(1, retries)
         self._retry_delay = retry_delay
@@ -64,19 +66,39 @@ class ConnectionPool:
         else:
             connection.abort()
 
-    async def _acquire(self) -> NntpConnection:
+    def _take_idle(self, gzip: bool | None) -> NntpConnection | None:
+        """An idle connection with the wanted framing (None: any)."""
+        for index in range(len(self._idle) - 1, -1, -1):
+            if gzip is None or self._idle[index].compressed_replies == gzip:
+                return self._idle.pop(index)
+        return None
+
+    async def _acquire(self, gzip: bool | None) -> NntpConnection:
+        """A connection for a command. `gzip` says whether XFEATURE COMPRESS GZIP must be on
+        (True), must be off (False: it cannot be undone, so such a connection is never
+        used for a plain read) or does not matter (None). Without a `compressed_factory`
+        every connection is alike and the requirement is ignored."""
+        if self._compressed_factory is None:
+            gzip = None
         while True:
             async with self._changed:
                 while True:
                     if self._closed:
                         raise SearchFailedError("The search was stopped")
-                    if self._idle:
-                        return self._idle.pop()
+                    if (idle := self._take_idle(gzip)) is not None:
+                        return idle
                     if self._open < self._limit:
                         self._open += 1
                         break
+                    if self._idle:
+                        # Only connections of the other framing are idle: swap one for a
+                        # connection of the wanted framing (its slot is reused).
+                        self._idle.pop().abort()
+                        break
                     await self._changed.wait()
             try:
+                if gzip and self._compressed_factory is not None:
+                    return await self._compressed_factory()
                 return await self._factory()
             except NntpLimitError:
                 async with self._changed:
@@ -113,18 +135,23 @@ class ConnectionPool:
             self._changed.notify_all()
 
     async def run(
-        self, operation: Callable[[NntpConnection], Awaitable[T]], *, attempts: int | None = None
+        self,
+        operation: Callable[[NntpConnection], Awaitable[T]],
+        *,
+        attempts: int | None = None,
+        gzip: bool | None = None,
     ) -> T:
         """Run `operation` on a connection, retrying on another one if the connection breaks.
 
         NntpCommandError (a refusal) is not retried: it goes to the caller, the connection
         stays in the pool. Raises RequestFailedError when every attempt failed: the
-        configured retries, or `attempts` when fewer are wanted.
+        configured retries, or `attempts` when fewer are wanted. `gzip` is the framing the
+        connection must have (see `_acquire`).
         """
         tries = self._retries if attempts is None else min(attempts, self._retries)
         for attempt in range(1, tries + 1):
             try:
-                connection = await self._acquire()
+                connection = await self._acquire(gzip)
             except NntpTransportError:
                 await self._pause(attempt, tries)
                 continue

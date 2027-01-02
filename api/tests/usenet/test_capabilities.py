@@ -132,3 +132,35 @@ async def test_an_empty_group_is_reported_without_testing_any_command() -> None:
         result = await negotiate(opener(server), "alt.empty")
         assert result.info.count == 0
         assert server.data_commands() == []
+
+
+async def test_the_plain_commands_that_work_are_kept_as_alternatives_of_the_compressed_ones() -> (
+    None
+):
+    async with fake_server_for(group()) as server:
+        profile = (await negotiate(opener(server), "alt.test")).profile
+        assert (profile.plain_subject, profile.plain_overview) == ("XHDR", "XOVER")
+
+
+async def test_a_plain_command_the_server_refuses_is_no_alternative() -> None:
+    async with fake_server_for(group(), works={"XZHDR", "XZVER"}) as server:
+        profile = (await negotiate(opener(server), "alt.test")).profile
+        assert (profile.plain_subject, profile.plain_overview) == (None, None)
+        assert profile.plain_overview_variant is None
+
+
+async def test_the_plain_commands_are_tested_before_the_gzip_feature_is_enabled() -> None:
+    works = set(ALL_COMMANDS) - {"XZHDR", "XZVER"}
+    async with fake_server_for(group(), works=works) as server:
+        result = await negotiate(opener(server), "alt.test")
+    verbs = [command.split(" ")[0] for command in server.commands]
+    feature = verbs.index("XFEATURE")
+    assert "XHDR" in verbs[:feature] and "XOVER" in verbs[:feature]
+    assert result.profile.plain_overview == "XOVER"
+    assert result.connection.compressed_replies
+
+
+async def test_a_server_with_plain_commands_only_has_no_alternative() -> None:
+    async with fake_server_for(group(), works={"XHDR", "XOVER"}) as server:
+        profile = (await negotiate(opener(server), "alt.test")).profile
+        assert (profile.plain_subject_variant, profile.plain_overview_variant) == (None, None)

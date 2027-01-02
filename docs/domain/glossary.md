@@ -20,6 +20,7 @@ French terms in quotes are the labels as they appear on the forum (parsed data);
 | Category target | Download destination: Sonarr, Radarr or none. | `category_target` (`sonarr` / `radarr` / `none`) |
 | Category rule | Glob pattern (`*`) on the forum label → target and optional client category. | `CategoryRule` |
 | NZBLNK | URI `nzblnk:?t=…&h=…&g=…` describing a Usenet content (nzblnk.info specification). | `Nzblnk`, `parse_nzblnk` |
+| Command race (R24.5, ADR 0002) | Live measurement of a compressed header command against its plain alternative (`XZVER` / `XOVER`, `XZHDR` / `XHDR`): the first requests of a phase alternate between them, each timed per connection, and the plain one is kept only when it is at least 20 % faster; the winner serves the rest of the run. | `CommandRace`, `CommandRaces`, `PLAIN_GAIN`, `Variant` |
 | Direct search (ADR 0002) | Search that reads the headers of the Usenet groups itself, over NNTP, finds the post and writes its NZB. | `NativeSearchRunner`, `SearchRunner` |
 | Label | Tag of a field in the forum text (« Release : »). | `LABELS` |
 | Forum label (alias) | Text the forum writes before a value (« Release : »), recognised case, accents and spaces ignored; each field has an ordered list of aliases (the highest one in the text wins: alias priority, R3.20), configurable in Settings > Parsing / Analyse (ADR 0017). | `LabelSettings.fields`, `LABEL_FIELDS`, `LABELS`, `matcher_for` |

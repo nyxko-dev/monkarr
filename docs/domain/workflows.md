@@ -47,7 +47,7 @@ sent_to_client deleted by NZBGet as a duplicate (NZBGet only) ──force downlo
 
 ## Search of a run (ADR 0002)
 
-1. **Connect**: the first connection authenticates and reads `CAPABILITIES`; the commands are chosen by testing them on the newest articles of the first group (R24.5); that connection joins the pool (R24.11).
+1. **Connect**: the first connection authenticates and reads `CAPABILITIES`; the commands are chosen by testing them on the newest articles of the first group (R24.5); that connection joins the pool (R24.11). Where a compressed and a plain command both work, the faster one is chosen by a live race on the first requests of the sampling (subjects) and of the read around the hit (overviews) (R24.5).
 2. **Window**: the margins of the settings are turned into article numbers by a k-ary search on the dates of the headers, both bounds at the same time (R24.2).
 3. **Sample**: small probes are read over the window, nearest to the reference moment first, the stride halving level after level (R24.3); the first probe with a hit stops the sampling.
 4. **Read around the hit**: small requests outward on both sides, with the overviews when the server compresses them, until a post is complete and a chunk without any match has been read on each side; the first complete post ends the group (R24.4).

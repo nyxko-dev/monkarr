@@ -37,6 +37,7 @@ from app.search_runner import (
     RunOutcome,
 )
 from app.usenet.capabilities import negotiate
+from app.usenet.command_race import CommandRaces
 from app.usenet.errors import (
     NntpAuthError,
     NntpCommandError,
@@ -232,11 +233,13 @@ class _Run:
         self._settings = spec.settings.search_window
         self._profile: HeaderProfile | None = None
         self._pool = ConnectionPool(
-            self._open_pooled,
+            self._open_plain,
             self._usenet.connections,
             retries=self._settings.overview_retries,
             retry_delay=config.retry_delay,
+            compressed_factory=self._open_compressed,
         )
+        self._races: CommandRaces | None = None
 
     # --- connections ------------------------------------------------------------------------
 
@@ -263,18 +266,18 @@ class _Run:
                 await asyncio.sleep(self._config.retry_delay * attempt)
         raise SearchFailedError("The Usenet server cannot be reached")  # pragma: no cover
 
-    async def _open_pooled(self) -> NntpConnection:
-        """A connection of the pool: plain, or with the compressed framing once negotiated."""
+    async def _open_compressed(self) -> NntpConnection:
+        """A connection of the pool with XFEATURE COMPRESS GZIP on, for the commands whose
+        compressed reply needs it (it cannot be undone, so the others use `_open_plain`)."""
         connection = await self._open_plain()
-        if self._profile is not None and self._profile.xfeature:
-            try:
-                ready = await connection.enable_compression()
-            except BaseException:
-                connection.abort()
-                raise
-            if not ready:
-                connection.abort()
-                raise NntpTransportError("compression refused")
+        try:
+            ready = await connection.enable_compression()
+        except BaseException:
+            connection.abort()
+            raise
+        if not ready:
+            connection.abort()
+            raise NntpTransportError("compression refused")
         return connection
 
     # --- the run ----------------------------------------------------------------------------
@@ -303,15 +306,20 @@ class _Run:
         """Source of `group` with the server's commands negotiated; None if the group is not
         on the server or has no article."""
         try:
-            if self._profile is None:
+            if self._profile is None or self._races is None:
                 negotiation = await negotiate(self._open_plain, group)
                 self._profile = negotiation.profile
                 self._pool.adopt(negotiation.connection)
                 self._emit("info", f"Header commands: {self._profile.describe()}")
-                source = HeaderSource(self._pool, self._profile, group)
+                self._races = CommandRaces.for_profile(
+                    self._profile,
+                    max(2, self._pool.size // 4),
+                    lambda line: self._emit("info", line),
+                )
+                source = HeaderSource(self._pool, self._profile, group, self._races)
                 source.info = negotiation.info
             else:
-                source = HeaderSource(self._pool, self._profile, group)
+                source = HeaderSource(self._pool, self._profile, group, self._races)
                 await source.select()
         except NntpCommandError as error:
             self._emit("warning", f"Group {group} is not available on the server ({error.code})")
@@ -352,6 +360,7 @@ class _Run:
             self._emit,
             width=lambda: self._pool.size,
             tuning=self._config.tuning,
+            races=self._races,
         )
         await search.run(window)
         reading = clock.lap()

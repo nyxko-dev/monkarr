@@ -25,7 +25,7 @@ from tests.usenet.corpus import (
     build_group,
     run_spec,
 )
-from tests.usenet.fake_news import ALL_COMMANDS, FakeNews, fake_server_for
+from tests.usenet.fake_news import ALL_COMMANDS, PLAIN_ARTICLE_DELAY, FakeNews, fake_server_for
 
 GROUP = "alt.binaries.fictive"
 NEEDLE = "Fictive.Show.S01E01"
@@ -58,6 +58,10 @@ async def search(
     on_line: Callable[[EventLevel, str], None] | None = None,
 ) -> tuple[RunOutcome, Lines]:
     lines: Lines = []
+    if not server.article_delay:
+        # A slow link by default: the compressed commands win the races (R24.5), so the tests
+        # about what is read do not depend on the timing noise of an in-process server.
+        server.article_delay = dict(PLAIN_ARTICLE_DELAY)
 
     def sink(level: EventLevel, message: str) -> None:
         lines.append((level, message))
