@@ -93,8 +93,9 @@ function DialogContent({ className, children, onCloseAutoFocus, ...props }: Dial
         event.preventDefault();
         setOpen(false);
       }}
+      // A long unbroken value (a release name) breaks anywhere instead of widening the dialog.
       className={cn(
-        "m-auto w-[calc(100%-2rem)] [max-width:28rem] gap-4 rounded-xl border bg-card p-6 text-card-foreground shadow-lg backdrop:bg-black/70 focus-visible:outline-none open:grid",
+        "m-auto w-[calc(100%-2rem)] [max-width:28rem] gap-4 [overflow-wrap:anywhere] rounded-xl border bg-card p-6 text-card-foreground shadow-lg backdrop:bg-black/70 focus-visible:outline-none open:grid",
         className,
       )}
       {...props}

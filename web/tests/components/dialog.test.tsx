@@ -36,6 +36,11 @@ describe("native dialog", () => {
     expect(dialog).toHaveAccessibleDescription("Fictional description");
   });
 
+  it("lets a long unbroken text break anywhere instead of widening the dialog", () => {
+    render(<Harness />);
+    expect(screen.getByRole("dialog", { name: "Fictional title" })).toHaveClass("[overflow-wrap:anywhere]");
+  });
+
   it("renders nothing inside while closed", () => {
     render(<Harness initial={false} />);
     expect(screen.queryByText("Fictional title")).toBeNull();
