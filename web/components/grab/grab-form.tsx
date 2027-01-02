@@ -23,12 +23,14 @@ import { blockAttention, categoryUndetermined, FORM_BLOCKS, type FormBlock } fro
 import { parsePostDay, formatPostDay } from "@/lib/dates";
 import {
   WARNING_HINT_KEYS,
+  isPostTimeUtc,
+  setPostTimeUtc,
   validateForm,
   type FormField,
   type GrabFormValues,
 } from "@/lib/grab/form";
 import { DEFAULT_SEARCH_WINDOW } from "@/lib/settings/form";
-import { normalizePostTime, parsePostTime, searchWindowHint } from "@/lib/grab/time";
+import { normalizePostTime, parsePostTime, searchWindowHint, searchWindowLines } from "@/lib/grab/time";
 import { useI18n } from "@/lib/i18n/provider";
 import type { PlainMessageKey } from "@/lib/i18n/translate";
 import { issueMessage } from "@/lib/issue-messages";
@@ -139,20 +141,26 @@ export function GrabForm({
     dayBack === dayForward
       ? t("grab.form.day.rangeSym", { hours: dayBack })
       : t("grab.form.day.rangeAsym", { back: dayBack, forward: dayForward });
-  const timeHint = parsedTime
-    ? tsBack + tsForward < 24
-      ? t("grab.form.postTime.hintWith", {
-          ...searchWindowHint(parsedDay, parsedTime, new Date(), {
-            back: tsBack,
-            forward: tsForward,
-          }),
-          range: timeRange,
-        })
-      : t("grab.form.postTime.hintWide", {
+  const utc = isPostTimeUtc(values, searchWindow.post_time_utc);
+  const lines = parsedTime
+    ? searchWindowLines(parsedDay, parsedTime, utc, new Date(), { back: tsBack, forward: tsForward })
+    : null;
+  // Under 24 h: one line for the browser zone (unless it is UTC) and one for UTC, never a sentence.
+  const timeHint =
+    parsedTime && lines && tsBack + tsForward < 24 ? (
+      <>
+        <span className="block">{t("grab.form.postTime.hintFrom")}</span>
+        {lines.browser ? (
+          <span className="block">{t("grab.form.postTime.hintLocal", lines.browser)}</span>
+        ) : null}
+        <span className="block">{t("grab.form.postTime.hintUtc", lines.utc)}</span>
+      </>
+    ) : parsedTime
+      ? t("grab.form.postTime.hintWide", {
           ...searchWindowHint(parsedDay, parsedTime, new Date()),
           range: timeRange,
         })
-    : t("grab.form.postTime.hintWithout", { range: dayRange });
+      : t("grab.form.postTime.hintWithout", { range: dayRange });
   const problemText = problem ? describeProblem(problem.error, i18n) : null;
   // 409: the Usenet provider or the download client is not set up, nothing was queued: Settings is the fix.
   const needsSettings =
@@ -267,6 +275,7 @@ export function GrabForm({
                 />
               )}
             </Field>
+            <div className="flex flex-col gap-3">
             <Field id="post-time" label={t("grab.form.postTime.label")} hint={timeHint} error={msg("postTime")}>
               {(props) => (
                 <Input
@@ -287,6 +296,23 @@ export function GrabForm({
                 />
               )}
             </Field>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-3">
+                <Checkbox
+                  id="post-time-utc"
+                  checked={utc}
+                  onCheckedChange={(checked) =>
+                    onChange(setPostTimeUtc(values, checked === true, searchWindow.post_time_utc))
+                  }
+                  aria-describedby="post-time-utc-hint"
+                />
+                <Label htmlFor="post-time-utc">{t("grab.form.postTimeUtc.label")}</Label>
+              </div>
+              <p id="post-time-utc-hint" className="text-xs text-muted-foreground">
+                {t("grab.form.postTimeUtc.hint")}
+              </p>
+            </div>
+            </div>
           </div>
         );
       case "category":

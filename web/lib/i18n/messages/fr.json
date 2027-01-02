@@ -75,11 +75,17 @@
       "postTime": {
         "label": "Heure du post",
         "placeholder": "HH:MM",
-        "hintWith": "Recherche de {from} à {to} ({range}, {zone}, {offset}).",
+        "hintFrom": "Recherche de",
+        "hintLocal": "{from} à {to} {offset}",
+        "hintUtc": "{from} à {to} UTC",
         "hintWide": "Recherche {range} ({zone}, {offset}).",
         "rangeSym": "heure ± {hours, number} h",
         "rangeAsym": "heure − {back, number} h à + {forward, number} h",
         "hintWithout": "Pas d’heure : la journée entière est recherchée ({range})."
+      },
+      "postTimeUtc": {
+        "label": "Heure en UTC",
+        "hint": "Coché : le jour et l’heure ci-dessus sont en UTC. Décoché : fuseau horaire de votre navigateur."
       },
       "day": {
         "rangeSym": "± {hours, number} h",
@@ -624,6 +630,10 @@
     "forward": {
       "label": "Heures après",
       "hint": "Nombre entier de 1 à 168."
+    },
+    "postTimeUtc": {
+      "label": "Heures de post en UTC par défaut",
+      "hint": "Valeur par défaut de la case « Heure en UTC » de la page Nouveau téléchargement."
     },
     "timestamp": {
       "legend": "Avec l’heure du post",

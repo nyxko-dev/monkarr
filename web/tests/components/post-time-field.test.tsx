@@ -103,27 +103,25 @@ describe("post time field (24 h text input)", () => {
 describe("post time hint with the saved search window", () => {
   it("uses the saved symmetric timestamp margins", async () => {
     endpoints.getSettings.mockResolvedValue(
-      settingsWith({ timestamp_hours_back: 2, timestamp_hours_forward: 2, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3 }),
+      settingsWith({ timestamp_hours_back: 2, timestamp_hours_forward: 2, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3, post_time_utc: false }),
     );
     await parsed("14:05");
-    expect(
-      await screen.findByText("Searches from 12:05 to 16:05 (time ± 2 h, Europe/Zurich, UTC+01:00)."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("12:05 to 16:05 UTC+01:00")).toBeInTheDocument();
+    expect(screen.getByText("11:05 to 15:05 UTC")).toBeInTheDocument();
   });
 
   it("uses asymmetric timestamp margins", async () => {
     endpoints.getSettings.mockResolvedValue(
-      settingsWith({ timestamp_hours_back: 3, timestamp_hours_forward: 1, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3 }),
+      settingsWith({ timestamp_hours_back: 3, timestamp_hours_forward: 1, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3, post_time_utc: false }),
     );
     await parsed("14:05");
-    expect(
-      await screen.findByText("Searches from 11:05 to 15:05 (time − 3 h to + 1 h, Europe/Zurich, UTC+01:00)."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("11:05 to 15:05 UTC+01:00")).toBeInTheDocument();
+    expect(screen.getByText("10:05 to 14:05 UTC")).toBeInTheDocument();
   });
 
   it("shows the range without wall-clock bounds when it spans a day or more", async () => {
     endpoints.getSettings.mockResolvedValue(
-      settingsWith({ timestamp_hours_back: 24, timestamp_hours_forward: 24, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3 }),
+      settingsWith({ timestamp_hours_back: 24, timestamp_hours_forward: 24, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3, post_time_utc: false }),
     );
     await parsed("14:05");
     expect(await screen.findByText("Searches time ± 24 h (Europe/Zurich, UTC+01:00).")).toBeInTheDocument();
@@ -131,7 +129,7 @@ describe("post time hint with the saved search window", () => {
 
   it("uses the saved day margins when no time is set", async () => {
     endpoints.getSettings.mockResolvedValue(
-      settingsWith({ timestamp_hours_back: 1, timestamp_hours_forward: 1, day_hours_back: 12, day_hours_forward: 1, overview_timeout: 15, overview_retries: 3 }),
+      settingsWith({ timestamp_hours_back: 1, timestamp_hours_forward: 1, day_hours_back: 12, day_hours_forward: 1, overview_timeout: 15, overview_retries: 3, post_time_utc: false }),
     );
     await parsed();
     expect(await screen.findByText("No time: the whole day is searched (− 12 h to + 1 h).")).toBeInTheDocument();

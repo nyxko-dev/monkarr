@@ -6,7 +6,7 @@ import type {
   RunRequestBody,
 } from "@/lib/api/types";
 import { formatPostDay, isFutureDay, parsePostDay } from "@/lib/dates";
-import { localDayAndTime, localTimestamp, formatPostTime, parsePostTime } from "@/lib/grab/time";
+import { dayAndTimeAt, formatPostTime, parsePostTime, postTimestamp } from "@/lib/grab/time";
 import type { PlainMessageKey } from "@/lib/i18n/translate";
 import {
   checkTextField,
@@ -28,6 +28,16 @@ export interface GrabFormValues {
   postDate: string;
   /** Optional `HH:MM` in the browser time zone; empty means "no time". */
   postTime: string;
+  /**
+   * The typed day and time are UTC (true) or in the browser zone (false); null = not chosen yet,
+   * the saved default applies (R4.9, R4.14).
+   */
+  postTimeUtc: boolean | null;
+  /**
+   * Exact instant (Unix seconds) the day and time were prefilled from (NZBLNK timestamp or age
+   * estimate); null for a typed or forum-label time. Lets the UTC box convert an untouched prefill.
+   */
+  postInstant: number | null;
   /** Raw post age shown next to the date (display only). */
   postAge: string;
   categoryTarget: CategoryTarget;
@@ -44,24 +54,62 @@ export const EMPTY_FORM: GrabFormValues = {
   poster: "",
   postDate: "",
   postTime: "",
+  postTimeUtc: null,
+  postInstant: null,
   postAge: "",
   categoryTarget: "none",
   categoryLabel: "",
   referencePassword: "",
 };
 
-/** Prefill from the parser output. The reference password is never touched. */
+/** Whether the typed day and time are UTC: the box when chosen, else the saved default. */
+export function isPostTimeUtc(values: GrabFormValues, defaultUtc: boolean): boolean {
+  return values.postTimeUtc ?? defaultUtc;
+}
+
+/**
+ * The UTC box was switched (R4.15). While the day and time are still exactly the prefill of an
+ * exact instant, they are rewritten in the new zone so that the instant stays the same; once
+ * edited, or for a wall-clock time without zone (forum label), the typed text is kept and only
+ * its reading changes.
+ */
+export function setPostTimeUtc(
+  values: GrabFormValues,
+  utc: boolean,
+  defaultUtc: boolean,
+): GrabFormValues {
+  const previous = isPostTimeUtc(values, defaultUtc);
+  const next = { ...values, postTimeUtc: utc };
+  if (values.postInstant === null || previous === utc) return next;
+  const shown = dayAndTimeAt(values.postInstant, previous);
+  if (
+    values.postDate.trim() !== formatPostDay(shown.day) ||
+    values.postTime.trim() !== formatPostTime(shown.time)
+  ) {
+    return next;
+  }
+  const moved = dayAndTimeAt(values.postInstant, utc);
+  return { ...next, postDate: formatPostDay(moved.day), postTime: formatPostTime(moved.time) };
+}
+
+/**
+ * Prefill from the parser output. The reference password is never touched. `utc` is the zone the
+ * day and time of an exact timestamp are written in (the box, already resolved).
+ */
 export function applyParsedFields(
   current: GrabFormValues,
   fields: ParsedFields,
+  utc = false,
 ): GrabFormValues {
-  // An absolute timestamp wins: its local day can differ from the (UTC) `post_date`.
+  // An absolute timestamp wins: its day in the chosen zone can differ from the (UTC) `post_date`.
   let postDate = fields.post_date ?? "";
   let postTime = "";
+  let postInstant: number | null = null;
   if (fields.post_timestamp !== null && fields.post_timestamp !== undefined) {
-    const local = localDayAndTime(fields.post_timestamp);
-    postDate = formatPostDay(local.day);
-    postTime = formatPostTime(local.time);
+    const shown = dayAndTimeAt(fields.post_timestamp, utc);
+    postDate = formatPostDay(shown.day);
+    postTime = formatPostTime(shown.time);
+    postInstant = fields.post_timestamp;
   } else if (fields.post_time && parsePostTime(fields.post_time)) {
     postTime = fields.post_time;
   }
@@ -73,6 +121,8 @@ export function applyParsedFields(
     poster: fields.poster ?? "",
     postDate,
     postTime,
+    postTimeUtc: utc,
+    postInstant,
     postAge: fields.post_age ?? "",
     categoryTarget: fields.category_target ?? "none",
     categoryLabel: fields.category_label ?? "",
@@ -144,7 +194,7 @@ export function isFormValid(values: GrabFormValues, now: Date): boolean {
 }
 
 /** Build the POST /api/queue body. Call only on a valid form. */
-export function buildRunRequest(values: GrabFormValues): RunRequestBody {
+export function buildRunRequest(values: GrabFormValues, defaultUtc = false): RunRequestBody {
   const subject = values.subject.trim();
   const label = values.categoryLabel.trim();
   const body: RunRequestBody = {
@@ -158,7 +208,7 @@ export function buildRunRequest(values: GrabFormValues): RunRequestBody {
   // The timestamp is sent only with a valid time and day; otherwise the whole day is searched.
   const day = parsePostDay(values.postDate);
   const time = parsePostTime(values.postTime);
-  if (day && time) body.post_timestamp = localTimestamp(day, time);
+  if (day && time) body.post_timestamp = postTimestamp(day, time, isPostTimeUtc(values, defaultUtc));
   // Optional: the field is omitted (never an empty string) when no password was entered.
   if (values.referencePassword.trim() !== "") body.reference_password = values.referencePassword;
   // The poster only breaks ties (R1.7): it is sent when usable and left out when it is not.

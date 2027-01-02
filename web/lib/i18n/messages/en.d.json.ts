@@ -76,11 +76,17 @@ declare const messages: {
       "postTime": {
         "label": "Post time",
         "placeholder": "HH:MM",
-        "hintWith": "Searches from {from} to {to} ({range}, {zone}, {offset}).",
+        "hintFrom": "Searches from",
+        "hintLocal": "{from} to {to} {offset}",
+        "hintUtc": "{from} to {to} UTC",
         "hintWide": "Searches {range} ({zone}, {offset}).",
         "rangeSym": "time ± {hours, number} h",
         "rangeAsym": "time − {back, number} h to + {forward, number} h",
         "hintWithout": "No time: the whole day is searched ({range})."
+      },
+      "postTimeUtc": {
+        "label": "Time is in UTC",
+        "hint": "Checked: the day and time above are UTC. Unchecked: your browser's time zone."
       },
       "day": {
         "rangeSym": "± {hours, number} h",
@@ -625,6 +631,10 @@ declare const messages: {
     "forward": {
       "label": "Hours after",
       "hint": "Whole number from 1 to 168."
+    },
+    "postTimeUtc": {
+      "label": "Post times are in UTC by default",
+      "hint": "Default of the \"Time is in UTC\" box on the New download page."
     },
     "timestamp": {
       "legend": "With a post time",

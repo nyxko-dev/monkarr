@@ -217,6 +217,8 @@ export interface SearchWindowSettings {
   /** Seconds the Usenet overview requests wait for the server (R4.11). */
   overview_timeout: number;
   overview_retries: number;
+  /** The post time typed on the New download page is UTC by default (R4.9). */
+  post_time_utc: boolean;
 }
 
 export interface PublicSettings {

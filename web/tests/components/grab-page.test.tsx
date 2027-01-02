@@ -227,9 +227,9 @@ describe("post time", () => {
 
   it("shows the live window hint with zone and offset", async () => {
     await parsed(withFields({ post_time: "14:05" }));
-    expect(
-      screen.getByText("Searches from 13:05 to 15:05 (time ± 1 h, Europe/Zurich, UTC+01:00)."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Searches from")).toBeInTheDocument();
+    expect(screen.getByText("13:05 to 15:05 UTC+01:00")).toBeInTheDocument();
+    expect(screen.getByText("12:05 to 14:05 UTC")).toBeInTheDocument();
   });
 
   it("shows the post_time_from_age warning in the list to check", async () => {

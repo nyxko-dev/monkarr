@@ -16,6 +16,7 @@ from pydantic import (
     Field,
     SecretStr,
     SerializationInfo,
+    StrictBool,
     field_serializer,
     model_validator,
 )
@@ -261,7 +262,8 @@ class CategorySettings(BaseModel):
 class SearchWindowSettings(BaseModel):
     """Direct search settings (UI tab "Search"): window margins in hours,
     one pair per kind of post date (R4.5, R4.6), and the Usenet overview request timeout (seconds)
-    and retries (R4.11)."""
+    and retries (R4.11), and whether the post time typed on the New download page is in UTC by
+    default (R4.9; a browser-only preference, the server never reads it)."""
 
     model_config = _BASE_CONFIG
 
@@ -271,6 +273,7 @@ class SearchWindowSettings(BaseModel):
     day_hours_forward: HoursForward = WINDOW_MARGIN_HOURS
     overview_timeout: OverviewTimeout = DEFAULT_OVERVIEW_TIMEOUT
     overview_retries: OverviewRetries = DEFAULT_OVERVIEW_RETRIES
+    post_time_utc: StrictBool = False
 
 
 class IndexerSettings(BaseModel):
@@ -529,6 +532,7 @@ class SearchWindowUpdate(BaseModel):
     day_hours_forward: HoursForward = WINDOW_MARGIN_HOURS
     overview_timeout: OverviewTimeout = DEFAULT_OVERVIEW_TIMEOUT
     overview_retries: OverviewRetries = DEFAULT_OVERVIEW_RETRIES
+    post_time_utc: StrictBool = False
 
 
 class IndexerUpdate(BaseModel):

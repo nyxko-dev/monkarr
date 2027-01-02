@@ -6,6 +6,8 @@ import {
   buildRunRequest,
   EMPTY_FORM,
   isFormValid,
+  isPostTimeUtc,
+  setPostTimeUtc,
   validateForm,
   WARNING_HINT_KEYS,
   type GrabFormValues,
@@ -214,5 +216,91 @@ describe("post time (optional)", () => {
 
   it("has a hint key for the post_time_from_age warning", () => {
     expect(WARNING_HINT_KEYS.post_time_from_age).toBe("warning.post_time_from_age");
+  });
+});
+
+describe("post time in UTC (R4.13, R4.14)", () => {
+  const WITH_TIME: GrabFormValues = { ...VALID, postTime: "08:30" };
+  const UTC_TS = Date.UTC(2025, 11, 5, 8, 30) / 1000;
+  const LOCAL_TS = Date.UTC(2025, 11, 5, 7, 30) / 1000; // Europe/Zurich, UTC+1
+
+  it("sends the UTC timestamp when the box is checked", () => {
+    expect(buildRunRequest({ ...WITH_TIME, postTimeUtc: true }).post_timestamp).toBe(UTC_TS);
+  });
+
+  it("sends the browser-zone timestamp when the box is unchecked", () => {
+    expect(buildRunRequest({ ...WITH_TIME, postTimeUtc: false }).post_timestamp).toBe(LOCAL_TS);
+  });
+
+  it("keeps the typed day as post_date in both cases", () => {
+    expect(buildRunRequest({ ...WITH_TIME, postTimeUtc: true }).post_date).toBe("05.12.2025");
+  });
+
+  it("follows the saved default while the box was not chosen", () => {
+    expect(buildRunRequest(WITH_TIME, true).post_timestamp).toBe(UTC_TS);
+    expect(buildRunRequest(WITH_TIME, false).post_timestamp).toBe(LOCAL_TS);
+  });
+
+  it("a chosen box wins over the saved default", () => {
+    expect(isPostTimeUtc({ ...WITH_TIME, postTimeUtc: false }, true)).toBe(false);
+    expect(isPostTimeUtc({ ...WITH_TIME, postTimeUtc: true }, false)).toBe(true);
+  });
+
+  it("starts unchosen", () => {
+    expect(EMPTY_FORM.postTimeUtc).toBeNull();
+  });
+});
+
+describe("UTC box and prefilled time (R4.15)", () => {
+  // 2025-12-05 23:30 UTC = 2025-12-06 00:30 in Europe/Zurich: the day changes with the zone.
+  const INSTANT = Date.UTC(2025, 11, 5, 23, 30) / 1000;
+  const STAMPED: ParsedFields = { ...PARSED, post_timestamp: INSTANT };
+
+  it("writes an exact timestamp in the browser zone when the box is unchecked", () => {
+    const values = applyParsedFields(EMPTY_FORM, STAMPED, false);
+    expect([values.postDate, values.postTime]).toEqual(["06.12.2025", "00:30"]);
+  });
+
+  it("writes an exact timestamp in UTC when the box is checked", () => {
+    const values = applyParsedFields(EMPTY_FORM, STAMPED, true);
+    expect([values.postDate, values.postTime]).toEqual(["05.12.2025", "23:30"]);
+  });
+
+  it("converts the untouched prefill when the box is checked, keeping the instant", () => {
+    const local = applyParsedFields(EMPTY_FORM, STAMPED, false);
+    const utc = setPostTimeUtc(local, true, false);
+    expect([utc.postDate, utc.postTime, utc.postTimeUtc]).toEqual(["05.12.2025", "23:30", true]);
+    expect(buildRunRequest(utc).post_timestamp).toBe(INSTANT);
+  });
+
+  it("converts back when the box is unchecked again", () => {
+    const utc = applyParsedFields(EMPTY_FORM, STAMPED, true);
+    const local = setPostTimeUtc(utc, false, true);
+    expect([local.postDate, local.postTime]).toEqual(["06.12.2025", "00:30"]);
+    expect(buildRunRequest(local).post_timestamp).toBe(INSTANT);
+  });
+
+  it("reinterprets the text, without converting it, once the time was edited", () => {
+    const edited = { ...applyParsedFields(EMPTY_FORM, STAMPED, false), postTime: "01:00" };
+    const toggled = setPostTimeUtc(edited, true, false);
+    expect([toggled.postDate, toggled.postTime]).toEqual(["06.12.2025", "01:00"]);
+    expect(buildRunRequest(toggled).post_timestamp).toBe(Date.UTC(2025, 11, 6, 1, 0) / 1000);
+  });
+
+  it("reinterprets the text once the day was edited", () => {
+    const edited = { ...applyParsedFields(EMPTY_FORM, STAMPED, false), postDate: "05.12.2025" };
+    expect(setPostTimeUtc(edited, true, false).postDate).toBe("05.12.2025");
+  });
+
+  it("reinterprets a wall-clock time without zone (forum label)", () => {
+    const label = applyParsedFields(EMPTY_FORM, { ...PARSED, post_time: "14:05" }, false);
+    expect(label.postInstant).toBeNull();
+    const toggled = setPostTimeUtc(label, true, false);
+    expect([toggled.postDate, toggled.postTime]).toEqual(["05.12.2025", "14:05"]);
+  });
+
+  it("keeps an exact prefill's instant to convert only when it came from a timestamp", () => {
+    expect(applyParsedFields(EMPTY_FORM, STAMPED, false).postInstant).toBe(INSTANT);
+    expect(applyParsedFields(EMPTY_FORM, PARSED, false).postInstant).toBeNull();
   });
 });

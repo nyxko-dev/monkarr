@@ -38,9 +38,9 @@ export function GrabPage() {
   const onContent = React.useCallback(
     (content: PasteContent) => {
       setProblem(null);
-      void parse(content);
+      void parse(content, searchWindow.post_time_utc);
     },
-    [parse],
+    [parse, searchWindow.post_time_utc],
   );
   const { loadNzb, startManual } = grab;
   const onNzbFile = React.useCallback(
@@ -59,7 +59,7 @@ export function GrabPage() {
       if (mode === "nzb" && grab.nzb && grab.nzbValues) {
         created = await createNzbQueueItem(buildNzbRequest(grab.nzbValues, grab.nzb, grab.priority));
       } else {
-        created = await createQueueItem({ ...buildRunRequest(values), priority: grab.priority });
+        created = await createQueueItem({ ...buildRunRequest(values, searchWindow.post_time_utc), priority: grab.priority });
       }
       // Accepted: the entry holds everything it needs, the page starts again from nothing.
       grab.reset();

@@ -27,7 +27,7 @@ const SETTINGS: PublicSettings = {
   download_client: { active: "nzbget" },
   sabnzbd: { host: "sabnzbd", port: 8080, ssl: false, url_base: "", api_key: { configured: false }, api_profile: "auto" },
   categories: { sonarr_category: "tv", radarr_category: "movies", rules: [] },
-  search_window: { timestamp_hours_back: 1, timestamp_hours_forward: 1, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3 },
+  search_window: { timestamp_hours_back: 1, timestamp_hours_forward: 1, day_hours_back: 6, day_hours_forward: 6, overview_timeout: 15, overview_retries: 3, post_time_utc: false },
   indexer: { api_key_configured: false, public_url: null, rss_cache_seconds: 300 },
   queue: { history_days: 30 }, byparr: { url: null, timeout_seconds: 60 },
   labels: DEFAULT_LABELS,

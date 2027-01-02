@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { SearchWindowSettings } from "@/lib/api/types";
 
 import {
   buildSearchWindowUpdate,
@@ -18,7 +19,7 @@ describe("search window form", () => {
       day_hours_back: 6,
       day_hours_forward: 6,
       overview_timeout: 15,
-      overview_retries: 3,
+      overview_retries: 3, post_time_utc: false,
     });
   });
 
@@ -106,5 +107,25 @@ describe("overview request settings", () => {
   it("includes only the changed overview values in the partial update", () => {
     const values = { ...defaults(), overview_timeout: "60" };
     expect(buildSearchWindowUpdate(values, DEFAULT_SEARCH_WINDOW)).toEqual({ overview_timeout: 60 });
+  });
+});
+
+describe("post_time_utc form value (R4.9)", () => {
+  it("is false by default", () => {
+    expect(DEFAULT_SEARCH_WINDOW.post_time_utc).toBe(false);
+    expect(searchWindowFormFrom(DEFAULT_SEARCH_WINDOW).post_time_utc).toBe(false);
+  });
+
+  it("reads a missing value as false", () => {
+    const { post_time_utc: _omitted, ...legacy } = DEFAULT_SEARCH_WINDOW;
+    expect(searchWindowFormFrom(legacy as SearchWindowSettings).post_time_utc).toBe(false);
+  });
+
+  it("is sent only when it changed", () => {
+    const values = searchWindowFormFrom(DEFAULT_SEARCH_WINDOW);
+    expect(buildSearchWindowUpdate(values, DEFAULT_SEARCH_WINDOW)).toEqual({});
+    expect(buildSearchWindowUpdate({ ...values, post_time_utc: true }, DEFAULT_SEARCH_WINDOW)).toEqual({
+      post_time_utc: true,
+    });
   });
 });

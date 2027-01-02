@@ -324,6 +324,7 @@ def test_get_returns_the_default_search_window(client: TestClient, csrf: dict[st
         "day_hours_forward": 6,
         "overview_timeout": 15,
         "overview_retries": 3,
+        "post_time_utc": False,
     }
 
 
@@ -341,6 +342,7 @@ def test_a_partial_search_window_update_keeps_the_other_values(
         "day_hours_forward": 6,
         "overview_timeout": 15,
         "overview_retries": 3,
+        "post_time_utc": False,
     }
 
 
@@ -398,4 +400,50 @@ def test_invalid_overview_values_are_a_422_and_change_nothing(
     before = client.get("/api/settings").json()
     response = client.put("/api/settings", json={"search_window": window}, headers=csrf)
     assert response.status_code == 422
+    assert client.get("/api/settings").json() == before
+
+
+# --- Post times in UTC by default (R4.9) ---------------------------------------------------------
+
+
+def test_post_time_utc_is_off_by_default(client: TestClient, csrf: dict[str, str]) -> None:
+    assert client.get("/api/settings").json()["search_window"]["post_time_utc"] is False
+
+
+def test_post_time_utc_round_trips(client: TestClient, csrf: dict[str, str]) -> None:
+    response = client.put(
+        "/api/settings", json={"search_window": {"post_time_utc": True}}, headers=csrf
+    )
+    assert response.json()["search_window"]["post_time_utc"] is True
+    assert client.get("/api/settings").json()["search_window"]["post_time_utc"] is True
+
+
+def test_post_time_utc_update_keeps_the_other_values(
+    client: TestClient, csrf: dict[str, str]
+) -> None:
+    client.put("/api/settings", json={"search_window": {"day_hours_back": 12}}, headers=csrf)
+    window = client.put(
+        "/api/settings", json={"search_window": {"post_time_utc": True}}, headers=csrf
+    ).json()["search_window"]
+    assert (window["day_hours_back"], window["post_time_utc"]) == (12, True)
+
+
+def test_other_updates_keep_post_time_utc(client: TestClient, csrf: dict[str, str]) -> None:
+    client.put("/api/settings", json={"search_window": {"post_time_utc": True}}, headers=csrf)
+    window = client.put(
+        "/api/settings", json={"search_window": {"day_hours_back": 12}}, headers=csrf
+    ).json()["search_window"]
+    assert window["post_time_utc"] is True
+
+
+@pytest.mark.parametrize("bad", ["SECRET-FLAG-VALUE", 1, 0, "true", None])
+def test_non_boolean_post_time_utc_is_a_422_without_echo(
+    client: TestClient, csrf: dict[str, str], bad: object
+) -> None:
+    before = client.get("/api/settings").json()
+    response = client.put(
+        "/api/settings", json={"search_window": {"post_time_utc": bad}}, headers=csrf
+    )
+    assert response.status_code == 422
+    assert "SECRET-FLAG-VALUE" not in response.text
     assert client.get("/api/settings").json() == before

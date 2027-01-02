@@ -60,6 +60,33 @@ export function localDayAndTime(timestamp: number): { day: PostDay; time: PostTi
   };
 }
 
+/** Unix timestamp (integer seconds) of a day and time read as UTC. */
+export function utcTimestamp(day: PostDay, time: PostTime): number {
+  return Math.floor(Date.UTC(day.year, day.month - 1, day.day, time.hour, time.minute) / 1000);
+}
+
+/** Timestamp of a typed day and time: read as UTC when `utc`, else in the browser's zone (R4.6). */
+export function postTimestamp(day: PostDay, time: PostTime, utc: boolean): number {
+  return utc ? utcTimestamp(day, time) : localTimestamp(day, time);
+}
+
+/** UTC day and time of a Unix timestamp (seconds). */
+export function utcDayAndTime(timestamp: number): { day: PostDay; time: PostTime } {
+  const date = new Date(timestamp * 1000);
+  return {
+    day: { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() },
+    time: { hour: date.getUTCHours(), minute: date.getUTCMinutes() },
+  };
+}
+
+/** Day and time of a timestamp as typed in the fields: UTC when `utc`, else browser zone. */
+export function dayAndTimeAt(
+  timestamp: number,
+  utc: boolean,
+): { day: PostDay; time: PostTime } {
+  return utc ? utcDayAndTime(timestamp) : localDayAndTime(timestamp);
+}
+
 /** Browser time zone name (IANA, e.g. `Europe/Zurich`), `UTC` when the engine does not tell. */
 export function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -107,5 +134,40 @@ export function searchWindowHint(
     to: label(wrap(total + margins.forward * 60)),
     zone: browserTimeZone(),
     offset: `UTC${utcOffsetLabel(at)}`,
+  };
+}
+
+export interface WindowLines {
+  /** Bounds in the browser zone; null when that zone is UTC at that moment (one line only). */
+  browser: { from: string; to: string; offset: string } | null;
+  utc: { from: string; to: string };
+}
+
+/**
+ * Bounds of the window (time - back .. time + forward) in the browser zone and in UTC, for the
+ * hint under the post time. The typed day and time are read in UTC when `utc`, else in the
+ * browser zone; without a valid day, today (in that zone) stands in. Computed on the absolute
+ * instant, so daylight saving shifts and midnight wraps come out right.
+ */
+export function searchWindowLines(
+  day: PostDay | null,
+  time: PostTime,
+  utc: boolean,
+  now: Date,
+  margins: HourMargins,
+): WindowLines {
+  const today: PostDay = utc
+    ? { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, day: now.getUTCDate() }
+    : { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+  const instant = postTimestamp(day ?? today, time, utc);
+  const at = (hours: number) => new Date((instant + hours * 3600) * 1000);
+  const from = at(-margins.back);
+  const to = at(margins.forward);
+  const local = (d: Date) => formatPostTime({ hour: d.getHours(), minute: d.getMinutes() });
+  const inUtc = (d: Date) => formatPostTime({ hour: d.getUTCHours(), minute: d.getUTCMinutes() });
+  const offset = utcOffsetLabel(new Date(instant * 1000));
+  return {
+    browser: offset === "+00:00" ? null : { from: local(from), to: local(to), offset: `UTC${offset}` },
+    utc: { from: inUtc(from), to: inUtc(to) },
   };
 }

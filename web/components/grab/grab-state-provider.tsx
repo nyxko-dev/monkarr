@@ -45,8 +45,11 @@ export interface GrabState {
   setDraftText(text: string): void;
   /** Object URL of the pasted screenshot (revoked when replaced, reset or on sign-out). */
   previewUrl: string | null;
-  /** Read a new source (text or screenshot) and prefill the search form from it. */
-  parse(content: PasteContent): Promise<void>;
+  /**
+   * Read a new source (text or screenshot) and prefill the search form from it; `utcDefault` is
+   * the saved default of the "Time is in UTC" box, the zone a prefilled time is written in.
+   */
+  parse(content: PasteContent, utcDefault?: boolean): Promise<void>;
   /** Read an NZB file and prefill the NZB form from it (ADR 0018). */
   loadNzb(file: File): Promise<void>;
   nzb: LoadedNzb | null;
@@ -135,7 +138,7 @@ export function GrabStateProvider({ children }: { children: React.ReactNode }) {
   }, [replacePreview]);
 
   const parse = React.useCallback(
-    async (content: PasteContent) => {
+    async (content: PasteContent, utcDefault = false) => {
       const controller = begin();
       const kind = content.kind;
       setStatus({ phase: "parsing", kind });
@@ -154,7 +157,7 @@ export function GrabStateProvider({ children }: { children: React.ReactNode }) {
       // server decides which password to give: the NZBLNK `p` of a text or the value of the
       // forum password label, for a text or a screenshot (ADR 0017).
       const next: GrabFormValues = {
-        ...applyParsedFields(EMPTY_FORM, result.fields),
+        ...applyParsedFields(EMPTY_FORM, result.fields, utcDefault),
         referencePassword: result.reference_password ?? "",
       };
       const emptied = result.fields.emptied_fields ?? [];

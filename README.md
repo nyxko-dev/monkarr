@@ -6,6 +6,8 @@
 
 Monkarr is a small self-hosted web app that turns forum information into a Usenet download. Paste a screenshot (local OCR), paste the forum text, or type the few fields yourself: Monkarr prefills the post details, you check them and add the request to the queue. Monkarr then searches the post live, directly in the Usenet groups of your provider (**direct search**), and sends the NZB to **NZBGet** or **SABnzbd** in your Sonarr or Radarr category, with each step and its log visible in the queue.
 
+The name comes from [nzb-monkey](https://github.com/Tensai75/nzb-monkey-go) + *arr*: Monkarr started as a companion to nzb-monkey and now does the direct search itself, a monkey that climbs through the Usenet headers for your \*arr stack.
+
 - One container, one port, no cloud OCR, no telemetry.
 - Secrets encrypted at rest, never returned by the API, never logged.
 - Meant for local or VPN-only access.

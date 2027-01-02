@@ -298,10 +298,12 @@ export const DEFAULT_SEARCH_WINDOW: SearchWindowSettings = {
   day_hours_forward: 6,
   overview_timeout: 15,
   overview_retries: 3,
+  post_time_utc: false,
 };
 
-export type SearchWindowField = keyof SearchWindowSettings;
-export type SearchWindowFormValues = Record<SearchWindowField, string>;
+/** The numeric fields (typed as text in the form); `post_time_utc` is the boolean one. */
+export type SearchWindowField = Exclude<keyof SearchWindowSettings, "post_time_utc">;
+export type SearchWindowFormValues = Record<SearchWindowField, string> & { post_time_utc: boolean };
 export type SearchWindowErrors = Partial<Record<SearchWindowField, SettingsIssue>>;
 
 /** Bounds and error code of each field (mirror of `SearchWindowSettings`). */
@@ -343,6 +345,7 @@ export function searchWindowFormFrom(settings: SearchWindowSettings): SearchWind
     day_hours_forward: String(settings.day_hours_forward),
     overview_timeout: String(settings.overview_timeout),
     overview_retries: String(settings.overview_retries),
+    post_time_utc: settings.post_time_utc === true,
   };
 }
 
@@ -375,5 +378,6 @@ export function buildSearchWindowUpdate(
     const value = parseHours(values[field]);
     if (value !== null && value !== saved[field]) update[field] = value;
   }
+  if (values.post_time_utc !== (saved.post_time_utc === true)) update.post_time_utc = values.post_time_utc;
   return update;
 }

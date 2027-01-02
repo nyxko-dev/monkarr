@@ -46,17 +46,21 @@ All example data is fictitious; addresses use `.invalid`.
 ## R4 — Age, date and search window
 
 - **R4.1** The age is written as `<number><unit>` parts (weeks, days, hours, minutes; French or English) separated by spaces, commas or « et ». Any other form is refused. A zero age or an age greater than 9000 days is refused.
-- **R4.2** Dates read by the parser: `DD.MM.YYYY` (or `/`, `-`), `YYYY-MM-DD`, with an optional `HH:MM` time. A time is kept as a wall-clock `post_time` (`HH:MM`, no time zone: the browser reads it in its own zone, R4.6). In an NZBLNK, `d` also accepts a Unix timestamp (kept exactly as `post_timestamp` when it has 10 digits). Dates without a time zone are interpreted as UTC.
+- **R4.2** Dates read by the parser: `DD.MM.YYYY` (or `/`, `-`), `YYYY-MM-DD`, with an optional `HH:MM` time. A time is kept as a wall-clock `post_time` (`HH:MM`, no time zone: the browser reads it in its own zone, or as UTC when the box of R4.13 is checked, R4.6). In an NZBLNK, `d` also accepts a Unix timestamp (kept exactly as `post_timestamp` when it has 10 digits). Dates without a time zone are interpreted as UTC.
 - **R4.3** The parser prefills the post day by priority: NZBLNK `d`, else a date label, else deduced from the age: UTC day of `now - age` (e.g. « 41 jours, 07h00m » on 2026-01-15 12:00 UTC → `05.12.2025`). The post time is prefilled independently, by priority (ADR 0003): NZBLNK `d` given as a Unix timestamp → `post_timestamp` (exact); else a date label with a time → `post_time`; else a parsed age → `post_timestamp = now - age` rounded down to the minute, with the warning `post_time_from_age` (R4.7). Pasted text and screenshots behave the same (R3.11 only concerns the subject).
 - **R4.4** A post day later than the UTC day of now plus one day (tolerance for the user's time zone) is refused (`400 post_date_in_future`). A post timestamp later than now plus one hour (clock skew) is refused the same way, with the same code.
 - **R4.5** Without a post timestamp, the search window is the post day: from midnight UTC of that day minus `day_hours_back` to midnight UTC of the next day plus `day_hours_forward` (the margins of R4.9, default 6 h each: day − 6 h to day + 30 h). The reference moment of the post is noon UTC of that day. There is no default window: without a post date no search is launched.
-- **R4.6** With a post timestamp (`RunRequest.post_timestamp`, Unix seconds UTC, converted by the browser from the user's local date and time), the window is `timestamp − timestamp_hours_back` to `timestamp + timestamp_hours_forward` (margins of R4.9, default 1 h each) and the timestamp is the reference moment; no extra 24 h is added. `post_date` stays mandatory.
+- **R4.6** With a post timestamp (`RunRequest.post_timestamp`, Unix seconds UTC, converted by the browser from the typed day and time: read in the browser's time zone, or as UTC when the user checked "Time is in UTC", R4.13), the window is `timestamp − timestamp_hours_back` to `timestamp + timestamp_hours_forward` (margins of R4.9, default 1 h each) and the timestamp is the reference moment; no extra 24 h is added. `post_date` stays mandatory.
 - **R4.7** A time deduced from the post age is an estimate: the parser always flags it with the warning `post_time_from_age` so the user checks it. A date label without a time (or an NZBLNK day) keeps its day; the age timestamp is only provided if its UTC day is at most one day from that day, otherwise no timestamp is provided (no extra warning). A date label with a time, or an NZBLNK timestamp, wins over the age (no warning).
 - **R4.8** A post timestamp must be an integer of ten digits, 1 000 000 000 to 9 999 999 999 (`^[1-9]\d{9}$`), else `422` with the error type `post_timestamp_out_of_range`; and the UTC day of the timestamp must be at most one day from `post_date` (local day versus UTC day), else `422` with the error type `post_timestamp_mismatch`. The error `details[].type` carries these codes.
-- **R4.9** The margins of the search window are settings (`search_window`, ADR 0003): `timestamp_hours_back` and `timestamp_hours_forward` (with a post time, defaults 1 and 1), `day_hours_back` and `day_hours_forward` (day only, defaults 6 and 6). They are read from the saved settings when a run is launched; they only bound the search, which turns them into article numbers (R24.2). A missing value reads as its default. The section holds no secret: the public view shows the values.
+- **R4.9** The margins of the search window are settings (`search_window`, ADR 0003): `timestamp_hours_back` and `timestamp_hours_forward` (with a post time, defaults 1 and 1), `day_hours_back` and `day_hours_forward` (day only, defaults 6 and 6). They are read from the saved settings when a run is launched; they only bound the search, which turns them into article numbers (R24.2). A missing value reads as its default. The section also holds `post_time_utc` (boolean, default false; a missing value reads false): whether the New download page checks "Time is in UTC" by default (R4.14). The server never reads it. The section holds no secret: the public view shows the values.
 - **R4.10** Bounds of the margins: hours before and hours after 1 to 168; whole numbers only (0 is refused). A margin of 0 saved earlier reads as 1 (database migration v4). A partial update keeps the margins it does not mention; an invalid value is a `422` that does not echo it, and nothing is saved.
 - **R4.11** The Usenet requests of the search are settings too (`search_window.overview_timeout`, default 15 s, and `search_window.overview_retries`, default 3; ADR 0002): the timeout is how long a server may stay silent on a command before its connection is dropped, and the retries are how many times a command is tried, each time on another connection (R24.11). They are read at launch time; a missing value reads as its default.
 - **R4.12** Bounds: overview timeout 1 to 300 seconds, overview retries 1 to 10, whole numbers; 0 is refused. Same error behaviour as R4.10 (`422`, value not echoed, nothing saved, partial update keeps the others). The number of connections stays in the Usenet settings (R8.1).
+- **R4.13** On the New download page, a box "Time is in UTC" under the post time says how the typed day and time are read: checked, as UTC (`post_timestamp` = that UTC instant); unchecked, in the browser's time zone. The `post_date` sent stays the typed day (tolerance of R4.8 unchanged). `post_time_utc` accepts booleans only: any other value is a `422` that does not echo it, nothing is saved, and a partial update keeps the other values (as R4.10).
+- **R4.14** The box starts at the saved `post_time_utc` (unchecked while the settings load or cannot be read) and never overrides a choice the user already made. The choice belongs to the New download state: kept when leaving the page, reset to the saved default by a successful "Add to queue" and by a new source.
+- **R4.15** A time given as an exact instant (NZBLNK Unix timestamp, or the estimate from the age) is written into the day and time fields in the zone the box currently says. Toggling the box while the day and time are still exactly that prefill rewrites them in the other zone, so the instant stays the same. Once the day or time was edited, or when the time is a wall-clock `post_time` from a forum date label (no zone), toggling only changes how the typed text is read: the instant changes.
+- **R4.16** The hint under the post time, for a window shorter than 24 h, is three lines: "Searches from", the window in the browser zone with its offset (`HH:MM to HH:MM UTC+01:00`), then the window in UTC (`HH:MM to HH:MM UTC`), whatever the box says; the browser line is left out when the browser offset at that moment is `+00:00`. Wider windows and the no-time hint keep their single sentence.
 
 ## R5 — Categories
 
@@ -838,6 +842,51 @@ The `web/tests/...` rows are the frontend mirror of server rules (the server sta
 | R4.12 | `web/tests/lib/search-window-form.test.ts::overview request settings > refuses 0 retries and 11 retries, accepts 1 and 10` |
 | R4.12 | `web/tests/components/search-window-tab.test.tsx::Search settings tab > refuses a timeout of 0 and does not call the API` |
 | R4.12 | `web/tests/components/search-window-tab.test.tsx::Search settings tab > refuses 11 retries` |
+| R4.9 | `api/tests/test_settings_models.py::test_post_time_utc_is_off_by_default` |
+| R4.9 | `api/tests/test_settings_models.py::test_settings_stored_without_post_time_utc_read_it_as_false` |
+| R4.9 | `api/tests/test_api_settings.py::test_post_time_utc_round_trips` |
+| R4.9 | `web/tests/lib/search-window-form.test.ts::post_time_utc form value (R4.9) > reads a missing value as false` |
+| R4.9 | `web/tests/components/search-window-utc-tab.test.tsx::Search settings: post times in UTC by default (R4.9) > restores the default (unchecked) in the form without saving` |
+| R4.9 | `web/tests/components/search-window-utc-tab.test.tsx::Search settings: post times in UTC by default (R4.9) > saves only the changed box` |
+| R4.9 | `web/tests/components/search-window-utc-tab.test.tsx::Search settings: post times in UTC by default (R4.9) > is labelled in French` |
+| R4.13 | `api/tests/test_api_settings.py::test_non_boolean_post_time_utc_is_a_422_without_echo` |
+| R4.13 | `api/tests/test_api_settings.py::test_post_time_utc_update_keeps_the_other_values` |
+| R4.13 | `api/tests/test_api_settings.py::test_other_updates_keep_post_time_utc` |
+| R4.13 | `api/tests/test_settings_models.py::test_non_boolean_post_time_utc_is_refused` |
+| R4.13 | `web/tests/lib/grab-form.test.ts::post time in UTC (R4.13, R4.14) > sends the UTC timestamp when the box is checked` |
+| R4.13 | `web/tests/lib/grab-form.test.ts::post time in UTC (R4.13, R4.14) > sends the browser-zone timestamp when the box is unchecked` |
+| R4.13 | `web/tests/lib/grab-form.test.ts::post time in UTC (R4.13, R4.14) > keeps the typed day as post_date in both cases` |
+| R4.13 | `web/tests/lib/post-time.test.ts::UTC reading of the typed day and time (R4.13) > postTimestamp reads UTC when asked` |
+| R4.13 | `web/tests/lib/post-time.test.ts::UTC reading of the typed day and time (R4.13) > a UTC time has no daylight saving gap (02:30 on the spring-forward day stays 02:30)` |
+| R4.13 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box (R4.13, R4.14) > sends the typed day and time as UTC when checked` |
+| R4.13 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box (R4.13, R4.14) > sends the typed day and time in the browser zone when unchecked` |
+| R4.13 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box (R4.13, R4.14) > sits under the post time, as a labelled checkbox described by its hint` |
+| R4.14 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box (R4.13, R4.14) > is unchecked by default` |
+| R4.14 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box (R4.13, R4.14) > starts checked when the saved setting says UTC` |
+| R4.14 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box (R4.13, R4.14) > starts unchecked when the settings cannot be read` |
+| R4.14 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box (R4.13, R4.14) > follows the saved setting on a form typed by hand` |
+| R4.14 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box (R4.13, R4.14) > keeps a choice made before the settings arrive` |
+| R4.14 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box (R4.13, R4.14) > goes back to the saved default after a successful Add to queue` |
+| R4.14 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box (R4.13, R4.14) > is kept when leaving the page and coming back` |
+| R4.14 | `web/tests/lib/grab-form.test.ts::post time in UTC (R4.13, R4.14) > a chosen box wins over the saved default` |
+| R4.15 | `web/tests/lib/post-time.test.ts::UTC reading of the typed day and time (R4.13) > dayAndTimeAt goes back to the same instant in both zones (across the fall-back day)` |
+| R4.15 | `web/tests/lib/grab-form.test.ts::UTC box and prefilled time (R4.15) > writes an exact timestamp in the browser zone when the box is unchecked` |
+| R4.15 | `web/tests/lib/grab-form.test.ts::UTC box and prefilled time (R4.15) > writes an exact timestamp in UTC when the box is checked` |
+| R4.15 | `web/tests/lib/grab-form.test.ts::UTC box and prefilled time (R4.15) > converts the untouched prefill when the box is checked, keeping the instant` |
+| R4.15 | `web/tests/lib/grab-form.test.ts::UTC box and prefilled time (R4.15) > converts back when the box is unchecked again` |
+| R4.15 | `web/tests/lib/grab-form.test.ts::UTC box and prefilled time (R4.15) > reinterprets the text, without converting it, once the time was edited` |
+| R4.15 | `web/tests/lib/grab-form.test.ts::UTC box and prefilled time (R4.15) > reinterprets a wall-clock time without zone (forum label)` |
+| R4.15 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box and a prefilled time (R4.15) > converts the untouched prefill when the box is toggled, keeping the instant` |
+| R4.15 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box and a prefilled time (R4.15) > reinterprets the text without converting it once the time was edited` |
+| R4.15 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box and a prefilled time (R4.15) > reinterprets a wall-clock time from a forum label` |
+| R4.15 | `web/tests/components/post-time-utc.test.tsx::Time is in UTC box and a prefilled time (R4.15) > writes an exact timestamp in UTC when the setting says UTC` |
+| R4.16 | `web/tests/lib/post-time.test.ts::searchWindowLines (R4.16) > gives the browser zone line and the UTC line for a local time` |
+| R4.16 | `web/tests/lib/post-time.test.ts::searchWindowLines (R4.16) > drops the browser line when the browser is UTC` |
+| R4.16 | `web/tests/lib/post-time.test.ts::searchWindowLines (R4.16) > wraps over midnight in each zone on its own` |
+| R4.16 | `web/tests/components/post-time-utc.test.tsx::window hint with both zones (R4.16) > shows the browser zone line and the UTC line, under a first line` |
+| R4.16 | `web/tests/components/post-time-utc.test.tsx::window hint with both zones (R4.16) > shows both lines too when the box is checked, for the UTC reading` |
+| R4.16 | `web/tests/components/post-time-utc.test.tsx::window hint with both zones (R4.16) > shows the lines as separate elements` |
+| R4.16 | `web/tests/components/post-time-utc.test.tsx::window hint with both zones (R4.16) > shows only the UTC line when the browser is UTC` |
 | R5.1 | `api/tests/test_categories.py::test_series_label_maps_to_sonarr` |
 | R5.1 | `api/tests/test_categories.py::test_movies_label_maps_to_radarr` |
 | R5.1 | `api/tests/test_categories.py::test_forum_path_with_series_maps_to_sonarr` |

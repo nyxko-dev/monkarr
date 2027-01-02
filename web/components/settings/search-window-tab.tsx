@@ -6,7 +6,9 @@ import { RotateCcw, Save } from "lucide-react";
 import { Field } from "@/components/field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { SettingsPanel } from "@/components/settings/settings-panel";
 import { updateSettings } from "@/lib/api/endpoints";
 import { describeProblem } from "@/lib/api/errors";
@@ -215,6 +217,22 @@ export function SearchWindowTab({ settings, onSaved }: SearchWindowTabProps) {
             </Field>
           </div>
         </fieldset>
+      </SettingsPanel>
+      <SettingsPanel>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-3">
+            <Checkbox
+              id="sw-post_time_utc"
+              checked={values.post_time_utc}
+              onCheckedChange={(checked) => edit({ ...values, post_time_utc: checked === true })}
+              aria-describedby="sw-post_time_utc-hint"
+            />
+            <Label htmlFor="sw-post_time_utc">{t("searchWindow.postTimeUtc.label")}</Label>
+          </div>
+          <p id="sw-post_time_utc-hint" className="text-xs text-muted-foreground">
+            {t("searchWindow.postTimeUtc.hint")}
+          </p>
+        </div>
       </SettingsPanel>
       <div>
         <Button

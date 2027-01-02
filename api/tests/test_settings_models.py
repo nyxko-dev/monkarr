@@ -357,3 +357,26 @@ def test_partial_overview_update_keeps_the_window_margins() -> None:
 def test_public_view_shows_the_overview_values() -> None:
     settings = AppSettings(search_window=SearchWindowSettings(overview_retries=5))
     assert to_public(settings).search_window.overview_retries == 5
+
+
+# --- Post times in UTC by default (R4.9) ---------------------------------------------------------
+
+
+def test_post_time_utc_is_off_by_default() -> None:
+    assert AppSettings().search_window.post_time_utc is False
+
+
+def test_settings_stored_without_post_time_utc_read_it_as_false() -> None:
+    legacy = {"search_window": {"day_hours_back": 12}}
+    assert AppSettings.model_validate(legacy).search_window.post_time_utc is False
+
+
+@pytest.mark.parametrize("value", ["true", 1, 0, None])
+def test_non_boolean_post_time_utc_is_refused(value: object) -> None:
+    with pytest.raises(ValidationError):
+        SearchWindowSettings.model_validate({"post_time_utc": value})
+
+
+def test_post_time_utc_survives_storage() -> None:
+    settings = AppSettings.model_validate({"search_window": {"post_time_utc": True}})
+    assert AppSettings.model_validate(dump_for_storage(settings)).search_window.post_time_utc
