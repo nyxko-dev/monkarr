@@ -13,20 +13,22 @@ post wins):
 4. the best post is chosen (complete first, else within the tolerance; the poster only breaks
    ties), its overviews are read and the NZB is written (nzb_writer.py).
 
-Every log line is a fixed format with numbers and group names only; the text of a server
-reply, the search name and any secret never appear in it.
+Every log line is a fixed format: the arguments of the run at its start (R24.13), then numbers
+and group names, and the elapsed time at its end; the text of a server reply and any secret
+never appear in it (the reference password is only written as a mask).
 """
 
 import asyncio
 import logging
 import os
 import ssl
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from app.nzb_file import MAX_NZB_BYTES, RetrievedNzb
-from app.redaction import EventLevel, Redactor
+from app.redaction import MASK, EventLevel, Redactor
 from app.run_spec import RunSpec
 from app.search_runner import (
     DEFAULT_TIMEOUT_SECONDS,
@@ -91,7 +93,41 @@ def _secrets(spec: RunSpec) -> list[str]:
 
 
 def _utc(moment: int) -> str:
-    return datetime.fromtimestamp(moment, UTC).strftime("%Y-%m-%d %H:%M")
+    return datetime.fromtimestamp(moment, UTC).strftime("%d.%m.%Y %H:%M UTC")
+
+
+def format_elapsed(seconds: float) -> str:
+    """Duration of a run for the log: `8.4 s`, `1 min 12 s`, `1 h 02 min 03 s`."""
+    if seconds < 60:
+        return f"{seconds:.1f} s"
+    whole = int(seconds)
+    hours, rest = divmod(whole, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours} h {minutes:02d} min {secs:02d} s"
+    return f"{minutes} min {secs:02d} s"
+
+
+def _arguments(spec: RunSpec, times: TimeWindow, connections: int) -> list[str]:
+    """The arguments of a run as log lines (R24.13). The reference password is only shown as
+    a mask; the Usenet host and credentials are never part of it."""
+    window = spec.window
+    if window.timestamp is not None:
+        moment = datetime.fromtimestamp(window.timestamp, UTC).strftime("%d.%m.%Y %H:%M:%S UTC")
+    else:
+        moment = window.day.strftime("%d.%m.%Y")
+    return [
+        "Arguments provided:",
+        f"Title:       {spec.title}",
+        f"Header:      {spec.subject}",
+        f"Poster:      {spec.poster or 'none'}",
+        f"Password:    {MASK if spec.reference_password else 'none'}",
+        f"Groups:      {', '.join(spec.groups)}",
+        f"Date:        {moment}",
+        f"Window:      {_utc(times.start)} to {_utc(times.end)}",
+        f"Category:    {spec.client_category or 'none'}",
+        f"Connections: {connections}",
+    ]
 
 
 class NativeSearchRunner:
@@ -120,10 +156,23 @@ class NativeSearchRunner:
             raise RunnerBusyError("a run is already in progress")
         self._busy = True
         redactor = Redactor(_secrets(spec))
+        started = time.monotonic()
 
         def emit(level: EventLevel, message: str) -> None:
             on_line(level, redactor.clean(message))
 
+        try:
+            return await self._outcome(spec, emit, on_started)
+        finally:
+            self._busy = False
+            try:
+                emit("info", f"Elapsed: {format_elapsed(time.monotonic() - started)}")
+            except Exception:  # the log may be closed when a run is cancelled
+                log.warning("the elapsed line could not be written")
+
+    async def _outcome(
+        self, spec: RunSpec, emit: LineSink, on_started: Callable[[], None] | None
+    ) -> RunOutcome:
         try:
             if on_started is not None:
                 on_started()
@@ -141,8 +190,6 @@ class NativeSearchRunner:
             log.error("native search failed: %s", type(error).__name__)
             emit("error", "Internal error while running the search")
             return RunOutcome("failed")
-        finally:
-            self._busy = False
         if nzb is None:
             emit("error", "No results found in the search window")
             return RunOutcome("failed")
@@ -209,14 +256,11 @@ class _Run:
 
     async def execute(self) -> RetrievedNzb | None:
         spec = self._spec
+        times = window_times(spec.window)
+        for line in _arguments(spec, times, self._usenet.connections):
+            self._emit("info", line)
         if not self._usenet.host or not self._usenet.username or self._usenet.password is None:
             raise SearchFailedError("The Usenet provider is incomplete")
-        times = window_times(spec.window)
-        self._emit(
-            "info",
-            f"Native direct search: {self._usenet.connections} connection(s), "
-            f"{len(spec.groups)} group(s), window {_utc(times.start)} to {_utc(times.end)} UTC",
-        )
         try:
             for group in spec.groups:
                 nzb = await self._search_group(group, times)
@@ -255,6 +299,7 @@ class _Run:
         return source
 
     async def _search_group(self, group: str, times_window: TimeWindow) -> RetrievedNzb | None:
+        self._emit("info", f"Searching in group '{group}' ...")
         source = await self._prepare(group)
         if source is None:
             return None

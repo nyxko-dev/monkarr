@@ -113,7 +113,7 @@ def test_an_entry_is_searched_natively_and_its_nzb_is_sent_to_the_client(
     logs = indexer.client.get(f"/api/queue/{created['id']}/logs").json()["lines"]
     text = "\n".join(line["message"] for line in logs)
     assert "Post complete: 4 file(s), 40 segment(s)" in text
-    for secret in (PASSWORD, "pw-fictif", NEEDLE):
+    for secret in (PASSWORD, "pw-fictif"):
         assert secret not in text
 
 

@@ -20,7 +20,7 @@ Usenet cannot be searched by name: a provider only lets a client read the header
 
 ## Consequence
 
-- No process, no run directory and no output to parse: the log lines are fixed formats with numbers and group names only (R24.13), and the redaction of R7.1 is a second line of defense.
+- No process, no run directory and no output to parse: the log lines are fixed formats: the arguments of the run, numbers and group names, the elapsed time (R24.13), and the redaction of R7.1 is a second line of defense.
 - The timeout means server silence on a command, not a whole request. A slow or dead server makes a search wait longer before giving up (up to timeout × retries per command).
 - Reposts with the same subject and file names merge into one post (the oldest article wins for each segment); two genuinely different posts are only told apart by the header text, the number of files and, when they have one, the poster.
 - The sweep is a deliberate deviation from pure halving of the stride.

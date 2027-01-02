@@ -539,12 +539,12 @@ async def test_an_incomplete_provider_fails_the_search_at_once() -> None:
     assert "Usenet provider is incomplete" in messages(lines)
 
 
-async def test_no_secret_and_no_search_name_reach_the_log() -> None:
+async def test_no_secret_reaches_the_log() -> None:
     async with fake_server_for(default_group()) as server:
         spec = run_spec(server.port, NEEDLE, [GROUP], password="pw-fictif")
         _, lines = await search(server, spec)
     text = messages(lines)
-    for forbidden in (PASSWORD, USER, "pw-fictif", NEEDLE, "example.invalid"):
+    for forbidden in (PASSWORD, USER, "pw-fictif", "example.invalid"):
         assert forbidden not in text
 
 
