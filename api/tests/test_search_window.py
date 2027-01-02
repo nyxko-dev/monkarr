@@ -202,3 +202,83 @@ def test_day_margins_do_not_change_a_timestamp_window() -> None:
     margins = SearchWindowSettings(day_hours_back=9, day_hours_forward=9)
     window = compute_search_window(date(2026, 1, 10), TS_NOW, TS, margins)
     assert (window.hours_back, window.hours_forward) == (1, 1)
+
+
+# --- seconds and explicit zone (R4.2) -----------------------------------------------------------
+
+
+def test_date_with_seconds_and_utc_is_an_exact_instant() -> None:
+    assert parse_post_date("29.12.2026 06:17:00 UTC") == PostDate(
+        datetime(2026, 12, 29, 6, 17, 0, tzinfo=UTC), has_time=True, zoned=True
+    )
+
+
+@pytest.mark.parametrize("zone", ["UTC", "utc", "GMT", "gmt", "Z", "z", "+00:00", "-0000"])
+def test_the_zero_zones_keep_the_time(zone: str) -> None:
+    result = parse_post_date(f"12.01.2026 21:30:15 {zone}")
+    assert result == PostDate(datetime(2026, 1, 12, 21, 30, 15, tzinfo=UTC), True, zoned=True)
+
+
+@pytest.mark.parametrize(
+    ("zone", "expected"),
+    [
+        ("+02:00", datetime(2026, 1, 12, 19, 30, tzinfo=UTC)),
+        ("+0200", datetime(2026, 1, 12, 19, 30, tzinfo=UTC)),
+        ("+05:30", datetime(2026, 1, 12, 16, 0, tzinfo=UTC)),
+        ("-05:00", datetime(2026, 1, 13, 2, 30, tzinfo=UTC)),
+        ("-0930", datetime(2026, 1, 13, 7, 0, tzinfo=UTC)),
+    ],
+)
+def test_an_offset_is_converted_to_utc(zone: str, expected: datetime) -> None:
+    result = parse_post_date(f"12.01.2026 21:30:00 {zone}")
+    assert result == PostDate(expected, has_time=True, zoned=True)
+
+
+def test_a_zone_sticks_to_the_time_without_space() -> None:
+    result = parse_post_date("12.01.2026 21:30:00UTC")
+    assert result is not None
+    assert result.zoned
+
+
+def test_seconds_without_a_zone_stay_a_wall_clock_time() -> None:
+    assert parse_post_date("12.01.2026 21:30:45") == PostDate(
+        datetime(2026, 1, 12, 21, 30, 45, tzinfo=UTC), has_time=True, zoned=False
+    )
+
+
+def test_a_zone_without_seconds_is_accepted() -> None:
+    result = parse_post_date("12.01.2026 21:30 UTC")
+    assert result == PostDate(datetime(2026, 1, 12, 21, 30, tzinfo=UTC), True, zoned=True)
+
+
+@pytest.mark.parametrize("text", ["12/01/2026 21:30:00 UTC", "12-01-2026 21:30:00 GMT"])
+def test_the_other_separators_take_seconds_and_a_zone(text: str) -> None:
+    result = parse_post_date(text)
+    assert result == PostDate(datetime(2026, 1, 12, 21, 30, tzinfo=UTC), True, zoned=True)
+
+
+@pytest.mark.parametrize("text", ["2026-01-12 21:30:00 UTC", "2026-01-12T21:30:00Z"])
+def test_the_iso_date_takes_seconds_and_a_zone(text: str) -> None:
+    result = parse_post_date(text)
+    assert result == PostDate(datetime(2026, 1, 12, 21, 30, tzinfo=UTC), True, zoned=True)
+
+
+def test_the_iso_date_with_seconds_and_an_offset_is_converted() -> None:
+    result = parse_post_date("2026-01-12T21:30:00+02:00")
+    assert result == PostDate(datetime(2026, 1, 12, 19, 30, tzinfo=UTC), True, zoned=True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "12.01.2026 25:00:00 UTC",
+        "12.01.2026 21:30:60 UTC",
+        "12.01.2026 21:30:00 +25:00",
+        "12.01.2026 21:30:00 +02:60",
+        "12.01.2026 21:30:00 CET",
+        "12.01.2026 21:30:00 +2",
+        "12.01.2026 UTC",
+    ],
+)
+def test_an_invalid_time_or_zone_is_none(text: str) -> None:
+    assert parse_post_date(text) is None

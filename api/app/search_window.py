@@ -73,20 +73,32 @@ _AGE_FILLER_RE = re.compile(r"^(?:[\s,]|\bet\b|\band\b)*$")
 _AGE_PREFIX_RE = re.compile(r"^\s*il\s+y\s+a\s+")
 _AGE_SUFFIX_RE = re.compile(r"\s+ago\s*$")
 
+# Time of a forum date (R4.2): `HH:MM`, `HHhMM` or `HH:MMm`, then optional `:SS`, then an
+# optional explicit zone: `UTC`, `GMT`, `Z` or an offset `+HH:MM`, `-HH:MM`, `+HHMM`.
+_TIME_PART = (
+    r"(\d{1,2})\s*[:h]\s*(\d{2})(?:\s*:\s*(\d{2}))?\s*m?"
+    r"(?:\s*(utc|gmt|z|[+-]\d{2}:?\d{2}))?"
+)
 _DATE_DMY_RE = re.compile(
-    r"^(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?:[ T,]+(\d{1,2})\s*[:h]\s*(\d{2})\s*m?)?$"
+    rf"^(\d{{1,2}})[./-](\d{{1,2}})[./-](\d{{4}})(?:[ T,]+{_TIME_PART})?$", re.IGNORECASE
 )
 # Same shape as the binary's own check: ^[0-3]\d\.[0-1]\d\.(?:19|20)\d\d$
 _POST_DAY_RE = re.compile(r"^[0-3]\d\.[0-1]\d\.(?:19|20)\d\d$")
-_DATE_YMD_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]+(\d{1,2}):(\d{2})(?::\d{2})?)?$")
+_DATE_YMD_RE = re.compile(
+    rf"^(\d{{4}})-(\d{{1,2}})-(\d{{1,2}})(?:[ T]+{_TIME_PART})?$", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
 class PostDate:
-    """A post date read from user input; naive inputs are interpreted as UTC."""
+    """A post date read from user input; naive inputs are interpreted as UTC.
+
+    `zoned` is true when the input carried an explicit time zone: `value` is then the exact
+    instant (in UTC), not a wall-clock time (R4.2)."""
 
     value: datetime
     has_time: bool
+    zoned: bool = False
 
 
 @dataclass(frozen=True)
@@ -131,19 +143,35 @@ def parse_post_age(text: str) -> timedelta | None:
     return age
 
 
-def parse_post_date(text: str) -> PostDate | None:
-    """Parse a post date: DD.MM.YYYY (or / -), YYYY-MM-DD, optional HH:MM.
+def _zone_offset(zone: str) -> timedelta | None:
+    """Offset of an explicit zone (`utc`, `gmt`, `z`, `+HH:MM`, `-HHMM`), None when invalid."""
+    if zone in ("utc", "gmt", "z"):
+        return timedelta(0)
+    digits = zone[1:].replace(":", "")
+    hours, minutes = int(digits[:2]), int(digits[2:])
+    if hours > 23 or minutes > 59:
+        return None
+    offset = timedelta(hours=hours, minutes=minutes)
+    return -offset if zone[0] == "-" else offset
 
-    Returns None for unknown formats or impossible calendar dates.
+
+def parse_post_date(text: str) -> PostDate | None:
+    """Parse a post date: DD.MM.YYYY (or / -), YYYY-MM-DD, optional HH:MM[:SS] and an
+    optional explicit zone (UTC, GMT, Z, +HH:MM, -HH:MM, +HHMM; case ignored).
+
+    With a zone the result is the exact instant in UTC (`zoned`); without one, the time is a
+    wall-clock time read as UTC. Returns None for unknown formats, impossible calendar dates
+    or times and invalid offsets.
     """
     value = text.strip()
     try:
         if m := _DATE_DMY_RE.match(value):
-            day, month, year, hour, minute = m.groups()
+            day, month, year, *clock = m.groups()
         elif m := _DATE_YMD_RE.match(value):
-            year, month, day, hour, minute = m.groups()
+            year, month, day, *clock = m.groups()
         else:
             return None
+        hour, minute, second, zone = clock
         has_time = hour is not None
         parsed = datetime(
             int(year),
@@ -151,11 +179,17 @@ def parse_post_date(text: str) -> PostDate | None:
             int(day),
             int(hour) if has_time else 12,
             int(minute) if has_time else 0,
+            int(second) if second is not None else 0,
             tzinfo=UTC,
         )
     except ValueError:
         return None
-    return PostDate(value=parsed, has_time=has_time)
+    if zone is None:
+        return PostDate(value=parsed, has_time=has_time)
+    offset = _zone_offset(zone.lower())
+    if offset is None:
+        return None
+    return PostDate(value=parsed - offset, has_time=True, zoned=True)
 
 
 def format_post_day(day: date) -> str:

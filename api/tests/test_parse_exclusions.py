@@ -15,7 +15,6 @@ from tests.parse_support import exclusions
 
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
 TEXT = (
-    "Titre : Titre [PUB] Fictif\n"
     "Release : Fable.Fictive [PUB].WEB\n"
     "Sujet : SUJET [PUB] FICTIF\n"
     "Catégorie : Séries [PUB] fictives\n"
@@ -169,10 +168,6 @@ def test_the_subject_is_cleaned() -> None:
 
 def test_the_release_is_cleaned() -> None:
     assert parse(TEXT, "[PUB]").title == "Fable.Fictive .WEB"
-
-
-def test_the_display_title_is_cleaned() -> None:
-    assert parse(TEXT, "[PUB]").display_title == "Titre Fictif"
 
 
 def test_the_category_label_is_cleaned() -> None:

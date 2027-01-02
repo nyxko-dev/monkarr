@@ -27,6 +27,7 @@ SMALL = Tuning(
     sweep_stride=200,
     chunk_size=400,
     request_size=100,
+    max_request_size=100,
     bound_resolution=100,
     gallop_start=500,
 )

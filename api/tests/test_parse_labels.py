@@ -175,7 +175,7 @@ def test_the_groups_need_an_alias() -> None:
     assert labels_errors(groups=[]) == [{"loc": ("fields", "groups"), "type": "labels_required"}]
 
 
-@pytest.mark.parametrize("name", ["titre", "release", "category", "languages", "poster"])
+@pytest.mark.parametrize("name", ["release", "category", "languages", "poster"])
 def test_the_other_fields_may_have_no_alias(name: str) -> None:
     assert labels_errors(**{name: []}) == []
 

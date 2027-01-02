@@ -24,7 +24,7 @@ const PARSED: ParseResponse = {
   fields: {
     subject: "SUJET-FICTIF-000", title: null, groups: ["alt.binaries.example"], poster: null, post_age: null,
     post_date: null, post_timestamp: null, post_time: null, category_label: "Divers", category_target: null,
-    display_title: null, languages: null, source: "labels", warnings: ["category_unresolved"],
+    languages: null, source: "labels", warnings: ["category_unresolved"],
   },
 };
 

@@ -47,7 +47,6 @@ def test_full_inline_example() -> None:
     assert result.poster == "poster@example.invalid"
     assert result.post_age == "3 jours, 02h00m"
     assert result.category_target == "sonarr"
-    assert result.display_title == "La Fable Lunaire (œuvre fictive)"
     assert result.languages == "FR fictif, EN fictif"
     assert result.source == "labels"
     assert result.warnings == ["post_time_from_age"]  # the age also yields a time (R4.7)
@@ -74,17 +73,17 @@ def test_nzblnk_date_wins_over_labels() -> None:
 
 def test_multiline_unaccented_variant_matches_inline() -> None:
     assert parse(MULTILINE_UNACCENTED) == parse(INLINE_EXAMPLE).model_copy(
-        update={
-            "display_title": "La Fable Lunaire (oeuvre fictive)",
-            "category_label": "Series fictives",
-        }
+        update={"category_label": "Series fictives"}
     )
 
 
-def test_titre_is_not_confused_with_release() -> None:
+def test_titre_alone_fills_the_release() -> None:
     result = parse("Titre : Titre affiché fictif\nNom à chercher dans les groupes : SUJET-FICTIF")
-    assert result.display_title == "Titre affiché fictif"
-    assert result.title == "SUJET-FICTIF"
+    assert result.title == "Titre affiché fictif"
+
+
+def test_title_alone_fills_the_release() -> None:
+    assert parse("Title : Fictive.Release\nSujet : SUJET-FICTIF").title == "Fictive.Release"
 
 
 def test_title_defaults_to_subject() -> None:
@@ -246,7 +245,6 @@ def test_parsed_fields_model_has_no_password_field() -> None:
 
 def test_labels_dictionary_exposes_canonical_keys() -> None:
     assert {
-        "titre",
         "release",
         "subject",
         "category",
@@ -481,3 +479,97 @@ def test_a_repeated_label_keeps_its_first_occurrence() -> None:
         "Release : SECONDE-RELEASE-FICTIVE\n"
     )
     assert parse(text).title == "PREMIERE-RELEASE-FICTIVE"
+
+
+# --- date label with seconds and an explicit zone (R4.2, R4.3, R4.7) ----------------------------
+
+LATER = datetime(2027, 1, 2, 12, 0, tzinfo=UTC)
+
+
+def parse_later(text: str) -> ParsedFields:
+    return parse_source(text, LATER, DEFAULT_RULES)
+
+
+EXACT = 1_798_525_020  # 29.12.2026 06:17:00 UTC
+
+
+def test_a_date_label_with_seconds_and_utc_gives_an_exact_timestamp() -> None:
+    result = parse_later("Date du post : 29.12.2026 06:17:00 UTC")
+    assert result.post_timestamp == EXACT
+
+
+def test_a_date_label_with_seconds_and_utc_fills_the_utc_post_day() -> None:
+    result = parse_later("Date du post : 29.12.2026 06:17:00 UTC")
+    assert (result.post_date, result.post_time) == ("29.12.2026", None)
+
+
+def test_a_date_label_with_an_explicit_zone_has_no_warning() -> None:
+    result = parse_later("Date du post : 29.12.2026 06:17:00 UTC")
+    assert result.warnings == []
+
+
+def test_each_zone_form_gives_the_same_instant() -> None:
+    forms = ["UTC", "GMT", "Z", "+00:00", "+0000", "-00:00", "utc", "+02:00"]
+    stamps = [
+        parse_later(f"Date du post : 29.12.2026 06:17:00 {zone}").post_timestamp for zone in forms
+    ]
+    assert stamps == [EXACT] * 7 + [EXACT - 2 * 3600]
+
+
+def test_an_offset_can_change_the_utc_day() -> None:
+    result = parse_later("Date du post : 30.12.2026 01:30:00 +02:00")  # 29.12 23:30 UTC
+    assert (result.post_date, result.post_timestamp) == ("29.12.2026", 1_798_587_000)
+
+
+def test_seconds_without_a_zone_stay_a_wall_clock_time() -> None:
+    result = parse_later("Date du post : 29.12.2026 06:17:45")
+    assert (result.post_time, result.post_timestamp) == ("06:17", None)
+
+
+def test_a_date_label_with_a_zone_wins_over_the_age() -> None:
+    result = parse_later("Âge du post : 3 jours, 02h00m\nDate du post : 29.12.2026 06:17:00 UTC")
+    assert result.post_timestamp == EXACT
+    assert "post_time_from_age" not in result.warnings
+
+
+def test_the_slash_and_iso_dates_take_seconds_and_a_zone() -> None:
+    slash = parse_later("Date du post : 29/12/2026 06:17:00 UTC")
+    iso = parse_later("Date du post : 2026-12-29 06:17:00 UTC")
+    assert (slash.post_timestamp, iso.post_timestamp) == (EXACT, EXACT)
+
+
+def test_an_invalid_time_is_a_date_warning() -> None:
+    result = parse_later("Date du post : 29.12.2026 25:00:00 UTC")
+    assert (result.post_date, result.post_timestamp) == (None, None)
+    assert "post_date_invalid" in result.warnings
+
+
+def test_an_invalid_offset_is_a_date_warning() -> None:
+    result = parse_later("Date du post : 29.12.2026 06:17:00 +25:00")
+    assert result.post_timestamp is None
+    assert "post_date_invalid" in result.warnings
+
+
+def test_an_instant_in_the_future_is_dropped_with_a_warning() -> None:
+    result = parse_later("Date du post : 02.01.2027 15:00:00 UTC")
+    assert (result.post_date, result.post_timestamp) == (None, None)
+    assert "post_date_in_future" in result.warnings
+
+
+def test_an_nzblnk_timestamp_wins_over_a_date_label_with_a_zone() -> None:
+    result = parse_later(
+        "Date du post : 29.12.2026 06:17:00 UTC\nnzblnk:?t=T-FICTIF&h=H-FICTIF&d=1798525100"
+    )
+    assert result.post_timestamp == 1_798_525_100
+
+
+def test_an_nzblnk_day_of_another_day_drops_the_instant_of_the_label() -> None:
+    result = parse_later(
+        "Date du post : 29.12.2026 06:17:00 UTC\nnzblnk:?t=T-FICTIF&h=H-FICTIF&d=30.12.2026"
+    )
+    assert (result.post_date, result.post_timestamp) == ("30.12.2026", None)
+
+
+def test_ocr_text_with_spaces_around_the_colons_is_read_the_same() -> None:
+    result = parse_later("Date du post : 29.12.2026 06 : 17 : 00 UTC")
+    assert result.post_timestamp == EXACT

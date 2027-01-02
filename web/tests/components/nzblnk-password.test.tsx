@@ -15,7 +15,7 @@ const RESPONSE: ParseResponse = {
   fields: {
     subject: "SUJET-FICTIF-777", title: "Release.Fictive", groups: ["alt.binaries.fictif"],
     poster: null, post_age: null, post_date: "10.01.2026", post_timestamp: null, post_time: null,
-    category_label: null, category_target: null, display_title: null, languages: null,
+    category_label: null, category_target: null, languages: null,
     source: "nzblnk", warnings: ["password_from_nzblnk"],
   },
 };

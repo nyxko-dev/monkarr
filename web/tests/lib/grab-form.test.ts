@@ -34,7 +34,6 @@ const PARSED: ParsedFields = {
   post_time: null,
   category_label: "Séries fictives",
   category_target: "sonarr",
-  display_title: "La Fable Lunaire",
   languages: "FR fictif",
   source: "labels",
   warnings: [],

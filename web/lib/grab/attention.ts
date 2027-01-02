@@ -45,7 +45,6 @@ const EMPTIED_BLOCK: Record<EmptiedField, FormBlock | null> = {
   title: "title",
   groups: "groups",
   category_label: "category",
-  display_title: null,
 };
 
 /** Why a block is listed first: a value to fill or fix, or a value to double-check. */

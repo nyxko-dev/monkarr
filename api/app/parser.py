@@ -21,7 +21,7 @@ from app.label_defaults import IGNORED_LABELS as IGNORED_LABELS
 from app.label_defaults import LABELS as LABELS
 from app.label_defaults import PASSWORD_KEY
 from app.label_defaults import fold_text as fold_text
-from app.label_matcher import IGNORED_KEY, Segment, matcher_for
+from app.label_matcher import IGNORED_KEY, Segment, matcher_for, preferred_segment
 from app.nzblnk import NzblnkError, find_nzblnk, parse_nzblnk
 from app.parse_settings import (
     ExclusionSettings,
@@ -46,7 +46,6 @@ from app.value_edges import strip_artifacts as _strip_artifacts
 _EXCLUDABLE_VALUES: dict[str, EmptiedField] = {
     "subject": "subject",
     "release": "title",
-    "titre": "display_title",
     "category": "category_label",
 }
 """Label keys whose value the exclusions apply to, with the name of the resulting field."""
@@ -68,18 +67,22 @@ def _single_line_value(raw: str) -> str | None:
     return None
 
 
-def _orphan_group_lines(segments: list[Segment]) -> list[str]:
-    """Group lines OCR placed just before the `Groupe(s)` label, without a label.
+def _has_content(raw: str) -> bool:
+    """True when a raw value holds something once artifacts are stripped (R3.20)."""
+    return any(_strip_artifacts(piece) for line in raw.splitlines() for piece in line.split("\t"))
 
-    On forums the « Groupes : » label is vertically centred between several group
-    lines, so Tesseract emits the first group on its own line *before* the label,
-    where it ends up as an extra line of the previous simple field (dropped by
-    R3.3). Rule R3.9: the lines directly preceding the label that contain only
+
+def _orphan_group_lines(segments: list[Segment], index: int) -> list[str]:
+    """Group lines OCR placed just before the winning `Groupe(s)` label, without a label.
+
+    `index` is the position of that label in `segments`. On forums the « Groupes : » label
+    is vertically centred between several group lines, so Tesseract emits the first group on
+    its own line *before* the label, where it ends up as an extra line of the previous simple
+    field (dropped by R3.3). Rule R3.9: the lines directly preceding the label that contain only
     valid group names are given back to the groups. The first line of the
     previous field (its value), ignored labels and the password label are never used.
     """
-    index = next((i for i, seg in enumerate(segments) if seg.key == "groups"), None)
-    if index is None or index == 0:
+    if index == 0:
         return []
     previous = segments[index - 1]
     if previous.key in ("groups", IGNORED_KEY, PASSWORD_KEY):
@@ -139,9 +142,14 @@ def parse_source(
     warnings: list[ParseWarning] = []
     raw: dict[str, str] = {}
     segments = matcher_for((labels or default_labels()).cache_key()).segments(text)
-    for segment in segments:
-        if segment.key not in (IGNORED_KEY, PASSWORD_KEY) and segment.key not in raw:
-            raw[segment.key] = segment.value
+    winners: dict[str, int] = {}
+    for key in dict.fromkeys(segment.key for segment in segments):
+        if key in (IGNORED_KEY, PASSWORD_KEY):
+            continue
+        winner = preferred_segment(segments, key, _has_content)
+        if winner is not None:
+            winners[key] = winner
+            raw[key] = segments[winner].value
 
     values: dict[str, str | None] = {
         key: _single_line_value(value) for key, value in raw.items() if key != "groups"
@@ -161,7 +169,7 @@ def parse_source(
 
     groups: list[str] = []
     if "groups" in raw:
-        orphans = _orphan_group_lines(segments)
+        orphans = _orphan_group_lines(segments, winners["groups"])
         groups, rejected = extract_groups("\n".join([*orphans, raw["groups"]]))
         if rejected:
             warnings.append("groups_partially_invalid")
@@ -191,6 +199,14 @@ def parse_source(
         parsed_date = parse_post_date(raw_date)
         if parsed_date is None:
             warnings.append("post_date_invalid")
+        elif parsed_date.zoned:
+            # An explicit time zone makes the value an exact instant, like an NZBLNK one.
+            instant = int(parsed_date.value.timestamp())
+            if is_future_timestamp(instant, now):
+                warnings.append("post_date_in_future")
+            else:
+                post_day = timestamp_utc_day(instant)
+                exact_timestamp = instant
         elif is_future_day(parsed_date.value.date(), now):
             warnings.append("post_date_in_future")
         else:
@@ -218,8 +234,9 @@ def parse_source(
                     warnings.append("post_date_in_future")
                 else:
                     link_day = link.post_date.value.date()
-                    if post_time is not None and link_day != post_day:
+                    if link_day != post_day:
                         post_time = None  # the label's time belongs to another day
+                        exact_timestamp = None
                     post_day = link_day
                     if link.post_timestamp is not None and is_future_timestamp(
                         link.post_timestamp, now
@@ -266,7 +283,6 @@ def parse_source(
         post_time=post_time,
         category_label=category_label,
         category_target=category_target,
-        display_title=values.get("titre"),
         languages=values.get("languages"),
         source=source,
         warnings=list(dict.fromkeys(warnings)),

@@ -6,10 +6,12 @@ from datetime import UTC, date, datetime
 import pytest
 
 from app.search_window import SearchWindow
+from app.usenet.sampler import DEFAULT_TUNING
 from app.usenet.window_bounds import (
     MAX_PROBES_PER_ROUND,
     DateAt,
     TimeWindow,
+    bound_tolerance,
     find_article_range,
     locate,
     window_times,
@@ -225,3 +227,87 @@ async def test_the_article_range_of_a_window_is_known_within_the_bound_resolutio
     found = await find_article_range(date_at, 1, 1_000_000, window, parallel=6)
     assert found.first <= 300_000 < found.first + 2100
     assert 400_000 <= found.last < 402_100
+
+
+# --- tolerance of the bounds (R24.2) ------------------------------------------------------------
+
+
+def test_the_tolerance_is_one_percent_of_the_window_up_to_a_quarter_of_the_first_stride() -> None:
+    # 1 % is the smaller: 1 M articles, stride 125 000 -> a quarter is 31 250
+    assert bound_tolerance(1_000_000) == 10_000
+
+
+def test_the_tolerance_never_exceeds_a_quarter_of_the_sampling_stride() -> None:
+    # 20 M articles: 1 % is 200 000 but the stride is 200 000 -> 50 000
+    assert bound_tolerance(20_000_000) == DEFAULT_TUNING.initial_stride // 4
+
+
+def test_the_tolerance_is_never_below_the_base_resolution() -> None:
+    assert bound_tolerance(0) == DEFAULT_TUNING.bound_resolution
+    assert bound_tolerance(50_000) == DEFAULT_TUNING.bound_resolution
+
+
+GROUP_SIZE = 10**9
+WINDOW_ARTICLES = 20_000_000
+
+
+def big_window(first: int) -> TimeWindow:
+    return TimeWindow(
+        BASE + 2 * first, BASE + 2 * (first + WINDOW_ARTICLES), BASE + 2 * (first + 10**7)
+    )
+
+
+@pytest.mark.parametrize("first", [400_000_000, 400_000_001, 400_031_337, 733_333_333])
+async def test_a_large_window_is_bounded_within_the_tolerance_and_rounded_outward(
+    first: int,
+) -> None:
+    _, date_at = make_date_at(high=GROUP_SIZE)
+    found = await find_article_range(date_at, 1, GROUP_SIZE, big_window(first), parallel=22)
+    tolerance = bound_tolerance(WINDOW_ARTICLES)
+    true_last = first + WINDOW_ARTICLES
+    assert found.first <= first < found.first + tolerance  # never after the true start
+    assert true_last <= found.last < true_last + tolerance  # never before the true end
+
+
+async def test_a_large_window_needs_fewer_rounds_than_the_fixed_resolution() -> None:
+    first = 400_000_000
+    window = big_window(first)
+
+    async def rounds(*, tolerant: bool) -> int:
+        running = batches = 0
+
+        async def date_at(number: int) -> int | None:
+            nonlocal running, batches
+            batches += running == 0  # the first probe of a round
+            running += 1
+            await asyncio.sleep(0)
+            running -= 1
+            return BASE + number * 2
+
+        if tolerant:
+            await find_article_range(date_at, 1, GROUP_SIZE, window, parallel=22)
+        else:
+            await asyncio.gather(
+                *(
+                    locate(
+                        date_at,
+                        1,
+                        GROUP_SIZE,
+                        moment,
+                        parallel=11,
+                        from_high=True,
+                        resolution=DEFAULT_TUNING.bound_resolution,
+                    )
+                    for moment in (window.start, window.end)
+                )
+            )
+        return batches
+
+    assert await rounds(tolerant=True) < await rounds(tolerant=False)
+
+
+async def test_a_small_window_keeps_the_base_resolution() -> None:
+    _, date_at = make_date_at()
+    window = TimeWindow(BASE + 2 * 300_000, BASE + 2 * 301_000, BASE + 2 * 300_500)
+    found = await find_article_range(date_at, 1, 1_000_000, window, parallel=6)
+    assert found.first <= 300_000 < found.first + DEFAULT_TUNING.bound_resolution + 100

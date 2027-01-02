@@ -36,7 +36,6 @@ const PARSED: ParsedFields = {
   post_time: null,
   category_label: null,
   category_target: null,
-  display_title: null,
   languages: null,
   source: "labels",
   warnings: ["field_emptied_by_exclusions"],
@@ -78,6 +77,17 @@ describe("French rendering of the Parsing tab", () => {
     expect(screen.getByRole("button", { name: "Ajouter un libellé à Posteur" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Rétablir les libellés du forum par défaut" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ajouter une exclusion" })).toBeInTheDocument();
+  });
+
+  it("translates the move buttons and the priority hint of the labels", async () => {
+    await openTab();
+    const release = screen.getByRole("group", { name: /^Nom de la release/ });
+    expect(within(release).getByRole("button", { name: "Descendre le libellé 1 de Nom de la release" })).toHaveAttribute(
+      "title",
+      "Descendre le libellé 1 de Nom de la release",
+    );
+    expect(within(release).getByRole("button", { name: "Monter le libellé 2 de Nom de la release" })).toBeInTheDocument();
+    expect(within(release).getByText("Quand plusieurs libellés sont dans le texte, le plus haut l’emporte.")).toBeInTheDocument();
   });
 
   it("keeps the forum labels as they appear on the forum", async () => {

@@ -25,8 +25,15 @@ REQUEST_SIZE = 2_500
 """Articles of one request around a hit: small enough to keep every connection busy and to
 limit what is read past the post, large enough to amortize the latency of a request."""
 
+MAX_REQUEST_SIZE = 20_000
+"""Largest request around a hit when the server is fast enough for larger ones to pay."""
+
 BOUND_RESOLUTION = 2000
 """A window bound is searched until it is known within this many articles."""
+BOUND_FRACTION_DIVISOR = 100
+"""The bounds are needed within 1 / this of the window (R24.2)."""
+BOUND_STRIDE_DIVISOR = 4
+"""... and never coarser than 1 / this of the first sampling stride."""
 GALLOP_START = 40_000
 """Distance of the first probe of a bound search from its near end (then x4 each probe)."""
 
@@ -40,6 +47,7 @@ class Tuning:
     sweep_stride: int = SWEEP_STRIDE
     chunk_size: int = CHUNK_SIZE
     request_size: int = REQUEST_SIZE
+    max_request_size: int = MAX_REQUEST_SIZE
     bound_resolution: int = BOUND_RESOLUTION
     gallop_start: int = GALLOP_START
 

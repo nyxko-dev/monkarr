@@ -19,7 +19,7 @@ export type ParseWarning =
   | "password_label_invalid";
 
 /** Fields of the parse the exclusions can leave empty (ADR 0016). */
-export type EmptiedField = "subject" | "title" | "display_title" | "groups" | "category_label";
+export type EmptiedField = "subject" | "title" | "groups" | "category_label";
 
 export interface ParsedFields {
   subject: string | null;
@@ -34,7 +34,6 @@ export interface ParsedFields {
   post_time: string | null;
   category_label: string | null;
   category_target: CategoryTarget | null;
-  display_title: string | null;
   languages: string | null;
   source: "nzblnk" | "labels" | "none";
   warnings: ParseWarning[];
@@ -237,7 +236,6 @@ export interface PublicSettings {
 
 /** Fields of the forum text that have label aliases (ADR 0017), in the server's order. */
 export type LabelFieldName =
-  | "titre"
   | "release"
   | "subject"
   | "category"

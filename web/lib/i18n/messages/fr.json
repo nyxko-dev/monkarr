@@ -400,7 +400,6 @@
       "enabled": "Activé",
       "public_url": "URL publique",
       "rss_cache_seconds": "Durée du cache RSS",
-      "titre": "Titre",
       "release": "Nom de la release",
       "category": "Catégorie",
       "languages": "Langues",
@@ -1092,7 +1091,6 @@
       "reset": "Rétablir les libellés du forum par défaut"
     },
     "field": {
-      "titre": "Titre",
       "release": "Nom de la release",
       "subject": "Sujet (nom à chercher)",
       "category": "Catégorie du forum",
@@ -1109,6 +1107,9 @@
       "remove": "Supprimer le libellé {n, number} de {field}",
       "add": "Ajouter un libellé à {field}",
       "addShort": "Ajouter un libellé",
+      "up": "Monter le libellé {n, number} de {field}",
+      "down": "Descendre le libellé {n, number} de {field}",
+      "priority": "Quand plusieurs libellés sont dans le texte, le plus haut l’emporte.",
       "none": "Aucun libellé : ce champ n’est jamais lu."
     },
     "ignored": {
@@ -1122,7 +1123,7 @@
     },
     "exclusions": {
       "legend": "Liste d’exclusions",
-      "intro": "Mots, caractères ou motifs retirés des valeurs lues (sujet, release, titre, groupes, catégorie) et des éléments RSS. La casse est ignorée ; les entrées s’appliquent dans l’ordre. Les mots de passe et les dates ne sont jamais modifiés.",
+      "intro": "Mots, caractères ou motifs retirés des valeurs lues (sujet, release, groupes, catégorie) et des éléments RSS. La casse est ignorée ; les entrées s’appliquent dans l’ordre. Les mots de passe et les dates ne sont jamais modifiés.",
       "reset": "Rétablir les exclusions par défaut",
       "none": "Aucune exclusion.",
       "pattern": "Exclusion {n, number}",
@@ -1157,7 +1158,6 @@
     "result": {
       "subject": "Sujet",
       "title": "Nom de la release",
-      "display_title": "Titre",
       "groups": "Groupes",
       "category_label": "Catégorie du forum",
       "category_target": "Destination",

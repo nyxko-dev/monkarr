@@ -5,7 +5,7 @@ offending alias or pattern and carry a fixed code; no message ever echoes a valu
 """
 
 import re
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import (
     AfterValidator,
@@ -23,7 +23,6 @@ from app.label_matcher import LabelKey
 from app.validation import has_control_chars
 
 LABEL_FIELDS: tuple[str, ...] = (
-    "titre",
     "release",
     "subject",
     "category",
@@ -93,7 +92,6 @@ class LabelFields(BaseModel):
 
     model_config = _BASE_CONFIG
 
-    titre: Aliases
     release: Aliases
     subject: Aliases
     category: Aliases
@@ -143,6 +141,28 @@ class LabelSettings(BaseModel):
         """Hashable content, the key of the cached label regex."""
         fields = tuple((name, tuple(getattr(self.fields, name))) for name in LABEL_FIELDS)
         return fields, tuple(self.ignored)
+
+
+def migrate_saved_fields(fields: dict[str, Any]) -> dict[str, Any]:
+    """Saved `fields` in the current shape: a former `titre` list joins the release aliases.
+
+    The aliases of the removed display-title field are appended after the release ones,
+    skipping those already there (same comparison as the parser), and only as many as fit
+    in the limit of a list: the release aliases always stay.
+    """
+    if "titre" not in fields:
+        return fields
+    migrated = {name: value for name, value in fields.items() if name != "titre"}
+    release = list(migrated.get("release", []))
+    known = {comparison_form(alias) for alias in release if isinstance(alias, str)}
+    for alias in fields["titre"]:
+        if len(release) >= MAX_ALIASES_PER_FIELD:
+            break
+        if isinstance(alias, str) and comparison_form(alias) not in known:
+            known.add(comparison_form(alias))
+            release.append(alias)
+    migrated["release"] = release
+    return migrated
 
 
 def default_label_fields() -> LabelFields:

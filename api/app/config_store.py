@@ -26,6 +26,7 @@ from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
 from app.db import DB_FILENAME, Database, StorageError
+from app.parse_settings import migrate_saved_fields
 from app.secret_box import SecretBox, SecretBoxError
 from app.settings_models import (
     SECRET_FIELDS,
@@ -245,6 +246,9 @@ class ConfigStore:
             except ValueError:
                 raise ConfigCorruptError("the stored settings are malformed") from None
             data.setdefault(row["section"], {})[row["key"]] = value
+        fields = data.get("labels", {}).get("fields")
+        if isinstance(fields, dict):
+            data["labels"]["fields"] = migrate_saved_fields(fields)
         try:
             return AppSettings.model_validate(data)
         except ValidationError:

@@ -127,7 +127,7 @@ describe("alias validation", () => {
     expect(validateParsing(withFields({ [name]: [] })).lists[fieldListId(name)]).toBe("aliases_required");
   });
 
-  it.each(["titre", "release", "category", "languages", "poster", "post_age", "post_date"] as const)(
+  it.each(["release", "category", "languages", "poster", "post_age", "post_date"] as const)(
     "lets %s have no alias",
     (name) => {
       expect(hasParsingErrors(validateParsing(withFields({ [name]: [] })))).toBe(false);

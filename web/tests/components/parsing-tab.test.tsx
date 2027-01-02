@@ -34,7 +34,6 @@ const PARSED: ParsedFields = {
   post_time: null,
   category_label: "Séries fictives",
   category_target: "sonarr",
-  display_title: null,
   languages: null,
   source: "labels",
   warnings: [],
@@ -114,6 +113,17 @@ describe("Parsing settings tab", () => {
   });
 });
 
+async function removeAllReleaseLabels(user: User) {
+  for (let i = 0; i < DEFAULT_LABELS.fields.release.length; i += 1) {
+    await user.click(screen.getByRole("button", { name: "Remove label 1 of Release name" }));
+  }
+}
+
+const releaseLabels = () =>
+  within(group(/^Release name/))
+    .getAllByRole("textbox")
+    .map((input) => (input as HTMLInputElement).value);
+
 describe("forum labels editor", () => {
   it("saves an edited label together with the other values", async () => {
     const user = await openTab();
@@ -139,18 +149,65 @@ describe("forum labels editor", () => {
     await waitFor(() => expect(endpoints.updateSettings.mock.calls[0]![0].labels.fields.languages).toEqual([...DEFAULT_LABELS.fields.languages, "Audio"]));
   });
 
+  it("has no separate Title field: Title and Titre are Release aliases", async () => {
+    await openTab();
+    expect([screen.queryByRole("group", { name: /^Title/ }), releaseLabels()]).toEqual([null, ["Release", "Nom de la release", "Title", "Titre"]]);
+  });
+
+  it("moves a label down and up", async () => {
+    const user = await openTab();
+    await user.click(screen.getByRole("button", { name: "Move label 1 of Release name down" }));
+    expect(releaseLabels().slice(0, 2)).toEqual(["Nom de la release", "Release"]);
+    await user.click(screen.getByRole("button", { name: "Move label 2 of Release name up" }));
+    expect(releaseLabels().slice(0, 2)).toEqual(["Release", "Nom de la release"]);
+  });
+
+  it("cannot move the first label up nor the last one down", async () => {
+    await openTab();
+    const last = DEFAULT_LABELS.fields.release.length;
+    expect([
+      screen.getByRole("button", { name: "Move label 1 of Release name up" }),
+      screen.getByRole("button", { name: `Move label ${last} of Release name down` }),
+    ]).toEqual([expect.objectContaining({ disabled: true }), expect.objectContaining({ disabled: true })]);
+  });
+
+  it("gives the move buttons a title as well as a name", async () => {
+    await openTab();
+    expect(screen.getByRole("button", { name: "Move label 2 of Release name up" })).toHaveAttribute("title", "Move label 2 of Release name up");
+  });
+
+  it("saves the new order of the labels", async () => {
+    const user = await openTab();
+    await user.click(screen.getByRole("button", { name: "Move label 4 of Release name up" }));
+    await user.click(save());
+    await waitFor(() => expect(endpoints.updateSettings).toHaveBeenCalledTimes(1));
+    expect(endpoints.updateSettings.mock.calls[0]![0].labels.fields.release).toEqual(["Release", "Nom de la release", "Titre", "Title"]);
+  });
+
+  it("does not move the ignored labels (their order does not matter)", async () => {
+    await openTab();
+    expect(screen.queryByRole("button", { name: /Move .*ignored/ })).toBeNull();
+  });
+
+  it("says that the highest label wins, under each list", async () => {
+    await openTab();
+    expect(screen.getAllByText("When several labels are in the text, the highest one wins.")).toHaveLength(
+      Object.keys(DEFAULT_LABELS.fields).length,
+    );
+  });
+
   it("removes a label", async () => {
     const user = await openTab();
-    await user.click(screen.getByRole("button", { name: "Remove label 1 of Title" }));
-    expect(screen.queryByRole("textbox", { name: "Title: label 1" })).toBeNull();
+    await removeAllReleaseLabels(user);
+    expect(screen.queryByRole("textbox", { name: "Release name: label 1" })).toBeNull();
     expect(screen.getByText("No label: this field is never read.")).toBeInTheDocument();
   });
 
   it("sends an empty list for a field whose labels were all removed", async () => {
     const user = await openTab();
-    await user.click(screen.getByRole("button", { name: "Remove label 1 of Title" }));
+    await removeAllReleaseLabels(user);
     await user.click(save());
-    await waitFor(() => expect(endpoints.updateSettings.mock.calls[0]![0].labels.fields.titre).toEqual([]));
+    await waitFor(() => expect(endpoints.updateSettings.mock.calls[0]![0].labels.fields.release).toEqual([]));
   });
 
   it("stops adding labels at 20 per field", async () => {
@@ -388,6 +445,14 @@ describe("test box", () => {
       "Mis en ligne par",
       [{ pattern: "[PUB]", regex: false }],
     ]);
+  });
+
+  it("sends the unsaved order of the labels to the test", async () => {
+    const user = await openTab();
+    await user.click(screen.getByRole("button", { name: "Move label 4 of Release name up" }));
+    await runTest(user);
+    await waitFor(() => expect(endpoints.previewParsing).toHaveBeenCalledTimes(1));
+    expect(endpoints.previewParsing.mock.calls[0]![0].labels.fields.release).toEqual(["Release", "Nom de la release", "Titre", "Title"]);
   });
 
   it("saves nothing", async () => {

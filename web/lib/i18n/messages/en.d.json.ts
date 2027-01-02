@@ -401,7 +401,6 @@ declare const messages: {
       "enabled": "Enabled",
       "public_url": "Public URL",
       "rss_cache_seconds": "RSS cache duration",
-      "titre": "Title",
       "release": "Release name",
       "category": "Category",
       "languages": "Languages",
@@ -1093,7 +1092,6 @@ declare const messages: {
       "reset": "Reset forum labels to defaults"
     },
     "field": {
-      "titre": "Title",
       "release": "Release name",
       "subject": "Subject (name to search)",
       "category": "Forum category",
@@ -1110,6 +1108,9 @@ declare const messages: {
       "remove": "Remove label {n, number} of {field}",
       "add": "Add a label to {field}",
       "addShort": "Add a label",
+      "up": "Move label {n, number} of {field} up",
+      "down": "Move label {n, number} of {field} down",
+      "priority": "When several labels are in the text, the highest one wins.",
       "none": "No label: this field is never read."
     },
     "ignored": {
@@ -1123,7 +1124,7 @@ declare const messages: {
     },
     "exclusions": {
       "legend": "Exclusion list",
-      "intro": "Words, characters or patterns removed from the values read (subject, release, title, groups, category) and from the RSS items. Case is ignored; entries apply in order. Passwords and dates are never touched.",
+      "intro": "Words, characters or patterns removed from the values read (subject, release, groups, category) and from the RSS items. Case is ignored; entries apply in order. Passwords and dates are never touched.",
       "reset": "Reset exclusions to defaults",
       "none": "No exclusion.",
       "pattern": "Exclusion entry {n, number}",
@@ -1158,7 +1159,6 @@ declare const messages: {
     "result": {
       "subject": "Subject",
       "title": "Release",
-      "display_title": "Title",
       "groups": "Groups",
       "category_label": "Forum category",
       "category_target": "Download target",

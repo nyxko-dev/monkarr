@@ -17,7 +17,6 @@ export const MAX_PATTERN_LENGTH = 200;
 
 /** Fields with label aliases, in the order of the default labels (and of the server). */
 export const LABEL_FIELDS: readonly LabelFieldName[] = [
-  "titre",
   "release",
   "subject",
   "category",
@@ -37,8 +36,7 @@ export const REQUIRED_LABEL_FIELDS: ReadonlySet<LabelFieldName> = new Set(["subj
  */
 export const DEFAULT_LABELS: LabelSettings = {
   fields: {
-    titre: ["Titre"],
-    release: ["Release", "Nom de la release"],
+    release: ["Release", "Nom de la release", "Title", "Titre"],
     subject: [
       "Nom à chercher dans les groupes",
       "Nom à chercher dans le groupe",

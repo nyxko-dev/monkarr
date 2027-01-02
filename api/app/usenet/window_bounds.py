@@ -12,15 +12,30 @@ of the group (a 2008 low end would waste rounds): it probes positions at growing
 (x4) from the newest articles, where a window is. The two bounds are searched at the same
 time, half of the probes each. No interpolation is used: the dates of a group are too noisy
 for it to converge.
+
+A bound is only needed within 1 % of the window, at most a quarter of the first sampling
+stride (`bound_tolerance`): sampling then proceeds by strides, so a finer bound changes
+nothing to what is read. The bounds are rounded outward (the first article of the range is
+the one after the last probe dated before the start, the last is the first probe dated at or
+after the end), so the true window is always inside the range, whatever the tolerance.
 """
 
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 
 from app.search_window import SearchWindow
-from app.usenet.sampler import BOUND_RESOLUTION, DEFAULT_TUNING, GALLOP_START, Tuning
+from app.usenet.sampler import (
+    BOUND_FRACTION_DIVISOR,
+    BOUND_RESOLUTION,
+    BOUND_STRIDE_DIVISOR,
+    DEFAULT_TUNING,
+    GALLOP_START,
+    Tuning,
+    first_stride,
+)
 
 GALLOP_FACTOR = 4
 MAX_PROBES_PER_ROUND = 32
@@ -94,6 +109,18 @@ def _gallop_points(before: int, after: int, count: int, from_high: bool, start: 
     return sorted(point for point in points if before < point < after)
 
 
+def bound_tolerance(window_articles: int, tuning: Tuning = DEFAULT_TUNING) -> int:
+    """How precisely the bounds of a window of about `window_articles` articles are needed:
+    1 % of the window, never more than a quarter of the first sampling stride (a bound
+    meaningfully finer than that changes nothing to what sampling reads), never below the
+    base resolution."""
+    stride = first_stride(max(0, window_articles), tuning)
+    return max(
+        tuning.bound_resolution,
+        min(window_articles // BOUND_FRACTION_DIVISOR, stride // BOUND_STRIDE_DIVISOR),
+    )
+
+
 async def locate(
     date_at: DateAt,
     low: int,
@@ -104,17 +131,23 @@ async def locate(
     from_high: bool,
     resolution: int = BOUND_RESOLUTION,
     gallop_start: int = GALLOP_START,
+    tolerance: Callable[[], int] | None = None,
+    on_round: Callable[[Bracket], None] | None = None,
 ) -> Bracket:
     """Bracket the first article dated at or after `moment` in [low, high].
 
     `from_high` starts probing at growing distances from the newest article (else from
     `low`). Dates are assumed to grow with the article number, roughly: when two probes
     disagree the smallest position dated at or after `moment` bounds the answer.
+
+    The search stops once the bracket is no wider than `tolerance()` (read again every round,
+    `resolution` when not given); `on_round` is told each new bracket. The bracket always
+    contains the true position, so rounding to its outer ends never loses an article.
     """
     before, after = low - 1, high + 1
     count = max(1, min(parallel, MAX_PROBES_PER_ROUND))
     first_round = True
-    while after - before > resolution:
+    while after - before > (tolerance() if tolerance else resolution):
         points = (
             _gallop_points(before, after, count, from_high, gallop_start) if first_round else []
         )
@@ -135,6 +168,8 @@ async def locate(
         if (new_before, new_after) == (before, after):
             break  # no probe answered: stop with what is known
         before, after = new_before, new_after
+        if on_round:
+            on_round(Bracket(before, after))
     return Bracket(before, after)
 
 
@@ -148,21 +183,34 @@ async def find_article_range(
     tuning: Tuning = DEFAULT_TUNING,
 ) -> ArticleRange:
     """Article numbers of the window inside a group whose articles are `low..high`."""
-    bounds = {
-        "parallel": parallel,
-        "resolution": tuning.bound_resolution,
-        "gallop_start": tuning.gallop_start,
-    }
+    # Each bound is needed within about 1 % of the window (R24.2), which is only known once
+    # both bounds are roughly placed: until then the estimate is the certain part of the
+    # window (0 while the two brackets overlap), i.e. the base resolution.
+    brackets = {"start": Bracket(low - 1, high + 1), "end": Bracket(low - 1, high + 1)}
+
+    def tolerance() -> int:
+        return bound_tolerance(brackets["end"].before - brackets["start"].after, tuning)
+
     # The two bounds are searched at the same time, half of the connections each: a round
     # lasts as long as its slowest probe, so two searches side by side cost far less than
     # one after the other. Both gallop from the newest articles (a window is near them).
-    bounds["parallel"] = max(1, parallel // 2)
+    search = partial(
+        locate,
+        date_at,
+        low,
+        high,
+        parallel=max(1, parallel // 2),
+        from_high=True,
+        resolution=tuning.bound_resolution,
+        gallop_start=tuning.gallop_start,
+        tolerance=tolerance,
+    )
     async with asyncio.TaskGroup() as group:
         start_task = group.create_task(
-            locate(date_at, low, high, window.start, from_high=True, **bounds)
+            search(window.start, on_round=lambda bracket: brackets.update(start=bracket))
         )
         end_task = group.create_task(
-            locate(date_at, low, high, window.end, from_high=True, **bounds)
+            search(window.end, on_round=lambda bracket: brackets.update(end=bracket))
         )
     first = max(low, start_task.result().before + 1)
     last = min(high, max(first, end_task.result().after))

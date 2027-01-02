@@ -190,6 +190,17 @@ def test_the_preview_uses_the_unsaved_labels(client: TestClient, csrf: dict[str,
     assert response.json()["fields"]["subject"] == "SUJET [PUB] FICTIF"
 
 
+def test_the_preview_follows_the_unsaved_alias_order(
+    client: TestClient, csrf: dict[str, str]
+) -> None:
+    text = "Release : R-HAUT\nTitle : R-BAS\nFichier : S-FICTIF\nSalons : a.b.example\n"
+    reordered = {**LABELS["fields"], "release": ["Title", "Release"]}
+    body = {"text": text, "labels": {**LABELS, "fields": reordered}}
+    assert client.post(PREVIEW, json=body, headers=csrf).json()["fields"]["title"] == "R-BAS"
+    body = {"text": text, "labels": LABELS}
+    assert client.post(PREVIEW, json=body, headers=csrf).json()["fields"]["title"] == "R-HAUT"
+
+
 def test_the_preview_uses_the_unsaved_exclusions(client: TestClient, csrf: dict[str, str]) -> None:
     body = {"text": TEXT, "labels": LABELS, "exclusions": {"entries": [{"pattern": "[PUB]"}]}}
     assert client.post(PREVIEW, json=body, headers=csrf).json()["fields"]["subject"] == (

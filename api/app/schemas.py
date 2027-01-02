@@ -45,7 +45,7 @@ ParseWarning = Literal[
     "password_label_invalid",
 ]
 
-EmptiedField = Literal["subject", "title", "display_title", "groups", "category_label"]
+EmptiedField = Literal["subject", "title", "groups", "category_label"]
 
 
 class ParseTextRequest(BaseModel):
@@ -84,7 +84,6 @@ class ParsedFields(BaseModel):
     """HH:MM wall-clock time of a date label with a time; no time zone (the browser's own)."""
     category_label: str | None = None
     category_target: CategoryTarget | None = None
-    display_title: str | None = None
     languages: str | None = None
     source: ParseSource = "none"
     warnings: list[ParseWarning] = Field(default_factory=list)

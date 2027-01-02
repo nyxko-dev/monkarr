@@ -38,7 +38,6 @@ import {
 } from "@/lib/settings/parsing";
 
 const FIELD_NAMES: Record<LabelFieldName, PlainMessageKey> = {
-  titre: "parsing.field.titre",
   release: "parsing.field.release",
   subject: "parsing.field.subject",
   category: "parsing.field.category",
@@ -171,6 +170,11 @@ export function ParsingTab({ labels, exclusions, onSaved }: ParsingTabProps) {
                   itemErrors={itemErrors(items)}
                   listError={listError(fieldListId(name))}
                   newItem={newAlias}
+                  moveLabels={{
+                    up: (n) => t("parsing.alias.up", { field, n }),
+                    down: (n) => t("parsing.alias.down", { field, n }),
+                  }}
+                  hint={t("parsing.alias.priority")}
                 />
               </fieldset>
             );

@@ -15,8 +15,7 @@ without a `password` list get them moved out of their `ignored` list."""
 # Canonical key -> label aliases. Aliases are folded (accents removed,
 # lowercased) before matching, so accented and unaccented spellings both work.
 LABELS: dict[str, tuple[str, ...]] = {
-    "titre": ("Titre",),
-    "release": ("Release", "Nom de la release"),
+    "release": ("Release", "Nom de la release", "Title", "Titre"),
     "subject": (
         "Nom à chercher dans les groupes",
         "Nom à chercher dans le groupe",

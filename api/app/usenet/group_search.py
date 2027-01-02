@@ -22,6 +22,7 @@ from app.redaction import EventLevel
 from app.usenet.concurrency import gather_all
 from app.usenet.headers import HeaderSource, LineMatcher
 from app.usenet.post_assembly import PostAssembler
+from app.usenet.request_sizer import RequestSizer
 from app.usenet.sampler import DEFAULT_TUNING, Coverage, Level, Span, Tuning, plan
 from app.usenet.window_bounds import ArticleRange
 
@@ -136,23 +137,39 @@ class GroupSearch:
 
         Every connection takes the next small request of the side that is the least advanced
         (a side that just read a clean chunk advances four times slower), so nothing is read
-        in advance of what the post needs: what is read past the post is at most the requests
-        in flight."""
+        in advance of what the post needs: what is read past the post is at most the clean chunk
+        and the requests in flight (of the size the throughput justified, at most
+        `max_request_size` each)."""
         window = self._range
         sides = [_Side(True, region[0], window.first), _Side(False, region[1], window.last)]
         overviews = self._source.cheap_overviews
         started = self.stats.articles
         next_line = self._tuning.chunk_size
+        sizer = RequestSizer(self._tuning.request_size, self._tuning.max_request_size, self._width)
 
         async def worker() -> None:
             nonlocal next_line
             while (side := self._next_side(sides)) is not None:
-                await self._read_span(side.take(self._tuning.request_size), overviews=overviews)
+                size = self._request_size(side, sizer)
+                span = side.take(size)
+                whole = self._coverage.missing(*span) == [span]
+                began = time.monotonic()
+                await self._read_span(span, overviews=overviews)
+                if whole:
+                    sizer.record(size, span[1] - span[0] + 1, time.monotonic() - began)
                 if self.stats.articles - started >= next_line:
                     next_line *= 2  # a short log, whatever the size of the post
                     self._log_progress(region)
 
         await gather_all(worker() for _ in range(max(1, self._width())))
+
+    def _request_size(self, side: _Side, sizer: RequestSizer) -> int:
+        """Articles of the next request of `side`: the size the throughput justifies while the
+        side may still hold the post, the base size once the post is complete or this side
+        is clean (so what is read past the post stays bounded, R24.4)."""
+        if self._assembler.complete_posts() or self._is_clean(side):
+            return sizer.base
+        return sizer.size
 
     def _next_side(self, sides: list[_Side]) -> _Side | None:
         """The side to read next, None when nothing is left to read."""

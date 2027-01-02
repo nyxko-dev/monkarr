@@ -25,7 +25,6 @@ const MAX_TEXT_LENGTH = 20_000;
 const EMPTIED_NAMES: Record<EmptiedField, PlainMessageKey> = {
   subject: "parsing.result.subject",
   title: "parsing.result.title",
-  display_title: "parsing.result.display_title",
   groups: "parsing.result.groups",
   category_label: "parsing.result.category_label",
 };
@@ -130,7 +129,6 @@ function TestResult({ fields, password, targets }: TestResultProps) {
   const rows: Array<[PlainMessageKey, string | null]> = [
     ["parsing.result.subject", fields.subject],
     ["parsing.result.title", fields.title],
-    ["parsing.result.display_title", fields.display_title],
     ["parsing.result.groups", fields.groups.length > 0 ? fields.groups.join(", ") : null],
     ["parsing.result.category_label", fields.category_label],
     ["parsing.result.category_target", fields.category_target ? targets[fields.category_target] : null],

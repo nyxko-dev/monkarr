@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 
 from app.label_defaults import PASSWORD_KEY
-from app.label_matcher import matcher_for
+from app.label_matcher import matcher_for, preferred_segment
 from app.parse_settings import LabelSettings, default_labels
 from app.validation import MAX_FIELD_LENGTH, has_control_chars
 
@@ -28,18 +28,20 @@ class LabelPassword:
 
 
 def password_from_labels(text: str, labels: LabelSettings | None = None) -> LabelPassword:
-    """Value of the first password label of `text`.
+    """Value of the password label of `text` that wins (R3.20).
 
     The value is the first non-blank line after the label, edges trimmed, an inline separator
     (` /` or ` |` at the end) removed, and otherwise kept as written (no space collapsing, no
     exclusion). An empty value gives nothing; a value that is
-    longer than the field limit or holds control characters is refused (`invalid`). Only the
-    first password label counts, even when its value is unusable.
+    longer than the field limit or holds control characters is refused (`invalid`). Only that
+    label counts, even when its value is unusable.
     """
     matcher = matcher_for((labels or default_labels()).cache_key())
-    segment = next((seg for seg in matcher.segments(text) if seg.key == PASSWORD_KEY), None)
-    if segment is None:
+    segments = matcher.segments(text)
+    index = preferred_segment(segments, PASSWORD_KEY, lambda value: bool(value.strip()))
+    if index is None:
         return LabelPassword()
+    segment = segments[index]
     line = next((line.strip() for line in segment.value.splitlines() if line.strip()), None)
     value = _TRAILING_SEPARATOR.sub("", line) if line is not None else None
     if not value:

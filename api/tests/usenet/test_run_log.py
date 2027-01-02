@@ -34,7 +34,7 @@ async def test_the_log_starts_with_the_arguments_of_the_run() -> None:
         _, lines = await search(server, spec)
     assert header_of(lines) == [
         "Arguments provided:",
-        "Title:       My.Release.1080p",
+        "Release:     My.Release.1080p",
         f"Header:      {NEEDLE}",
         "Poster:      poster-a@example.invalid",
         f"Password:    {MASK}",
@@ -73,7 +73,7 @@ async def test_a_password_inside_the_release_name_is_masked_in_the_title_line() 
             server.port, NEEDLE, [GROUP], title="Release.pw-fictif.1080p", password="pw-fictif"
         )
         _, lines = await search(server, spec)
-    assert f"Title:       Release.{MASK}.1080p" in header_of(lines)
+    assert f"Release:     Release.{MASK}.1080p" in header_of(lines)
     assert "pw-fictif" not in messages(lines)
 
 

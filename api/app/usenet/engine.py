@@ -118,7 +118,7 @@ def _arguments(spec: RunSpec, times: TimeWindow, connections: int) -> list[str]:
         moment = window.day.strftime("%d.%m.%Y")
     return [
         "Arguments provided:",
-        f"Title:       {spec.title}",
+        f"Release:     {spec.title}",
         f"Header:      {spec.subject}",
         f"Poster:      {spec.poster or 'none'}",
         f"Password:    {MASK if spec.reference_password else 'none'}",

@@ -17,7 +17,7 @@ const PARSED: ParseResponse = {
   fields: {
     subject: "SUJET-FICTIF-EXEMPLE-000", title: "Release.Fictive.2025", groups: ["alt.binaries.example"],
     poster: null, post_age: null, post_date: "05.12.2025", post_timestamp: null, post_time: null,
-    category_label: "Séries fictives", category_target: "sonarr", display_title: null,
+    category_label: "Séries fictives", category_target: "sonarr",
     languages: null, source: "labels", warnings: [],
   },
 };
