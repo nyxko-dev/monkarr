@@ -58,9 +58,13 @@
   table of `docs/domain/rules.md` as `path/file::test_name` (never a file alone)
 
 ## 5. RELEASES
-- At every tag, complete `CHANGELOG.md` at the repository root, in the same commit
+- At every final tag, complete `CHANGELOG.md` at the repository root, in the same commit
   as the tagged changes: one section per version, newest first, headed
   `## <tag> - YYYY-MM-DD`, in plain and concise Markdown (in English, like the docs)
+- Release candidates (`-rc` tags) never get a `CHANGELOG.md` section, on any branch: the
+  section of the final tag covers everything since the previous final version
+- Only user-facing changes of the application go in it: never README, screenshot or
+  other documentation-only updates
 - Describe what changes for the user, not the code; one short bullet per change
 - Make breaking changes stand out: a `### ⚠️ Breaking changes` subsection first in
   the section, each bullet saying what breaks and what to do (config, env var,

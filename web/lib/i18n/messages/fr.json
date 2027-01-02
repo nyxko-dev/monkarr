@@ -550,7 +550,7 @@
     },
     "connections": {
       "label": "Nombre de connexions",
-      "hint": "Entre 1 et 50. Par défaut 4."
+      "hint": "Entre 1 et 100. Par défaut 4."
     },
     "saved": "Paramètres enregistrés.",
     "version": "Version : {version}",

@@ -551,7 +551,7 @@ declare const messages: {
     },
     "connections": {
       "label": "Number of connections",
-      "hint": "Between 1 and 50. Default 4."
+      "hint": "Between 1 and 100. Default 4."
     },
     "saved": "Settings saved.",
     "version": "Version: {version}",
